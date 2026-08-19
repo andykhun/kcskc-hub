@@ -1,0 +1,36 @@
+import api from "./api";
+
+export async function getPeople() {
+  const response = await api.get("/people");
+  return response.data;
+}
+
+export async function createPerson(person) {
+  const response = await api.post("/people", person);
+  return response.data;
+}
+
+export async function updatePerson(id, person) {
+  const response = await api.put(`/people/${id}`, person);
+  return response.data;
+}
+
+export async function deletePerson(id) {
+  const response = await api.delete(`/people/${id}`);
+  return response.data;
+}
+
+export async function getPersonByQR(token) {
+  const response = await api.get(`/people/qr/${token}`);
+  return response.data;
+}
+
+export async function searchPeople(query) {
+    const response = await api.get(`/people/search?q=${query}`);
+    return response.data;
+}
+
+export const bulkImportPeople = async (peopleList) => {
+    const response = await api.post("/people/bulk", { peopleList });
+    return response.data;
+};

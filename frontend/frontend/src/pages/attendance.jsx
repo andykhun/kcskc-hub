@@ -1,0 +1,763 @@
+import { useEffect, useState, useRef } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
+import { Html5QrcodeScanner } from "html5-qrcode";
+import { createEvent, getEvents } from "../services/eventService";
+import { uploadDocument } from "../services/documentService";
+import { getPeople, getPersonByQR, createPerson } from "../services/peopleService";
+
+import { createAttendance, getAttendanceByEvent, updateAttendance } from "../services/attendanceService";
+
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
+import GroupsIcon from "@mui/icons-material/Groups";
+import SearchIcon from "@mui/icons-material/Search";
+import CloseIcon from "@mui/icons-material/Close";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import WarningAmberIcon from "@mui/icons-material/WarningAmber";
+import EditIcon from "@mui/icons-material/Edit"; 
+import AddCircleOutlinedIcon from "@mui/icons-material/AddCircleOutlined"; 
+import { FormControlLabel, Switch } from "@mui/material";
+
+import {
+  Box, Card, CardContent, Typography, Button, Select, MenuItem,
+  FormControl, InputLabel, Avatar, Stack, Chip, TextField, InputAdornment,
+  Table, TableHead, TableRow, TableCell, TableBody, Dialog, DialogContent,
+  IconButton, Grid, Divider, Checkbox, ListItemText, OutlinedInput
+} from "@mui/material";
+
+const palette = {
+  ink: "#1E2430", inkSoft: "#4A5164", paper: "#F6F4EF", surface: "#FFFFFF",
+  brass: "#B8843D", brassSoft: "#EFE2CC", sage: "#5C7C5C", rule: "#E3DFD5",
+};
+
+const fontDisplay = "'Source Serif 4', Georgia, serif";
+const fontBody = "'Inter', system-ui, sans-serif";
+const fontMono = "'IBM Plex Mono', 'Courier New', monospace";
+
+const sectionLabelSx = {
+  fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.08em",
+  textTransform: "uppercase", color: palette.inkSoft,
+};
+
+const textFieldSx = {
+  "& .MuiInputBase-input": { fontFamily: fontBody },
+  "& .MuiInputLabel-root": { fontFamily: fontBody },
+  "& .MuiOutlinedInput-notchedOutline": { borderColor: palette.rule },
+  "& .MuiOutlinedInput-root": { borderRadius: 1.5 },
+};
+
+const SENIOR_SERVICES_LIST = [
+  "Phone Call / Text Message",
+  "Interpretation",
+  "Transportation",
+  "Survey",
+  "Other Food Access",
+  "In Home Support",
+  "Health and Wellness",
+  "Education and Personal Growth",
+  "Cultural and Celebratory",
+  "Service Connections",
+  "Received Information"
+];
+
+function personTypeColor(personType) {
+  if (personType === "Staff") return palette.ink;
+  if (personType === "Volunteer") return palette.sage;
+  if (personType === "Youth") return palette.brass;
+  if (personType === "Elder") return "#7A5C8F";
+  return palette.inkSoft; 
+}
+
+function calculateAge(dateOfBirth) {
+  if (!dateOfBirth) return null;
+  const dob = new Date(dateOfBirth);
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const hasHadBirthdayThisYear = today.getMonth() > dob.getMonth() || (today.getMonth() === dob.getMonth() && today.getDate() >= dob.getDate());
+  if (!hasHadBirthdayThisYear) age -= 1;
+  return age;
+}
+
+function PermissionSlipStatus({ dateOfBirth, permissionStatus }) {
+  const age = calculateAge(dateOfBirth);
+  if (age === null || age > 18) return null;
+  const isApproved = permissionStatus === "Approved";
+  return (
+    <Typography component="span" sx={{ fontSize: 18, color: isApproved ? palette.sage : "#B3423A" }}>
+      {isApproved ? "✅" : "❌"}
+    </Typography>
+  );
+}
+
+function Attendance() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const [events, setEvents] = useState([]);
+  const [selectedEvent, setSelectedEvent] = useState("");
+  const [scannedPerson, setScannedPerson] = useState(null);
+  const [scannerStarted, setScannerStarted] = useState(false);
+  const [attendance, setAttendance] = useState([]);
+  const [isProcessing, setIsProcessing] = useState(false);
+
+  const [people, setPeople] = useState([]);
+  const [manualCheckInId, setManualCheckInId] = useState(null); 
+  const [scanMessage, setScanMessage] = useState("");
+  const [scanError, setScanError] = useState(false);
+  const processingRef = useRef(false);
+  const [eventFilter, setEventFilter] = useState("Scheduled");
+  const [eventSearch, setEventSearch] = useState("");
+  const [personSearch, setPersonSearch] = useState("");
+  const [addPersonError, setAddPersonError] = useState("");
+  const [audienceFilter, setAudienceFilter] = useState("Any");
+
+  const [showQuickCreate, setShowQuickCreate] = useState(false);
+  const [quickEventData, setQuickEventData] = useState({
+    event_name: "", location_place: "TBD", event_date: new Date().toISOString().split("T")[0], 
+    start_time: "", end_time: "", event_type: "Practice", event_status: "Scheduled", target_audience: "All",
+    service_type: []
+  });
+
+  const [showAddPerson, setShowAddPerson] = useState(false);
+  const [newPersonData, setNewPersonData] = useState({
+    first_name: "", last_name: "", email: "", phone_number: "", emergency_contact_name: "",
+    emergency_contact_phone: "", health_concerns: "", person_type: "Youth", date_of_birth: "",
+    member_id: "", permission_slip: false, gender: "", 
+    address: "", city: "", zip_code: "" // <-- ADDED CITY & ZIP
+  });
+
+  const [selectedFile, setSelectedFile] = useState(null);
+
+  const [editingRecord, setEditingRecord] = useState(null);
+  const [selectedServices, setSelectedServices] = useState([]);
+
+  function audienceColor(audience) {
+    if (audience === "Youth") return palette.brass;       
+    if (audience === "Staff") return palette.ink;         
+    if (audience === "Elders") return "#7A5C8F";          
+    if (audience === "Volunteers") return palette.sage;   
+    if (audience === "All") return "#4A90E2";             
+    return palette.inkSoft;                               
+  }
+
+  function handleNewPersonChange(e) {
+    const { name, value, type, checked } = e.target;
+    setNewPersonData((prev) => ({
+      ...prev,
+      [name]: type === "checkbox" ? checked : value,
+    }));
+  }
+
+  async function handleQuickAddPerson() {
+    setAddPersonError(""); 
+    const { first_name, last_name, email, phone_number, date_of_birth, person_type, address, city, zip_code, gender } = newPersonData;
+
+    if (!first_name || !last_name || !email || !phone_number || !date_of_birth || !person_type || !address || !gender) {
+      setAddPersonError("Please fill out all required fields: Name, Email, Phone, DOB, Person Type, Street Address, and Gender.");
+      return; 
+    }
+
+    try {
+      const generatedToken = "QR-" + Date.now();
+      
+      // COMBO METHOD: Combine the three fields into one clean address string
+      const finalAddress = [address, city, zip_code].filter(Boolean).join(", ");
+
+      const sanitizedData = {};
+      for (const key in newPersonData) {
+        if (key === 'member_id' || key === 'city' || key === 'zip_code') continue; // Don't send these isolated fields
+        sanitizedData[key] = newPersonData[key] === "" ? null : newPersonData[key];
+      }
+      sanitizedData.address = finalAddress === "" ? null : finalAddress;
+
+      // We removed member_id because the backend handles it now!
+      const personToCreate = { ...sanitizedData, qr_token: generatedToken };
+      const addedPerson = await createPerson(personToCreate);
+      
+      if (selectedFile && addedPerson && addedPerson.person_id) {
+        const docData = new FormData();
+        docData.append("file", selectedFile);
+        docData.append("person_id", addedPerson.person_id);
+        docData.append("category", `${addedPerson.first_name} ${addedPerson.last_name}`);
+        await uploadDocument(docData);
+      }
+
+      await createAttendance(addedPerson.qr_token, selectedEvent);
+      
+      // Reset the form
+      setNewPersonData({
+        first_name: "", last_name: "", email: "", phone_number: "", emergency_contact_name: "",
+        emergency_contact_phone: "", health_concerns: "", person_type: "Youth", date_of_birth: "",
+        member_id: "", permission_slip: false, gender: "", address: "", city: "", zip_code: "",
+      });
+      setShowAddPerson(false);
+      setSelectedFile(null);
+      await loadPeople();
+      await loadAttendance(); 
+    } catch (error) {
+      console.error("Error creating and checking in person:", error);
+      setAddPersonError("Failed to save. Please try again.");
+    }
+  }
+
+  async function handleQuickCreate(e) {
+    e.preventDefault();
+    if (!quickEventData.event_name) {
+      alert("Please enter an event name.");
+      return;
+    }
+    try {
+      const newlyCreatedEvent = await createEvent(quickEventData);
+      await loadEvents(); 
+      setSelectedEvent(newlyCreatedEvent.event_id); 
+      setQuickEventData({
+        ...quickEventData, event_name: "", location_place: "TBD", end_time: "", target_audience: "All", service_type: []
+      });
+      setShowQuickCreate(false);
+    } catch (err) {
+      console.error("Failed to quick-create event:", err);
+      alert("Failed to create event. Check console.");
+    }
+  }
+
+  const filteredEvents = events.filter((event) => {
+    const matchesStatus = eventFilter === "All" || event.event_status === eventFilter;
+    const matchesSearch = event.event_name.toLowerCase().includes(eventSearch.toLowerCase());
+    const matchesAudience = audienceFilter === "Any" || event.target_audience === audienceFilter;
+    return matchesStatus && matchesSearch && matchesAudience;
+  });
+
+  async function loadEvents() {
+    const data = await getEvents();
+    setEvents(data);
+  }
+
+  async function loadPeople() {
+    const data = await getPeople();
+    setPeople(data);
+  }
+
+  async function loadAttendance() {
+    if (!selectedEvent) {
+      setAttendance([]);
+      return;
+    }
+    const data = await getAttendanceByEvent(selectedEvent);
+    setAttendance(data);
+  }
+
+  useEffect(() => { loadAttendance(); }, [selectedEvent]);
+  useEffect(() => { loadEvents(); loadPeople(); }, []);
+  useEffect(() => {
+    if (location.state && location.state.preselectedEventId) {
+      setSelectedEvent(location.state.preselectedEventId);
+    }
+  }, [location.state]);
+
+  const searchResults = (() => {
+    const query = personSearch.trim().toLowerCase();
+    if (!query) return [];
+    return people.filter((person) => {
+      const fullName = `${person.first_name} ${person.last_name}`.toLowerCase();
+      const idMatch = String(person.member_id) === query;
+      const nameMatch = fullName.includes(query);
+      return idMatch || nameMatch;
+    }).slice(0, 8); 
+  })();
+
+  async function handleManualCheckIn(person) {
+    if (!selectedEvent) {
+      alert("Please select an event first.");
+      return;
+    }
+    setManualCheckInId(person.person_id);
+    try {
+      await createAttendance(person.qr_token, selectedEvent);
+      setScanMessage("✅ Checked in successfully");
+      setScanError(false);
+      setTimeout(() => { setScanMessage(""); }, 3000);
+      setScannedPerson(person);
+      await loadAttendance();
+      setPersonSearch("");
+      setTimeout(() => { setScannedPerson(null); }, 3000);
+    } catch (error) {
+        if (error.response?.status === 409) {
+            setScanMessage("Already checked in.");
+            setScanError(true);
+        }
+    } finally {
+      setManualCheckInId(null);
+    }
+  }
+
+  function handleOpenServices(record) {
+    setEditingRecord(record);
+    setSelectedServices(record.additional_services || []);
+  }
+
+  async function handleSaveServices() {
+    if (!editingRecord) return;
+    try {
+      await updateAttendance(editingRecord.attendance_id, selectedServices);
+      setEditingRecord(null);
+      setSelectedServices([]);
+      await loadAttendance(); 
+    } catch (error) {
+      console.error("Failed to update services", error);
+      alert("Failed to update services. Check console.");
+    }
+  }
+
+  useEffect(() => {
+    if (!scannerStarted) return;
+    const scanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: 250 }, false);
+    scanner.render(
+      async (decodedText) => {
+        if (processingRef.current) return;
+        processingRef.current = true;
+        try {
+          const person = await getPersonByQR(decodedText);
+          await createAttendance(decodedText, selectedEvent);
+          setScannedPerson(person);
+          setScanMessage("✅ Checked in successfully");
+          setScanError(false);
+          await loadAttendance();
+          setTimeout(() => { setScannedPerson(null); setScanMessage(""); }, 3000);
+        } catch (error) {
+          console.log(error);
+          if (error.response?.status === 409) {
+            setScanMessage("⚠️ Already checked in");
+          } else {
+            setScanMessage("❌ Unable to check in");
+          }
+          setScanError(true);
+          setTimeout(() => { setScanMessage(""); setScanError(false); }, 3000);
+          return;
+        } finally {
+          setTimeout(() => { processingRef.current = false; }, 1500);
+        }
+      },
+      () => {}
+    );
+    return () => { scanner.clear().catch(() => {}); };
+  }, [scannerStarted, selectedEvent]);
+
+  return (
+    <Box sx={{ background: palette.paper, minHeight: "100vh", p: { xs: 2, md: 4 } }}>
+      <Box sx={{ maxWidth: 900, mx: "auto" }}>
+        
+        <Card sx={{ mb: 3, borderRadius: 3, bgcolor: palette.ink, color: "#fff", boxShadow: "none", position: "relative", overflow: "hidden" }}>
+          <Box sx={{ position: "absolute", top: 0, left: 0, width: 4, height: "100%", bgcolor: palette.brass }} />
+          <CardContent sx={{ py: 4, px: 4 }}>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: palette.brass }}>
+              Staff Archive Portal
+            </Typography>
+            <Typography sx={{ fontFamily: fontDisplay, fontSize: { xs: 26, md: 32 }, fontWeight: 700, mt: 1 }}>
+              Attendance
+            </Typography>
+          </CardContent>
+        </Card>
+
+        <TextField fullWidth placeholder="Search events..." value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} sx={{ mb: eventSearch.trim() === "" ? 2 : 0, ...textFieldSx }} />
+
+        {eventSearch.trim() !== "" && (
+          <Card variant="outlined" sx={{ mb: 2, mt: 1, borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
+            <CardContent sx={{ p: 1.5 }}>
+              {filteredEvents.length === 0 ? (
+                <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, py: 1, px: 1 }}>No matching events.</Typography>
+              ) : (
+                <Stack>
+                  {filteredEvents.map((event) => (
+                    <Stack key={event.event_id} direction="row" alignItems="center" justifyContent="space-between" onClick={() => { setSelectedEvent(event.event_id); setEventSearch(""); }} sx={{ py: 1, px: 1.5, borderRadius: 1.5, cursor: "pointer", "&:hover": { bgcolor: palette.brassSoft } }}>
+                      <Stack direction="row" alignItems="center" spacing={1.5}>
+                        <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 14, color: palette.ink }}>{event.event_name}</Typography>
+                        <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>{new Date(event.event_date).toLocaleDateString()}</Typography>
+                        {event.target_audience && (
+                          <Chip label={event.target_audience} size="small" sx={{ bgcolor: audienceColor(event.target_audience) + "1A", color: audienceColor(event.target_audience), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
+                        )}
+                      </Stack>
+                      {event.event_status && (
+                        <Chip label={event.event_status} size="small" sx={{ bgcolor: palette.brassSoft, color: palette.brass, fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
+                      )}
+                    </Stack>
+                  ))}
+                </Stack>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
+            {["All", "Scheduled", "Completed"].map((filter) => (
+                <Chip key={filter} label={filter} clickable color={eventFilter === filter ? "primary" : "default"} onClick={() => { setEventFilter(filter); setSelectedEvent(""); }} sx={{ fontFamily: fontBody, fontWeight: 600 }} />
+            ))}
+        </Stack>
+
+        <Stack direction="row" spacing={1} sx={{ mb: 2.5, overflowX: "auto", pb: 0.5 }}>
+          {["Any", "All", "Youth", "Elders", "Staff", "Volunteers"].map((group) => {
+            const isSelected = audienceFilter === group;
+            const groupColor = group === "Any" ? palette.ink : audienceColor(group);
+            return (
+              <Chip key={group} label={group === "Any" ? "Show Everything" : group} onClick={() => { setAudienceFilter(group); setSelectedEvent(""); }}
+                sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 13, cursor: "pointer", transition: "all 0.2s", bgcolor: isSelected ? groupColor : "transparent", color: isSelected ? "#fff" : palette.inkSoft, border: "1px solid", borderColor: isSelected ? groupColor : palette.rule, "&:hover": { bgcolor: isSelected ? groupColor : groupColor + "1A", color: isSelected ? "#fff" : groupColor, borderColor: groupColor } }}
+              />
+            );
+          })}
+        </Stack>
+
+        <Button variant="outlined" onClick={() => setShowQuickCreate(true)} sx={{ borderRadius: 1.5, borderColor: palette.rule, color: palette.ink, textTransform: "none", fontWeight: 600, height: 40 }}>
+            + Quick Create Event
+        </Button>
+
+        <Card variant="outlined" sx={{ mb: 2.5, borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
+          <CardContent sx={{ p: 3 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Select Event</Typography>
+            <FormControl fullWidth>
+              <InputLabel sx={{ fontFamily: fontBody }}>Event</InputLabel>
+              <Select value={selectedEvent} label="Event" onChange={(e) => setSelectedEvent(e.target.value)} sx={{ fontFamily: fontBody, borderRadius: 1.5, "& .MuiOutlinedInput-notchedOutline": { borderColor: palette.rule } }}>
+                <MenuItem value="" sx={{ fontFamily: fontBody }}>Select Event</MenuItem>
+                {filteredEvents.map((event) => (
+                  <MenuItem key={event.event_id} value={event.event_id} sx={{ fontFamily: fontBody }}>
+                    <Stack direction="row" alignItems="center" spacing={1.5}>
+                      <Box>{event.event_name} — <Box component="span" sx={{ fontFamily: fontMono, ml: 0.5 }}>{new Date(event.event_date).toLocaleDateString()}</Box></Box>
+                      {event.target_audience && (
+                        <Chip label={event.target_audience} size="small" sx={{ bgcolor: audienceColor(event.target_audience) + "1A", color: audienceColor(event.target_audience), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
+                      )}
+                    </Stack>
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </CardContent>
+        </Card>
+
+        <Card variant="outlined" sx={{ mb: 2.5, borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
+          <CardContent sx={{ p: 3 }}>
+            <Stack direction="row" alignItems="flex-start" justifyContent="space-between">
+              <Box>
+                <Typography sx={sectionLabelSx}>Checked In</Typography>
+                <Typography sx={{ fontFamily: fontMono, fontSize: 36, fontWeight: 600, color: palette.ink, mt: 0.5 }}>{String(attendance.length).padStart(2, "0")}</Typography>
+              </Box>
+              <Avatar variant="rounded" sx={{ bgcolor: palette.brass + "1A", color: palette.brass, width: 44, height: 44, borderRadius: 1.5 }}><GroupsIcon /></Avatar>
+            </Stack>
+          </CardContent>
+        </Card>
+
+        <Card variant="outlined" sx={{ mb: 2.5, borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
+          <CardContent sx={{ p: 3 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Manual Check-In</Typography>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+              <TextField fullWidth placeholder="Search by name or member ID…" value={personSearch} onChange={(e) => setPersonSearch(e.target.value)} sx={textFieldSx} InputProps={{ startAdornment: ( <InputAdornment position="start"><SearchIcon sx={{ color: palette.inkSoft, fontSize: 20 }} /></InputAdornment> ), }} />
+              <Button variant="outlined" onClick={() => setShowAddPerson(true)} sx={{ textTransform: "none", fontFamily: fontBody, fontWeight: 600, borderRadius: 1.5, borderColor: palette.rule, color: palette.ink, height: 56, minWidth: { sm: 140 } }}>+ New Person</Button>
+            </Stack>
+            
+            {personSearch.trim() !== "" && (
+              <Stack sx={{ mt: 1.5 }} spacing={0.5}>
+                {searchResults.length === 0 ? (
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, py: 1 }}>No matches found.</Typography>
+                ) : (
+                  searchResults.map((person) => (
+                    <Stack key={person.person_id} direction="row" alignItems="center" justifyContent="space-between" sx={{ py: 1, px: 1.5, borderRadius: 1.5, "&:hover": { bgcolor: palette.brassSoft } }}>
+                      <Stack direction="row" alignItems="center" spacing={1.5}>
+                        <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 14, color: palette.ink }}>{person.first_name} {person.last_name}</Typography>
+                        <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>ID {person.member_id}</Typography>
+                        {person.person_type && (
+                          <Chip label={person.person_type} size="small" sx={{ bgcolor: personTypeColor(person.person_type) + "1A", color: personTypeColor(person.person_type), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
+                        )}
+                      </Stack>
+                      <Button size="small" variant="contained" disabled={manualCheckInId === person.person_id} onClick={() => handleManualCheckIn(person)} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, fontSize: 13, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
+                        {manualCheckInId === person.person_id ? "Checking in…" : "Check In"}
+                      </Button>
+                    </Stack>
+                  ))
+                )}
+              </Stack>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card variant="outlined" sx={{ mb: 2.5, borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
+          <CardContent sx={{ p: 3 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Scanner</Typography>
+            <Button variant="contained" size="large" startIcon={<QrCodeScannerIcon />} onClick={() => { if (!selectedEvent) { alert("Please select an event first."); return; } setScannerStarted(true); }} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
+              {scannerStarted ? "Scanner Running…" : "Start Scanner"}
+            </Button>
+            {scannerStarted && ( <Box sx={{ mt: 3 }}><div id="reader"></div></Box> )}
+            {scanMessage && (
+              <Box sx={{ mt: 2, p: 2, borderRadius: 2, bgcolor: scanError ? "#FDECEC" : "#EDF7ED", border: `1px solid ${scanError ? "#E57373" : "#81C784"}` }}>
+                <Typography sx={{ fontFamily: fontBody, fontWeight: 600, color: scanError ? "#C62828" : palette.sage }}>{scanMessage}</Typography>
+              </Box>
+            )}
+          </CardContent>
+        </Card>
+
+        {scannedPerson && (
+          <Card variant="outlined" sx={{ mb: 2.5, borderRadius: 3, borderColor: palette.sage, boxShadow: "none" }}>
+            <CardContent sx={{ p: 3 }}>
+              <Stack direction="row" alignItems="center" justifyContent="space-between">
+                <Typography sx={{ ...sectionLabelSx, color: palette.sage }}>✓ Checked In</Typography>
+                <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Typography>
+              </Stack>
+              <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 24, color: palette.ink, mt: 1.5 }}>{scannedPerson.first_name} {scannedPerson.last_name}</Typography>
+              <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft }}>{scannedPerson.person_type}</Typography>
+            </CardContent>
+          </Card>
+        )}
+
+        <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
+          <CardContent sx={{ p: 3 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Live Attendance</Typography>
+
+            {attendance.length === 0 ? (
+              <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14 }}>No one checked in yet.</Typography>
+            ) : (
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule }}>Name</TableCell>
+                    <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule }}>Check In Time</TableCell>
+                    <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule }}>Individual Tags</TableCell>
+                    <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule }}>Permission Slip</TableCell>
+                  </TableRow>
+                </TableHead>
+
+                <TableBody>
+                  {attendance.map((record) => (
+                    <TableRow key={record.attendance_id}>
+                      <TableCell sx={{ fontFamily: fontBody, fontSize: 14, color: palette.ink, borderColor: palette.rule }}>
+                        <Stack direction="row" alignItems="center" spacing={1}>
+                          <span>{record.first_name} {record.last_name}</span>
+                          {record.person_type && (
+                            <Chip label={record.person_type} size="small" sx={{ bgcolor: personTypeColor(record.person_type) + "1A", color: personTypeColor(record.person_type), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
+                          )}
+                        </Stack>
+                      </TableCell>
+                      
+                      <TableCell sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft, borderColor: palette.rule }}>
+                        {new Date(record.check_in_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </TableCell>
+
+                      <TableCell sx={{ borderColor: palette.rule }}>
+                        <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap" useFlexGap>
+                          {(record.additional_services || []).map(svc => (
+                            <Chip 
+                              key={svc} label={svc} size="small" 
+                              sx={{ mb: 0.5, bgcolor: palette.brassSoft, color: palette.brass, fontSize: 10, fontWeight: 600 }} 
+                            />
+                          ))}
+                          <IconButton 
+                            size="small" 
+                            onClick={() => handleOpenServices(record)} 
+                            sx={{ color: palette.inkSoft, '&:hover': { color: palette.brass, bgcolor: palette.brassSoft } }}
+                          >
+                            {(record.additional_services && record.additional_services.length > 0) ? <EditIcon fontSize="small" /> : <AddCircleOutlinedIcon fontSize="small" />}
+                          </IconButton>
+                        </Stack>
+                      </TableCell>
+
+                      <TableCell sx={{ borderColor: palette.rule }}>
+                        <PermissionSlipStatus dateOfBirth={record.date_of_birth} permissionStatus={record.permission_status} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+        
+        <Dialog open={Boolean(editingRecord)} onClose={() => setEditingRecord(null)} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
+          <DialogContent sx={{ p: 4 }}>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, textTransform: "uppercase", color: palette.inkSoft, mb: 1 }}>
+              Individual Services
+            </Typography>
+            <Typography sx={{ fontFamily: fontDisplay, fontSize: 22, fontWeight: 700, color: palette.ink, mb: 3 }}>
+              {editingRecord?.first_name} {editingRecord?.last_name}
+            </Typography>
+
+            <FormControl fullWidth sx={textFieldSx}>
+              <InputLabel>Add Services</InputLabel>
+              <Select
+                multiple
+                value={selectedServices}
+                onChange={(e) => {
+                  const { value } = e.target;
+                  setSelectedServices(typeof value === 'string' ? value.split(',') : value);
+                }}
+                input={<OutlinedInput label="Add Services" />}
+                renderValue={(selected) => (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                    {selected.map((value) => (
+                      <Chip key={value} label={value} size="small" sx={{ bgcolor: palette.brassSoft, color: palette.brass, fontWeight: 600 }} />
+                    ))}
+                  </Box>
+                )}
+              >
+                {SENIOR_SERVICES_LIST.map((service) => (
+                  <MenuItem key={service} value={service}>
+                    <Checkbox checked={selectedServices.indexOf(service) > -1} sx={{ color: palette.brass, '&.Mui-checked': { color: palette.brass } }} />
+                    <ListItemText primary={service} primaryTypographyProps={{ fontFamily: fontBody }} />
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 4 }}>
+              <Button onClick={() => setEditingRecord(null)} sx={{ color: palette.inkSoft, textTransform: "none", fontWeight: 600 }}>Cancel</Button>
+              <Button variant="contained" onClick={handleSaveServices} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
+                Save Tags
+              </Button>
+            </Stack>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={Boolean(scanMessage)} onClose={() => {}} maxWidth="xs" fullWidth PaperProps={{ sx: { borderRadius: 4, p: 1, boxShadow: "0px 12px 32px rgba(0,0,0,0.2)" } }}>
+          <DialogContent sx={{ textAlign: "center", py: 5, position: "relative" }}>
+            {scanError ? ( <WarningAmberIcon sx={{ fontSize: 80, color: "#E57373", mb: 2 }} /> ) : ( <CheckCircleIcon sx={{ fontSize: 80, color: palette.sage, mb: 2 }} /> )}
+            <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 28, color: palette.ink, mb: 1 }}>{scanMessage.replace(/[✅⚠️❌]/g, "").trim()}</Typography>
+            {scannedPerson && !scanError && ( <Typography sx={{ fontFamily: fontBody, fontSize: 18, color: palette.inkSoft }}>{scannedPerson.first_name} {scannedPerson.last_name}</Typography> )}
+          </DialogContent>
+        </Dialog>
+
+      </Box>
+
+      <Dialog open={showQuickCreate} onClose={() => setShowQuickCreate(false)} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogContent sx={{ p: 4 }}>
+          <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, textTransform: "uppercase", color: palette.inkSoft, mb: 3 }}>Quick Create Event</Typography>
+          <Box component="form" onSubmit={handleQuickCreate}>
+            <Stack spacing={3}>
+              <TextField fullWidth label="Event Name" value={quickEventData.event_name} onChange={(e) => setQuickEventData({ ...quickEventData, event_name: e.target.value })} placeholder="e.g., Last Minute Scrimmage" required />
+              <TextField fullWidth label="Location" value={quickEventData.location_place} onChange={(e) => setQuickEventData({ ...quickEventData, location_place: e.target.value })} placeholder="e.g., Field 1, Gym, TBD" required />
+              <Stack direction="row" spacing={2}>
+                <Box sx={{ flex: 1 }}>
+                  <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Date *</Typography>
+                  <TextField fullWidth type="date" value={quickEventData.event_date} onChange={(e) => setQuickEventData({ ...quickEventData, event_date: e.target.value })} sx={textFieldSx} required />
+                </Box>
+                <Box sx={{ flex: 1 }}>
+                  <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Start Time *</Typography>
+                  <TextField fullWidth type="time" value={quickEventData.start_time} onChange={(e) => setQuickEventData({ ...quickEventData, start_time: e.target.value })} sx={textFieldSx} required />
+                </Box>
+              </Stack>
+              <Box>
+                <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>End Time</Typography>
+                <TextField fullWidth type="time" value={quickEventData.end_time} onChange={(e) => setQuickEventData({ ...quickEventData, end_time: e.target.value })} sx={textFieldSx} />
+              </Box>
+              <FormControl fullWidth sx={textFieldSx}>
+                <InputLabel>Event Group</InputLabel>
+                <Select name="target_audience" label="Event Group" value={quickEventData.target_audience || "All"} onChange={(e) => setQuickEventData({ ...quickEventData, target_audience: e.target.value })} sx={{ borderRadius: 1.5 }}>
+                  <MenuItem value="All">All</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Elders">Elders</MenuItem><MenuItem value="Volunteers">Volunteers</MenuItem>
+                </Select>
+              </FormControl>
+
+              <FormControl fullWidth sx={textFieldSx}>
+                <InputLabel>Service Types (Optional)</InputLabel>
+                <Select
+                  multiple
+                  name="service_type"
+                  value={quickEventData.service_type || []}
+                  onChange={(e) => {
+                    const { value } = e.target;
+                    setQuickEventData({
+                      ...quickEventData,
+                      service_type: typeof value === 'string' ? value.split(',') : value
+                    });
+                  }}
+                  input={<OutlinedInput label="Service Types (Optional)" />}
+                  renderValue={(selected) => (
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                      {selected.map((value) => (
+                        <Chip 
+                          key={value} 
+                          label={value} 
+                          size="small" 
+                          sx={{ bgcolor: palette.brassSoft, color: palette.brass, fontWeight: 600 }} 
+                        />
+                      ))}
+                    </Box>
+                  )}
+                  sx={{ borderRadius: 1.5 }}
+                >
+                  {SENIOR_SERVICES_LIST.map((service) => (
+                    <MenuItem key={service} value={service}>
+                      <Checkbox 
+                        checked={(quickEventData.service_type || []).indexOf(service) > -1} 
+                        sx={{ color: palette.brass, '&.Mui-checked': { color: palette.brass } }} 
+                      />
+                      <ListItemText primary={service} primaryTypographyProps={{ fontFamily: fontBody }} />
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 2 }}>
+                <Button onClick={() => setShowQuickCreate(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontWeight: 600 }}>Cancel</Button>
+                <Button type="submit" variant="contained" sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>Create & Select</Button>
+              </Stack>
+            </Stack>
+          </Box>
+        </DialogContent>
+      </Dialog>
+
+      {/* ---> NEW ADD PERSON FORM WITH CITY & ZIP <--- */}
+      <Dialog open={showAddPerson} onClose={() => setShowAddPerson(false)} fullWidth maxWidth="md" PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogContent sx={{ p: { xs: 3, md: 4 } }}>
+          <Typography sx={{ ...sectionLabelSx, mb: 3, fontSize: 14 }}>Add & Check-In New Person</Typography>
+          {addPersonError && ( <Box sx={{ mb: 3, p: 2, borderRadius: 2, bgcolor: "#FDECEC", border: "1px solid #E57373" }}><Typography sx={{ fontFamily: fontBody, fontWeight: 600, color: "#C62828", fontSize: 14 }}>⚠️ {addPersonError}</Typography></Box> )}
+          <Box component="form">
+            <Grid container spacing={2}>
+              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label="First Name" name="first_name" value={newPersonData.first_name} onChange={handleNewPersonChange} sx={textFieldSx} required /></Grid>
+              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label="Last Name" name="last_name" value={newPersonData.last_name} onChange={handleNewPersonChange} sx={textFieldSx} required /></Grid>
+              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth type="email" label="Email" name="email" value={newPersonData.email} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
+              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth type="tel" label="Phone Number" name="phone_number" value={newPersonData.phone_number} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
+              <Grid size={{ xs: 12, sm: 6 }}><Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Date of Birth</Typography><TextField fullWidth type="date" name="date_of_birth" value={newPersonData.date_of_birth} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <FormControl fullWidth sx={textFieldSx}>
+                  <InputLabel>Person Type</InputLabel>
+                  <Select name="person_type" value={newPersonData.person_type} onChange={handleNewPersonChange} label="Person Type">
+                    <MenuItem value="Attendee">Attendee</MenuItem><MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem>
+                  </Select>
+                </FormControl>
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }} sx={{ display: "flex", alignItems: "center" }}>
+                {newPersonData.person_type === "Youth" && (
+                  <FormControlLabel control={<Switch name="permission_slip" checked={newPersonData.permission_slip} onChange={handleNewPersonChange} sx={{ "& .MuiSwitch-switchBase.Mui-checked": { color: palette.brass }, "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": { backgroundColor: palette.brass } }} />} label={<Typography sx={{ fontFamily: fontBody, fontWeight: 500, color: palette.ink }}>Permission Slip on File</Typography>} sx={{ ml: 1 }} />
+                )}
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <FormControl fullWidth sx={textFieldSx}>
+                  <InputLabel>Gender</InputLabel>
+                  <Select name="gender" value={newPersonData.gender} onChange={handleNewPersonChange} label="Gender">
+                    <MenuItem value="Male">Male</MenuItem><MenuItem value="Female">Female</MenuItem><MenuItem value="Non-binary">Non-binary</MenuItem><MenuItem value="Prefer not to say">Prefer not to say</MenuItem><MenuItem value="Other">Other</MenuItem>
+                  </Select>
+                </FormControl>
+              </Grid>
+              
+              {/* ---> SEPARATED ADDRESS FIELDS <--- */}
+              <Grid size={{ xs: 12 }}><TextField fullWidth label="Street Address" name="address" value={newPersonData.address} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
+              <Grid size={{ xs: 12, sm: 8 }}><TextField fullWidth label="City" name="city" value={newPersonData.city} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
+              <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth label="Zip Code" name="zip_code" value={newPersonData.zip_code} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
+              
+              <Grid size={{ xs: 12 }}><Divider sx={{ borderColor: palette.rule, my: 1 }} /><Typography sx={{ ...sectionLabelSx, mb: 1 }}>Emergency Contact (optional)</Typography></Grid>
+              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label="Emergency Contact Name" name="emergency_contact_name" value={newPersonData.emergency_contact_name} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
+              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth type="tel" label="Emergency Contact Phone" name="emergency_contact_phone" value={newPersonData.emergency_contact_phone} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
+              <Grid size={{ xs: 12 }}><TextField fullWidth multiline minRows={2} label="Notes" name="health_concerns" value={newPersonData.health_concerns} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
+            </Grid>
+            <Grid size={{ xs: 12 }}><Divider sx={{ borderColor: palette.rule, my: 1 }} /><Typography sx={{ ...sectionLabelSx, mb: 1 }}>Attachments</Typography></Grid>
+            <Grid size={{ xs: 12 }}>
+              <Button component="label" variant="outlined" sx={{ color: palette.ink, borderColor: palette.rule, textTransform: "none", fontFamily: fontBody, fontWeight: 600, borderRadius: 1.5, width: "100%", py: 1.5, borderStyle: "dashed", "&:hover": { bgcolor: palette.rule + "40" } }}>
+                {selectedFile ? `📎 ${selectedFile.name}` : "+ Upload Document (Optional)"}
+                <input type="file" hidden onChange={(e) => { if (e.target.files[0]) { setSelectedFile(e.target.files[0]); } }} />
+              </Button>
+              {selectedFile && ( <Button size="small" onClick={() => setSelectedFile(null)} sx={{ color: "#B3423A", textTransform: "none", mt: 1, fontFamily: fontBody, fontWeight: 500 }}>Remove File</Button> )}
+            </Grid>
+            <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 4 }}>
+              <Button onClick={() => { setShowAddPerson(false); setAddPersonError(""); setSelectedFile(null); setNewPersonData({ first_name: "", last_name: "", email: "", phone_number: "", emergency_contact_name: "", emergency_contact_phone: "", health_concerns: "", person_type: "Youth", date_of_birth: "", member_id: "", permission_slip: false, gender: "", address: "", city: "", zip_code: "" }); }} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+              <Button onClick={handleQuickAddPerson} variant="contained" sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>Save & Check-In</Button>
+            </Stack>
+          </Box>
+        </DialogContent>
+      </Dialog>
+    </Box>
+  );
+}
+
+export default Attendance;

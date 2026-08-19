@@ -1,0 +1,335 @@
+import { useState, useEffect } from "react";
+import api from "../services/api";
+import { 
+  Box, Card, CardContent, Typography, TextField, Button, Stack, 
+  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper,
+  Dialog, DialogTitle, DialogContent, DialogActions, Select, MenuItem, InputLabel, FormControl, Chip, IconButton
+} from "@mui/material";
+import KeyIcon from '@mui/icons-material/Key'; 
+import DeleteIcon from '@mui/icons-material/Delete'; 
+import EditIcon from '@mui/icons-material/Edit'; // <-- ADDED IMPORT
+
+const palette = {
+  ink: "#1E2430",
+  paper: "#F6F4EF",
+  surface: "#FFFFFF",
+  brass: "#B8843D",
+  brassSoft: "#EFE2CC",
+  rule: "#E3DFD5",
+};
+
+const fontDisplay = "'Source Serif 4', Georgia, serif";
+const fontBody = "'Inter', system-ui, sans-serif";
+
+function Users() {
+  const [users, setUsers] = useState([]);
+  
+  // Create User State
+  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState("staff");
+  
+  // Feedback State
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+
+  // Password Reset Dialog State
+  const [resetDialogOpen, setResetDialogOpen] = useState(false);
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [resetFeedback, setResetFeedback] = useState("");
+
+  // Delete Dialog State
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [userToDelete, setUserToDelete] = useState(null);
+
+  // --- NEW: Edit Dialog State ---
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [userToEdit, setUserToEdit] = useState(null);
+  const [editUsername, setEditUsername] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editRole, setEditRole] = useState("staff");
+  const [editFeedback, setEditFeedback] = useState("");
+
+  useEffect(() => {
+    loadUsers();
+  }, []);
+
+  async function loadUsers() {
+    try {
+      const response = await api.get("/users");
+      setUsers(response.data);
+    } catch (err) {
+      console.error("Failed to load users", err);
+    }
+  }
+
+  async function handleCreateUser(e) {
+    e.preventDefault();
+    setError("");
+    setSuccess("");
+    setIsLoading(true);
+
+    try {
+      await api.post("/users", { username, email, password, role });
+      
+      setSuccess(`${role === 'admin' ? 'Admin' : 'Staff'} account created for ${username}!`);
+      setUsername("");
+      setEmail("");
+      setPassword("");
+      setRole("staff"); 
+      loadUsers(); 
+    } catch (err) {
+      setError(err.response?.data?.message || "Failed to create user.");
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  // --- Password Reset Functions ---
+  function openResetDialog(user) {
+    setSelectedUser(user);
+    setNewPassword("");
+    setResetFeedback("");
+    setResetDialogOpen(true);
+  }
+
+  async function handleResetPassword() {
+    setResetFeedback("");
+    try {
+      await api.patch(`/users/${selectedUser.user_id}/password`, { newPassword });
+      setResetFeedback("Password successfully changed! ✅");
+      setTimeout(() => setResetDialogOpen(false), 1500);
+    } catch (err) {
+      setResetFeedback("❌ Failed to reset password.");
+    }
+  }
+
+  // --- Delete User Functions ---
+  function openDeleteDialog(user) {
+    setUserToDelete(user);
+    setDeleteDialogOpen(true);
+  }
+
+  async function handleDeleteUser() {
+    try {
+      await api.delete(`/users/${userToDelete.user_id}`);
+      setDeleteDialogOpen(false);
+      setUserToDelete(null);
+      loadUsers(); 
+    } catch (err) {
+      console.error("Failed to delete user", err);
+      alert("Failed to delete user. They may have dependent records.");
+    }
+  }
+
+  // --- NEW: Edit User Functions ---
+  function openEditDialog(user) {
+    setUserToEdit(user);
+    setEditUsername(user.username);
+    setEditEmail(user.email);
+    setEditRole(user.role || "staff");
+    setEditFeedback("");
+    setEditDialogOpen(true);
+  }
+
+  async function handleEditUser() {
+    setEditFeedback("");
+    try {
+      await api.put(`/users/${userToEdit.user_id}`, { 
+        username: editUsername, 
+        email: editEmail, 
+        role: editRole 
+      });
+      setEditDialogOpen(false);
+      setUserToEdit(null);
+      loadUsers(); 
+    } catch (err) {
+      console.error("Failed to update user", err);
+      setEditFeedback(err.response?.data?.message || "❌ Failed to update user details.");
+    }
+  }
+
+  return (
+    <Box sx={{ p: 4, maxWidth: 1000, margin: "0 auto" }}>
+      <Typography sx={{ fontFamily: fontDisplay, fontSize: 32, fontWeight: 700, mb: 4, color: palette.ink }}>
+        Staff Management
+      </Typography>
+
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={4}>
+        {/* LEFT SIDE: Add New Staff Form */}
+        <Box sx={{ flex: 1 }}>
+          <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, bgcolor: palette.surface }}>
+            <CardContent sx={{ p: 3 }}>
+              <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 18, mb: 2, color: palette.ink }}>
+                Add New Staff Account
+              </Typography>
+              {error && <Box sx={{ mb: 2, p: 1.5, borderRadius: 1, bgcolor: "#FDECEC", color: "#C62828", fontSize: 14 }}>⚠️ {error}</Box>}
+              {success && <Box sx={{ mb: 2, p: 1.5, borderRadius: 1, bgcolor: "#E8F5E9", color: "#2E7D32", fontSize: 14 }}>✅ {success}</Box>}
+
+              <Box component="form" onSubmit={handleCreateUser}>
+                <Stack spacing={2}>
+                  <TextField label="Full Name / Username" value={username} onChange={(e) => setUsername(e.target.value)} required size="small" />
+                  <TextField type="email" label="Staff Email" value={email} onChange={(e) => setEmail(e.target.value)} required size="small" />
+                  <TextField type="text" label="Password" value={password} onChange={(e) => setPassword(e.target.value)} required size="small" />
+                  
+                  <FormControl size="small" fullWidth>
+                    <InputLabel>Account Role</InputLabel>
+                    <Select value={role} label="Account Role" onChange={(e) => setRole(e.target.value)}>
+                      <MenuItem value="staff">Staff</MenuItem>
+                      <MenuItem value="admin">Admin</MenuItem>
+                    </Select>
+                  </FormControl>
+
+                  <Button type="submit" variant="contained" disabled={isLoading} sx={{ mt: 1, bgcolor: palette.ink, textTransform: "none", fontWeight: 600, "&:hover": { bgcolor: palette.brass } }}>
+                    {isLoading ? "Creating..." : "Create Account"}
+                  </Button>
+                </Stack>
+              </Box>
+            </CardContent>
+          </Card>
+        </Box>
+
+        {/* RIGHT SIDE: List of Current Staff */}
+        <Box sx={{ flex: 1.5 }}>
+          <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule }}>
+            <TableContainer component={Paper} elevation={0}>
+              <Table>
+                <TableHead sx={{ bgcolor: palette.paper }}>
+                  <TableRow>
+                    <TableCell sx={{ fontWeight: 600, fontFamily: fontBody }}>Name</TableCell>
+                    <TableCell sx={{ fontWeight: 600, fontFamily: fontBody }}>Email</TableCell>
+                    <TableCell sx={{ fontWeight: 600, fontFamily: fontBody }}>Role</TableCell>
+                    <TableCell sx={{ fontWeight: 600, fontFamily: fontBody, textAlign: "right" }}>Actions</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {users.map((user) => (
+                    <TableRow key={user.user_id}>
+                      <TableCell sx={{ fontFamily: fontBody, fontWeight: 500 }}>
+                        {user.username}
+                      </TableCell>
+                      
+                      <TableCell sx={{ fontFamily: fontBody, color: "#666" }}>
+                        {user.email}
+                      </TableCell>
+                      
+                      <TableCell>
+                        <Chip 
+                          label={user.role === 'admin' ? 'Admin' : 'Staff'} 
+                          size="small"
+                          sx={{ 
+                            fontWeight: 600,
+                            bgcolor: user.role === 'admin' ? palette.brassSoft : palette.rule,
+                            color: user.role === 'admin' ? palette.brass : palette.inkSoft
+                          }} 
+                        />
+                      </TableCell>
+
+                      <TableCell align="right">
+                        <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                          <Button 
+                            size="small" 
+                            startIcon={<KeyIcon />} 
+                            onClick={() => openResetDialog(user)} 
+                            sx={{ textTransform: "none", color: palette.inkSoft, fontWeight: 600, minWidth: "auto", px: 1 }}
+                          >
+                            Reset
+                          </Button>
+                          <IconButton 
+                            size="small" 
+                            onClick={() => openEditDialog(user)} 
+                            sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}
+                          >
+                            <EditIcon fontSize="small" />
+                          </IconButton>
+                          <IconButton 
+                            size="small" 
+                            onClick={() => openDeleteDialog(user)} 
+                            sx={{ color: palette.inkSoft, "&:hover": { color: "#B3423A", bgcolor: "#F5E3E1" } }}
+                          >
+                            <DeleteIcon fontSize="small" />
+                          </IconButton>
+                        </Stack>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {users.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={4} align="center" sx={{ py: 3, color: "#666" }}>
+                        No staff members found.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Card>
+        </Box>
+      </Stack>
+
+      {/* EDIT USER DIALOG */}
+      <Dialog open={editDialogOpen} onClose={() => setEditDialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogTitle sx={{ fontFamily: fontBody, fontWeight: 700, color: palette.ink }}>
+          Edit Staff Details
+        </DialogTitle>
+        <DialogContent>
+          {editFeedback && <Typography sx={{ mb: 2, color: "red", fontWeight: 600 }}>{editFeedback}</Typography>}
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField label="Full Name / Username" fullWidth value={editUsername} onChange={(e) => setEditUsername(e.target.value)} />
+            <TextField label="Email Address" type="email" fullWidth value={editEmail} onChange={(e) => setEditEmail(e.target.value)} />
+            <FormControl fullWidth>
+              <InputLabel>Account Role</InputLabel>
+              <Select value={editRole} label="Account Role" onChange={(e) => setEditRole(e.target.value)}>
+                <MenuItem value="staff">Staff</MenuItem>
+                <MenuItem value="admin">Admin</MenuItem>
+              </Select>
+            </FormControl>
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ p: 2, pt: 0 }}>
+          <Button onClick={() => setEditDialogOpen(false)} sx={{ color: palette.inkSoft, fontWeight: 600, textTransform: "none" }}>Cancel</Button>
+          <Button onClick={handleEditUser} variant="contained" sx={{ bgcolor: palette.ink, textTransform: "none", fontWeight: 600, "&:hover": { bgcolor: palette.brass }, boxShadow: "none" }}>Save Changes</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* PASSWORD RESET DIALOG */}
+      <Dialog open={resetDialogOpen} onClose={() => setResetDialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogTitle sx={{ fontFamily: fontBody, fontWeight: 700, color: palette.ink }}>
+          Reset Password for {selectedUser?.username}
+        </DialogTitle>
+        <DialogContent>
+          {resetFeedback && <Typography sx={{ mb: 2, color: resetFeedback.includes("✅") ? "green" : "red", fontWeight: 600 }}>{resetFeedback}</Typography>}
+          <TextField autoFocus margin="dense" label="New Password" type="text" fullWidth variant="outlined" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+        </DialogContent>
+        <DialogActions sx={{ p: 2, pt: 0 }}>
+          <Button onClick={() => setResetDialogOpen(false)} sx={{ color: palette.inkSoft, fontWeight: 600, textTransform: "none" }}>Cancel</Button>
+          <Button onClick={handleResetPassword} variant="contained" sx={{ bgcolor: palette.ink, textTransform: "none", fontWeight: 600, "&:hover": { bgcolor: palette.brass }, boxShadow: "none" }}>Save New Password</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* DELETE CONFIRMATION DIALOG */}
+      <Dialog open={deleteDialogOpen} onClose={() => setDeleteDialogOpen(false)} PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogContent sx={{ p: 4 }}>
+          <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: palette.inkSoft, mb: 1 }}>
+            Delete Staff Member
+          </Typography>
+          <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>
+            Are you sure you want to remove access for <Box component="span" sx={{ fontWeight: 700 }}>{userToDelete?.username}</Box>? They will no longer be able to log in.
+          </Typography>
+          <Stack direction="row" spacing={1.5} justifyContent="flex-end">
+            <Button onClick={() => setDeleteDialogOpen(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+            <Button variant="contained" onClick={handleDeleteUser} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}>
+              Delete
+            </Button>
+          </Stack>
+        </DialogContent>
+      </Dialog>
+
+    </Box>
+  );
+}
+
+export default Users;
