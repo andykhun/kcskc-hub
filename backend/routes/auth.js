@@ -56,25 +56,6 @@ router.post("/logout", (req, res) => {
   res.json({ message: "Logged out successfully" });
 });
 
-router.post("/register", async (req, res) => {
-  const { email, password, username, role } = req.body;
-  
-  try {
-    // Hash the password with bcrypt (10 salt rounds)
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(password, salt);
-    
-    // Insert the new user into your Supabase database
-    const newUser = await pool.query(
-      "INSERT INTO users (email, password_hash, username, role) VALUES ($1, $2, $3, $4) RETURNING *",
-      [email, hashedPassword, username, role || 'staff']
-    );
-    
-    res.json({ message: "User created successfully!", user: newUser.rows[0] });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to create user" });
-  }
-});
+
 
 module.exports = router;
