@@ -10,15 +10,12 @@ router.post("/login", async (req, res) => {
   const { email, password } = req.body;
   console.log("Attempting login for email:", email);
 
-  let client;
   try {
-    // Checkout a client from the pool with a 4-second timeout so it never hangs infinitely
     const timeoutPromise = new Promise((_, reject) => 
       setTimeout(() => reject(new Error("Database query timeout")), 4000)
     );
     
     const queryPromise = pool.query("SELECT * FROM users WHERE email = $1", [email]);
-    
     const userResult = await Promise.race([queryPromise, timeoutPromise]);
     console.log("Users found in DB:", userResult.rows.length);
 
@@ -27,7 +24,6 @@ router.post("/login", async (req, res) => {
     }
 
     const user = userResult.rows[0];
-
     const validPassword = await bcrypt.compare(password, user.password_hash);
     console.log("Password valid:", validPassword);
 
@@ -41,14 +37,13 @@ router.post("/login", async (req, res) => {
       { expiresIn: "8h" }
     );
 
-    res.cookie("token", token, {
-      httpOnly: true,
-      secure: true,
-      sameSite: "none",
-      maxAge: 8 * 60 * 60 * 1000,
+    // Send the token directly in the JSON response (bypassing cross-domain cookie issues)
+    res.json({ 
+      message: "Logged in successfully", 
+      token: token, 
+      username: user.username, 
+      role: user.role 
     });
-
-    res.json({ message: "Logged in successfully", username: user.username, role: user.role });
   } catch (err) {
     console.error("Login route error:", err);
     res.status(500).json({ error: "Server error during login" });
@@ -56,6 +51,7 @@ router.post("/login", async (req, res) => {
 });
 
 router.post("/logout", (req, res) => {
+  // If using local storage on the frontend, logout just clears client state, but we can clear cookies if any exist
   res.clearCookie("token");
   res.json({ message: "Logged out successfully" });
 });

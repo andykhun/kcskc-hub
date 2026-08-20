@@ -31,15 +31,13 @@ function Login() {
     setIsLoading(true);
 
     try {
-      // Calls your new backend route!
       const response = await api.post("/auth/login", { email, password });
       
-      // FIX: Tell the frontend bouncer we are officially logged in!
-      // If your backend sends back a username, use response.data.username, otherwise just use "Staff"
+      // ✅ SAVE THE TOKEN TO LOCAL STORAGE
+      localStorage.setItem("token", response.data.token);
       localStorage.setItem("username", response.data?.username || "Staff");
       localStorage.setItem("role", response.data?.role || "staff");
       
-      // On success, redirect to the dashboard
       navigate("/");
     } catch (err) {
       console.error(err);
