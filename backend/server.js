@@ -24,7 +24,8 @@ app.use(cors({
     origin: [
         "http://localhost:5173", 
          "http://192.168.68.69:5173",
-         "https://staff-archive-frontend2.vercel.app"
+         "https://staff-archive-frontend2.vercel.app",
+         "https://staff-archive-frontend2-mw5mra259-andy-60bb.vercel.app"
             ], 
     credentials: true
 }));
