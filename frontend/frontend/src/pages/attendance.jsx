@@ -22,7 +22,8 @@ import {
   Box, Card, CardContent, Typography, Button, Select, MenuItem,
   FormControl, InputLabel, Avatar, Stack, Chip, TextField, InputAdornment,
   Table, TableHead, TableRow, TableCell, TableBody, Dialog, DialogContent,
-  IconButton, Grid, Divider, Checkbox, ListItemText, OutlinedInput
+  IconButton, Grid, Divider, Checkbox, ListItemText, OutlinedInput,
+  Snackbar, Alert
 } from "@mui/material";
 
 const palette = {
@@ -78,10 +79,15 @@ function calculateAge(dateOfBirth) {
   return age;
 }
 
-function PermissionSlipStatus({ dateOfBirth, permissionStatus }) {
+function PermissionSlipStatus({ dateOfBirth, permissionSlip }) {
   const age = calculateAge(dateOfBirth);
+  
+  // If age is missing or they are over 18, show nothing
   if (age === null || age > 18) return null;
-  const isApproved = permissionStatus === "Approved";
+  
+  // Safely check if the toggle is true
+  const isApproved = permissionSlip === true || permissionSlip === "true";
+  
   return (
     <Typography component="span" sx={{ fontSize: 18, color: isApproved ? palette.sage : "#B3423A" }}>
       {isApproved ? "✅" : "❌"}
@@ -99,6 +105,14 @@ function Attendance() {
   const [scannerStarted, setScannerStarted] = useState(false);
   const [attendance, setAttendance] = useState([]);
   const [isProcessing, setIsProcessing] = useState(false);
+
+  const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "error" });
+
+  const handleCloseSnackbar = (event, reason) => {
+    if (reason === "clickaway") return;
+    setSnackbar({ ...snackbar, open: false });
+  };
+  
 
   const [people, setPeople] = useState([]);
   const [manualCheckInId, setManualCheckInId] = useState(null); 
@@ -207,16 +221,65 @@ function Attendance() {
       return;
     }
     try {
-      const newlyCreatedEvent = await createEvent(quickEventData);
+      const eventPayload = { ...quickEventData };
+
+      // 1. Safari-Safe Time logic: Adds ":00" to ensure it never crashes
+      const checkIsCompleted = (eventDateStr, endTimeStr) => {
+        const now = new Date();
+        let timeToUse = endTimeStr ? endTimeStr : "23:59:59";
+        if (timeToUse.split(":").length === 2) {
+          timeToUse += ":00"; // Fixes browser time comparison bugs
+        }
+        const eventEndDateTime = new Date(`${eventDateStr}T${timeToUse}`);
+        return now > eventEndDateTime;
+      };
+
+      // 2. Set dynamic status based on exact clock time
+      eventPayload.event_status = checkIsCompleted(eventPayload.event_date, eventPayload.end_time) 
+          ? "Completed" 
+          : "Scheduled";
+
+      // 3. Prevent Postgres from crashing on an empty time string
+      if (eventPayload.end_time === "") {
+        eventPayload.end_time = null;
+      }
+
+      const newlyCreatedEvent = await createEvent(eventPayload);
       await loadEvents(); 
-      setSelectedEvent(newlyCreatedEvent.event_id); 
+      
+      // 4. 🚨 FAILSAFE 1: Blast open all filters so the event CANNOT be hidden!
+      setEventFilter("All"); 
+      setAudienceFilter("Any");
+      setEventSearch("");
+      
+      // 5. 🚨 FAILSAFE 2: Safely extract the ID no matter how Axios wrapped it
+      const newEventId = newlyCreatedEvent?.event_id || newlyCreatedEvent?.data?.event_id || newlyCreatedEvent?.rows?.[0]?.event_id;
+      if (newEventId) {
+          setSelectedEvent(newEventId); 
+      }
+      
+      // 6. Reset the form
       setQuickEventData({
         ...quickEventData, event_name: "", location_place: "TBD", end_time: "", target_audience: "All", service_type: []
       });
       setShowQuickCreate(false);
+      
     } catch (err) {
-      console.error("Failed to quick-create event:", err);
-      alert("Failed to create event. Check console.");
+      console.error("Save Error:", err);
+      
+      if (err.response && err.response.status === 409) {
+        setSnackbar({ 
+          open: true, 
+          message: "This event already exists on this date! Please choose a different name.", 
+          severity: "warning" 
+        });
+      } else {
+        setSnackbar({ 
+          open: true, 
+          message: "Failed to create event. Check console.", 
+          severity: "error" 
+        });
+      }
     }
   }
 
@@ -556,7 +619,8 @@ function Attendance() {
                       </TableCell>
 
                       <TableCell sx={{ borderColor: palette.rule }}>
-                        <PermissionSlipStatus dateOfBirth={record.date_of_birth} permissionStatus={record.permission_status} />
+                        {/* ✅ THIS IS THE NEW WAY: */}
+<PermissionSlipStatus dateOfBirth={record.date_of_birth} permissionSlip={record.permission_slip} />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -713,7 +777,7 @@ function Attendance() {
                 <FormControl fullWidth sx={textFieldSx}>
                   <InputLabel>Person Type</InputLabel>
                   <Select name="person_type" value={newPersonData.person_type} onChange={handleNewPersonChange} label="Person Type">
-                    <MenuItem value="Attendee">Attendee</MenuItem><MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem>
+                    <MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem>
                   </Select>
                 </FormControl>
               </Grid>
@@ -756,6 +820,21 @@ function Attendance() {
           </Box>
         </DialogContent>
       </Dialog>
+      <Snackbar 
+                open={snackbar.open} 
+                autoHideDuration={5000} 
+                onClose={handleCloseSnackbar}
+                anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+            >
+            <Alert 
+                onClose={handleCloseSnackbar} 
+                severity={snackbar.severity} 
+                variant="filled"
+                sx={{ width: "100%", fontFamily: fontBody, fontWeight: 600, borderRadius: 2 }}
+            >
+                {snackbar.message}
+            </Alert>
+            </Snackbar>
     </Box>
   );
 }

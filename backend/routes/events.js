@@ -89,35 +89,39 @@ router.get("/:id", async (req, res) => {
     }
 });
 
+// CREATE AN EVENT
 router.post("/", async (req, res) => {
-  try {
-    // 1. Pull the exact fields sent by your React frontend
-    const {
-      event_name,
-      location_place,
-      event_date,
-      start_time,
-      end_time,
-      event_status,
-      target_audience,
-      service_type
-    } = req.body;
+    try {
+        const {
+            location_place, event_name, event_date, start_time, end_time, 
+            event_status, target_audience, service_type, details
+        } = req.body;
 
-    // 2. Insert them into the correct PostgreSQL columns
-    const newEvent = await pool.query(
-      `INSERT INTO events 
-        (event_name, location_place, event_date, start_time, end_time, event_status, target_audience, service_type) 
-       VALUES 
-        ($1, $2, $3, $4, $5, $6, $7, $8) 
-       RETURNING *;`,
-      [event_name, location_place, event_date, start_time, end_time, event_status, target_audience, service_type]
-    );
+        const newEvent = await pool.query(
+            `INSERT INTO events 
+            (location_place, event_name, event_date, start_time, end_time, event_status, target_audience, service_type, details) 
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) 
+            RETURNING *`,
+            [
+                location_place, event_name, event_date, start_time, end_time, 
+                event_status, target_audience, service_type || [], details || null
+            ]
+        );
 
-    res.status(201).json(newEvent.rows[0]);
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Server error" });
-  }
+        res.json(newEvent.rows[0]);
+
+    } catch (error) {
+        // 1. Intercept the exact duplicate key error FIRST
+        if (error.code === '23505') {
+            return res.status(409).json({ 
+                message: "An event with this name already exists on this date." 
+            });
+        }
+        
+        // 2. Only log and send 500 if it's a completely different error
+        console.error("Error creating event:", error);
+        res.status(500).json({ error: "Server error" });
+    }
 });
 
 // UPDATE AN EXISTING EVENT
@@ -154,9 +158,16 @@ router.put("/:id", async (req, res) => {
 
     res.json(updatedEvent.rows[0]);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Server error" });
-  }
+        // 1. Intercept the duplicate key error when editing!
+        if (error.code === '23505') {
+            return res.status(409).json({ 
+                message: "An event with this name already exists on this date." 
+            });
+        }
+        
+        console.error("Error updating event:", error);
+        res.status(500).send("Server Error");
+    }
 });
 
 router.delete("/:id", async (req, res) => {

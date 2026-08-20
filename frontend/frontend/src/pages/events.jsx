@@ -22,7 +22,7 @@ import {
   Box, Card, CardContent, Typography, Button, IconButton, TextField,
   Select, MenuItem, FormControl, InputLabel, Stack, Divider, Chip, Grid,
   Dialog, DialogContent, InputAdornment, ToggleButton, ToggleButtonGroup, Checkbox, ListItemText,
-  FormControlLabel, Switch
+  FormControlLabel, Switch, Snackbar, Alert
 } from "@mui/material";
 
 // Calendar
@@ -206,6 +206,14 @@ function Events() {
   const [currentDate, setCurrentDate] = useState(new Date()); 
   const [calendarView, setCalendarView] = useState("month");
 
+  // NEW: State for the sleek system notification
+  const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "error" });
+
+  const handleCloseSnackbar = (event, reason) => {
+    if (reason === "clickaway") return;
+    setSnackbar({ ...snackbar, open: false });
+  };
+
   const [isSaving, setIsSaving] = useState(false);
   const [isRecurring, setIsRecurring] = useState(false);
   const [recurringDays, setRecurringDays] = useState([]); // Array of numbers: 0=Sun, 1=Mon, etc.
@@ -269,12 +277,20 @@ function Events() {
     
     setIsSaving(true);
     try {
-      // 1. Get today's exact date as a clean string (e.g., "2025-04-12")
-      const now = new Date();
-      const yyyy = now.getFullYear();
-      const mm = String(now.getMonth() + 1).padStart(2, '0');
-      const dd = String(now.getDate()).padStart(2, '0');
-      const todayStr = `${yyyy}-${mm}-${dd}`;
+      
+      // --- NEW BULLETPROOF TIME COMPARISON ---
+      // Checks if the current exact time is past the event's end time
+      const checkIsCompleted = (eventDateStr, endTimeStr) => {
+        const now = new Date();
+        // If no end time was provided, default to 11:59 PM (end of the day)
+        const timeToUse = endTimeStr ? endTimeStr : "23:59:59";
+        
+        // Combine the date and time (e.g., "2026-08-24T15:30")
+        const eventEndDateTime = new Date(`${eventDateStr}T${timeToUse}`);
+        
+        // Return true ONLY if right now is completely past the end time
+        return now > eventEndDateTime;
+      };
 
       if (editingId) {
         await updateEvent(editingId, formData);
@@ -295,16 +311,15 @@ function Events() {
             setIsSaving(false); return;
           }
 
-          // Loop through dates and use pure STRING comparison (bulletproof)
+          // Loop through dates and use precise down-to-the-minute comparison
           await Promise.all(dates.map(dateStr => {
-            // If "2025-04-10" is less than "2025-04-12", it's in the past!
-            const dynamicStatus = (dateStr < todayStr) ? "Completed" : "Scheduled";
+            const dynamicStatus = checkIsCompleted(dateStr, formData.end_time) ? "Completed" : "Scheduled";
             return createEvent({ ...formData, event_date: dateStr, event_status: dynamicStatus });
           }));
           
         } else {
-          // Do the exact same string comparison for single events
-          const dynamicStatus = (formData.event_date < todayStr) ? "Completed" : formData.event_status;
+          // Precise down-to-the-minute comparison for single events
+          const dynamicStatus = checkIsCompleted(formData.event_date, formData.end_time) ? "Completed" : formData.event_status;
           await createEvent({ ...formData, event_status: dynamicStatus });
         }
       }
@@ -313,7 +328,21 @@ function Events() {
       handleCloseForm(); 
     } catch (err) {
       console.error("Save Error:", err);
-      alert("Failed to save events. Check console.");
+      
+      if (err.response && err.response.status === 409) {
+        setSnackbar({ 
+          open: true, 
+          message: "This event already exists on this date! Please choose a different name.", 
+          severity: "warning" 
+        });
+      } else {
+        setSnackbar({ 
+          open: true, 
+          message: "Failed to save event. Check console.", 
+          severity: "error" 
+        });
+      }
+      
     } finally {
       setIsSaving(false);
     }
@@ -799,7 +828,24 @@ function Events() {
           </DialogContent>
         </Dialog>
 
+        <Snackbar 
+          open={snackbar.open} 
+          autoHideDuration={5000} 
+          onClose={handleCloseSnackbar}
+          anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        >
+          <Alert 
+            onClose={handleCloseSnackbar} 
+            severity={snackbar.severity} 
+            variant="filled"
+            sx={{ width: "100%", fontFamily: fontBody, fontWeight: 600, borderRadius: 2 }}
+          >
+            {snackbar.message}
+          </Alert>
+        </Snackbar>
+
       </Box>
+      
     </Box>
   );
 }

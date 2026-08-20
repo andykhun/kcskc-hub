@@ -20,7 +20,7 @@ import SearchIcon from "@mui/icons-material/Search";
 import {
   Box, Card, CardContent, Typography, Button, IconButton, TextField,
   Select, MenuItem, FormControl, InputLabel, Stack, Divider, Dialog,
-  DialogContent, Grid,
+  DialogContent, Grid, Snackbar, Alert
 } from "@mui/material";
 
 const palette = {
@@ -86,6 +86,36 @@ function People() {
   const [deleteTarget, setDeleteTarget] = useState(null); 
   const [searchTerm, setSearchTerm] = useState("");
   const [personDocuments, setPersonDocuments] = useState([]);
+  const [deleteDocTarget, setDeleteDocTarget] = useState(null);
+
+  const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "success" });
+
+  const handleCloseSnackbar = (event, reason) => {
+    if (reason === "clickaway") return;
+    setSnackbar({ ...snackbar, open: false });
+  };
+
+  async function confirmDeleteDocument() {
+    if (!deleteDocTarget) return;
+    
+    try {
+      await deleteDocument(deleteDocTarget.document_id);
+      
+      // Refresh the document list depending on which modal is currently open
+      if (detailsPerson) {
+        setPersonDocuments(await getDocuments("", "", detailsPerson.person_id));
+      } else if (editingId) {
+        setPersonDocuments(await getDocuments("", "", editingId));
+      }
+      
+      setSnackbar({ open: true, message: "Document deleted successfully.", severity: "success" });
+    } catch (error) {
+      console.error(error);
+      setSnackbar({ open: true, message: "Failed to delete document.", severity: "error" });
+    } finally {
+      setDeleteDocTarget(null); // Close the confirmation modal
+    }
+  }
 
   // Form Document Staging State
   const [selectedFile, setSelectedFile] = useState(null);
@@ -344,7 +374,7 @@ function People() {
                   <FormControl fullWidth error={Boolean(errors.person_type)} sx={textFieldSx}>
                     <Select name="person_type" value={formData.person_type} onChange={handleChange} displayEmpty>
                       <MenuItem value="" disabled>Select Person Type</MenuItem>
-                      <MenuItem value="Attendee">Attendee</MenuItem><MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem>
+                      <MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem>
                     </Select>
                     <Typography sx={{ color: "#d32f2f", fontSize: 12, mt: 0.5, ml: 2 }}>{errors.person_type}</Typography>
                   </FormControl>
@@ -378,7 +408,7 @@ function People() {
                           <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", pr: 2 }}>{doc.title || doc.file_name}</Typography>
                           <Stack direction="row" spacing={1}>
                             <Button size="small" onClick={() => downloadDocument(doc.document_id)} sx={{ color: palette.brass, minWidth: "auto", textTransform: "none", fontWeight: 600 }}>Download</Button>
-                            <Button size="small" onClick={async () => { if (window.confirm("Delete this document?")) { await deleteDocument(doc.document_id); setPersonDocuments(await getDocuments("", "", editingId)); } }} sx={{ color: "#B3423A", minWidth: "auto", textTransform: "none", fontWeight: 600 }}>Delete</Button>
+                            <Button size="small" onClick={() => setDeleteDocTarget(doc)} sx={{ color: "#B3423A", minWidth: "auto", textTransform: "none", fontWeight: 600 }}>Delete</Button>
                           </Stack>
                         </Stack>
                       ))}
@@ -572,7 +602,7 @@ function People() {
                     </Typography>
                     <Stack direction="row" spacing={1}>
                       <Button size="small" onClick={() => downloadDocument(doc.document_id)} sx={{ color: palette.brass, minWidth: "auto", textTransform: "none", fontWeight: 600 }}>Download</Button>
-                      <Button size="small" onClick={async () => { if (window.confirm("Delete this document?")) { await deleteDocument(doc.document_id); setPersonDocuments(await getDocuments("", "", detailsPerson.person_id)); } }} sx={{ color: "#B3423A", minWidth: "auto", textTransform: "none", fontWeight: 600 }}>Delete</Button>
+                      <Button size="small" onClick={() => setDeleteDocTarget(doc)} sx={{ color: "#B3423A", minWidth: "auto", textTransform: "none", fontWeight: 600 }}>Delete</Button>
                     </Stack>
                   </Stack>
                 ))}
@@ -625,6 +655,39 @@ function People() {
             </Stack>
           </DialogContent>
         </Dialog>
+
+        {/* Document Delete Confirmation Modal */}
+        <Dialog open={Boolean(deleteDocTarget)} onClose={() => setDeleteDocTarget(null)} PaperProps={{ sx: { borderRadius: 3 } }}>
+          <DialogContent sx={{ p: 4 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Delete Document</Typography>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>
+              Are you sure you want to delete <Box component="span" sx={{ fontWeight: 700 }}>{deleteDocTarget?.title || deleteDocTarget?.file_name}</Box>? This can't be undone.
+            </Typography>
+            <Stack direction="row" spacing={1.5} justifyContent="flex-end">
+              <Button onClick={() => setDeleteDocTarget(null)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+              <Button variant="contained" onClick={confirmDeleteDocument} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}>
+                Delete
+              </Button>
+            </Stack>
+          </DialogContent>
+        </Dialog>
+
+        {/* Sleek System Notification */}
+        <Snackbar 
+          open={snackbar.open} 
+          autoHideDuration={5000} 
+          onClose={handleCloseSnackbar}
+          anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        >
+          <Alert 
+            onClose={handleCloseSnackbar} 
+            severity={snackbar.severity} 
+            variant="filled"
+            sx={{ width: "100%", fontFamily: fontBody, fontWeight: 600, borderRadius: 2 }}
+          >
+            {snackbar.message}
+          </Alert>
+        </Snackbar>
 
       </Box>
     </Box>

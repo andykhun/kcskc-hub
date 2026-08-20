@@ -1,18 +1,18 @@
 const { Pool } = require("pg");
+require("dotenv").config(); // This tells the file to look inside your .env file
 
 const pool = new Pool({
-  user: "postgres",         // Your Mac username
-  host: "localhost",
-  database: "staff_archive", // Make sure this matches your exact database name
-  password: "09/01/2005",              // Explicitly set to an empty string if you don't use a password locally
-  port: 5432,
+  connectionString: process.env.DATABASE_URL, // Grabs the Neon link you just added
+  ssl: {
+    rejectUnauthorized: false // This is strictly required for cloud databases!
+  }
 });
 
 pool.connect((err, client, release) => {
   if (err) {
     return console.error("❌ Database connection error:", err.stack);
   }
-  console.log("✅ Successfully connected to PostgreSQL database!");
+  console.log("✅ Successfully connected to Neon PostgreSQL database!");
   release();
 });
 

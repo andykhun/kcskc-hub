@@ -114,14 +114,11 @@ router.get("/:id", async (req, res) => {
 
 
 // CREATE A PERSON
-// CREATE a new person (with auto-incrementing member_id)
 router.post("/", async (req, res) => {
     try {
         const data = req.body;
 
-        // 1. Find the highest member_id currently in the database
-        // (We cast it to an INTEGER so 100 is treated as higher than 99)
-        // 1. Find the highest member_id (Much simpler now!)
+        // 1. Find the highest member_id
         const maxIdResult = await pool.query("SELECT MAX(member_id) AS max_id FROM people");
         
         // 2. Start at 100. Add 1 if people exist.
@@ -133,14 +130,15 @@ router.post("/", async (req, res) => {
         // 3. Insert the person into the database
         const newPerson = await pool.query(
             `INSERT INTO people 
-            (first_name, last_name, email, phone_number, date_of_birth, person_type, address, gender, emergency_contact_name, emergency_contact_phone, health_concerns, qr_token, permission_slip, member_id) 
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) 
+            (first_name, last_name, email, phone_number, date_of_birth, person_type, address, gender, emergency_contact_name, emergency_contact_phone, health_concerns, qr_token, permission_slip, member_id, enrollment_date, city, state, zip_code) 
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) 
             RETURNING *`,
             [
                 data.first_name, data.last_name, data.email, data.phone_number, data.date_of_birth, 
                 data.person_type, data.address, data.gender, data.emergency_contact_name, 
                 data.emergency_contact_phone, data.health_concerns, data.qr_token, data.permission_slip, 
-                nextMemberId // <-- Removed the .toString() here too!
+                nextMemberId, 
+                data.enrollment_date || null, data.city || null, data.state || null, data.zip_code || null
             ]
         );
 
@@ -159,7 +157,7 @@ router.put("/:id", async (req, res) => {
             first_name, last_name, email, phone_number, emergency_contact_name,
             emergency_contact_phone, health_concerns, person_type, date_of_birth,
             member_id, permission_slip, 
-            gender, address, city, zip_code // <-- NEW FIELDS ADDED
+            gender, address, city, state, zip_code, enrollment_date // <-- ALL FIELDS ADDED
         } = req.body;
 
         const updatePerson = await pool.query(
@@ -168,8 +166,8 @@ router.put("/:id", async (req, res) => {
                 emergency_contact_name = $5, emergency_contact_phone = $6, 
                 health_concerns = $7, person_type = $8, date_of_birth = $9, 
                 member_id = $10, permission_slip = $11, gender = $12, 
-                address = $13, city = $14, zip_code = $15
-            WHERE person_id = $16 
+                address = $13, city = $14, zip_code = $15, state = $16, enrollment_date = $17
+            WHERE person_id = $18 
             RETURNING *;`,
             [
                 first_name, last_name, email || null, phone_number || null, 
@@ -177,6 +175,7 @@ router.put("/:id", async (req, res) => {
                 health_concerns || null, person_type, date_of_birth, 
                 member_id || null, permission_slip || false,
                 gender || null, address || null, city || null, zip_code || null, 
+                state || null, enrollment_date || null,
                 id
             ]
         );
@@ -246,19 +245,25 @@ router.delete("/:id", async (req, res) => {
   try {
     const { id } = req.params;
 
-    // 1. Delete their permission slips first
+    // 1. NEW: Delete their documents first
+    await pool.query(
+      `DELETE FROM documents WHERE person_id = $1;`,
+      [id]
+    );
+
+    // 2. Delete their permission slips
     await pool.query(
       `DELETE FROM permission_slips WHERE person_id = $1;`,
       [id]
     );
 
-    // 2. Delete their attendance history so we don't get another error!
+    // 3. Delete their attendance history
     await pool.query(
       `DELETE FROM attendance WHERE person_id = $1;`,
       [id]
     );
 
-    // 3. Now it is safe to delete the person
+    // 4. Now it is safe to delete the person!
     const result = await pool.query(
       `DELETE FROM people WHERE person_id = $1 RETURNING *;`,
       [id]

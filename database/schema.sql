@@ -6,19 +6,24 @@ CREATE TABLE people (
     email VARCHAR(255),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     person_type VARCHAR(255) NOT NULL,
-    date_of_birth DATE NOT NULL,
+    date_of_birth DATE, 
     phone_number VARCHAR(50),
     emergency_contact_name VARCHAR(255),
     emergency_contact_phone VARCHAR(50),
     health_concerns TEXT,
-    member_id INTEGER UNIQUE
+    member_id INTEGER UNIQUE,
+    address VARCHAR(500),
+    gender VARCHAR(50),
+    permission_slip VARCHAR(255)
 );
 
-CREATE TABLE users(
+CREATE TABLE users (
     user_id SERIAL PRIMARY KEY,
     username VARCHAR(500) UNIQUE NOT NULL,
     email VARCHAR(500) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
+    role VARCHAR(50) DEFAULT 'Staff',
+    is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -30,7 +35,9 @@ CREATE TABLE events (
     start_time TIME,
     end_time TIME,
     event_status VARCHAR(50),
-    details TEXT
+    target_audience VARCHAR(50),
+    service_type TEXT[],
+    details TEXT,
     UNIQUE(event_name, event_date)
 );
 
@@ -42,7 +49,7 @@ CREATE TABLE attendance (
     UNIQUE(person_id, event_id)
 );
 
-CREATE TABLE permission_slips(
+CREATE TABLE permission_slips (
     permission_slip_id SERIAL PRIMARY KEY,
     person_id INTEGER REFERENCES people(person_id),
     event_id INTEGER REFERENCES events(event_id),
@@ -56,20 +63,15 @@ CREATE TABLE permission_slips(
     UNIQUE(person_id, event_id)
 );
 
-CREATE TABLE documents(
+CREATE TABLE documents (
     document_id SERIAL PRIMARY KEY,
     title VARCHAR(255) NOT NULL,
-
     category VARCHAR(100) NOT NULL,
-
     event_id INTEGER REFERENCES events(event_id),
+    person_id INTEGER REFERENCES people(person_id),
     uploaded_by INTEGER REFERENCES users(user_id),
-
     file_name VARCHAR(255) NOT NULL,
     file_path VARCHAR(255) NOT NULL,
-
     uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-
     description TEXT
-)
-
+);

@@ -136,15 +136,10 @@ router.post("/", upload.single("document"), async (req, res) => {
 
 router.get("/:id/download", async (req, res) => {
   try {
-
     const { id } = req.params;
 
     const result = await pool.query(
-      `
-      SELECT file_name, file_path
-      FROM documents
-      WHERE document_id = $1;
-      `,
+      `SELECT file_path FROM documents WHERE document_id = $1;`,
       [id]
     );
 
@@ -152,36 +147,24 @@ router.get("/:id/download", async (req, res) => {
       return res.status(404).send("Document not found.");
     }
 
-    const document = result.rows[0];
-
-    const fullPath = path.join(
-        __dirname,
-        "..",
-        document.file_path
-    );
-
-    res.download(fullPath, document.file_name);
+    // Force the browser to download the file directly from the Supabase cloud link!
+    res.redirect(result.rows[0].file_path + "?download=");
 
   } catch (error) {
-
     console.error(error);
     res.status(500).send("Database error");
-
   }
 });
 
 // Serves the file inline (not as an attachment) so it can be embedded in an
 // <img> or <iframe> for previewing, instead of triggering a download.
+// Serves the file inline (not as an attachment)
 router.get("/:id/preview", async (req, res) => {
   try {
     const { id } = req.params;
 
     const result = await pool.query(
-      `
-      SELECT file_name, file_path
-      FROM documents
-      WHERE document_id = $1;
-      `,
+      `SELECT file_path FROM documents WHERE document_id = $1;`,
       [id]
     );
 
@@ -189,23 +172,9 @@ router.get("/:id/preview", async (req, res) => {
       return res.status(404).send("Document not found.");
     }
 
-    const document = result.rows[0];
-    const fullPath = path.join(__dirname, "..", document.file_path);
-
-    if (!fs.existsSync(fullPath)) {
-      return res.status(404).send("File not found on disk.");
-    }
-
-    const ext = path.extname(document.file_name).toLowerCase();
-    const mimeType = PREVIEWABLE_MIME_TYPES[ext];
-
-    if (!mimeType) {
-      return res.status(415).send("Preview not supported for this file type.");
-    }
-
-    res.setHeader("Content-Type", mimeType);
-    res.setHeader("Content-Disposition", `inline; filename="${document.file_name}"`);
-    fs.createReadStream(fullPath).pipe(res);
+    // Supabase automatically handles mime-types and inline viewing, 
+    // so we just redirect the iframe/image tag to the public URL!
+    res.redirect(result.rows[0].file_path);
 
   } catch (error) {
     console.error(error);
@@ -240,17 +209,11 @@ router.get("/:id", async (req, res) => {
 });
 
 router.delete("/:id", async (req, res) => {
-
   try {
-
     const { id } = req.params;
 
     const result = await pool.query(
-      `
-      SELECT file_path
-      FROM documents
-      WHERE document_id = $1;
-      `,
+      `SELECT file_name, category FROM documents WHERE document_id = $1;`,
       [id]
     );
 
@@ -260,31 +223,31 @@ router.delete("/:id", async (req, res) => {
 
     const document = result.rows[0];
 
-    const fullPath = path.join(__dirname, "..", document.file_path);
+    // 1. Reconstruct the exact path where it lives in Supabase (e.g., "General/MyFile_123.pdf")
+    const safeFolderName = (document.category || "General").replace(/\s+/g, '_');
+    const pathToDelete = `${safeFolderName}/${document.file_name}`;
 
-    if (fs.existsSync(fullPath)) {
-        fs.unlinkSync(fullPath);
+    // 2. Tell Supabase to delete it from the cloud bucket
+    const { error: supabaseError } = await supabase.storage
+      .from('documents')
+      .remove([pathToDelete]);
+
+    if (supabaseError) {
+      console.error("Warning: Failed to delete file from Supabase storage", supabaseError);
     }
 
+    // 3. Delete the record from your PostgreSQL database
     await pool.query(
-      `
-      DELETE FROM documents
-      WHERE document_id = $1;
-      `,
+      `DELETE FROM documents WHERE document_id = $1;`,
       [id]
     );
 
-    res.json({
-      message: "Document deleted successfully."
-    });
+    res.json({ message: "Document deleted successfully." });
 
   } catch (error) {
-
     console.error(error);
     res.status(500).send("Database error");
-
   }
-
 });
 
 // Update a document's title and category

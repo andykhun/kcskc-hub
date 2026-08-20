@@ -12,7 +12,7 @@ router.get("/", async (req, res) => {
         people.last_name,
         events.event_name,
         events.location_place,
-        attendance.check_in_time,
+        attendance.check_in_time AT TIME ZONE 'UTC' AS check_in_time,
         attendance.additional_services
         FROM attendance
         JOIN people
@@ -51,7 +51,7 @@ router.get("/recent", async (req, res) => {
         people.first_name,
         people.last_name,
         events.event_name,
-        attendance.check_in_time
+        attendance.check_in_time AT TIME ZONE 'UTC' AS check_in_time
       FROM attendance
       JOIN people
         ON attendance.person_id = people.person_id
@@ -80,28 +80,19 @@ router.get("/event/:eventId", async (req, res) => {
                 people.date_of_birth,
                 people.person_type,
                 events.event_name,
-                attendance.check_in_time,
+                attendance.check_in_time AT TIME ZONE 'UTC' AS check_in_time,
                 attendance.additional_services,
-                permission_slips.permission_status
+                people.permission_slip
             FROM attendance
             JOIN people
                 ON attendance.person_id = people.person_id
             JOIN events
                 ON attendance.event_id = events.event_id
-            LEFT JOIN permission_slips
-                ON permission_slips.person_id = attendance.person_id
-                AND permission_slips.event_id = attendance.event_id
             WHERE attendance.event_id = $1
             ORDER BY attendance.check_in_time DESC;
             `,
             [eventId]
         );
-
-        if (result.rows.length === 0) {
-            return res.status(404).json({
-                message: "No attendance records found for this event."
-            });
-        }
 
         res.json(result.rows);
 
