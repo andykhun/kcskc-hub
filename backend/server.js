@@ -4,7 +4,6 @@ const cookieParser = require("cookie-parser");
 const cors = require("cors");
 const path = require("path");
 
-// 1. IMPORT YOUR NEW MIDDLEWARE HERE
 const authenticateToken = require("./middleware/auth");
 
 const authRoutes = require("./routes/auth");
@@ -20,13 +19,23 @@ const uploadRoute = require("./routes/upload");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// NEW DYNAMIC CORS CONFIGURATION
+const allowedOrigins = [
+    "http://localhost:5173", 
+    "http://192.168.68.69:5173",
+    "https://staff-archive-frontend2.vercel.app"
+];
+
 app.use(cors({
-    origin: [
-        "http://localhost:5173", 
-         "http://192.168.68.69:5173",
-         "https://staff-archive-frontend2.vercel.app",
-         "https://staff-archive-frontend2-mw5mra259-andy-60bb.vercel.app"
-            ], 
+    origin: function (origin, callback) {
+        if (!origin) return callback(null, true);
+        
+        if (allowedOrigins.indexOf(origin) !== -1 || origin.endsWith(".vercel.app")) {
+            callback(null, true);
+        } else {
+            callback(new Error("Not allowed by CORS"));
+        }
+    },
     credentials: true
 }));
 
@@ -34,23 +43,15 @@ app.use(express.json());
 app.use(cookieParser());
 
 // ---------------------------------------------------------
-// PUBLIC ROUTES (No token required)
+// PUBLIC ROUTES
 // ---------------------------------------------------------
-// We want people to be able to log in without already being logged in!
 app.use("/auth", authRoutes); 
-
-// Static files (like uploaded images/documents) are usually kept public so your frontend can display them easily
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
-
 app.use("/upload", uploadRoute);
 
-
 // ---------------------------------------------------------
-// PROTECTED ROUTES (Token REQUIRED)
+// PROTECTED ROUTES
 // ---------------------------------------------------------
-// By dropping 'authenticateToken' in the middle, Express will run 
-// the bouncer check BEFORE it ever reaches your route logic.
-
 app.use("/people", authenticateToken, peopleRoutes);
 app.use("/events", authenticateToken, eventRoutes);
 app.use("/attendance", authenticateToken, attendanceRoutes);
