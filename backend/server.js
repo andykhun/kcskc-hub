@@ -18,13 +18,13 @@ const documentsRoutes = require("./routes/documents");
 const uploadRoute = require("./routes/upload");
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 app.use(cors({
     origin: [
         "http://localhost:5173", 
          "http://192.168.68.69:5173",
-         "https://staff-archive-frontend2.vercel.app/login"
+         "https://staff-archive-frontend2.vercel.app"
             ], 
     credentials: true
 }));
