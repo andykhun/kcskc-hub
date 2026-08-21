@@ -64,18 +64,14 @@ function NavigationBar() {
     setMobileOpen(!mobileOpen);
   };
 
-  // The customized two-tone branding logo
   const BrandLogo = () => (
     <Typography variant="h6" sx={{ fontFamily: fontBody, fontWeight: 800, color: palette.ink, letterSpacing: "-0.5px" }}>
       Staff<Box component="span" sx={{ color: palette.brass }}>Archive</Box>
     </Typography>
   );
 
-  // The Drawer content (used only on mobile)
   const drawer = (
     <Box sx={{ display: "flex", flexDirection: "column", height: "100%", bgcolor: palette.surface }}>
-      
-      {/* Elevated Header inside Drawer */}
       <Box sx={{ p: 3, bgcolor: palette.paper, borderBottom: `1px solid ${palette.rule}` }}>
         <BrandLogo />
       </Box>
@@ -88,10 +84,10 @@ function NavigationBar() {
               <ListItemButton 
                 onClick={() => {
                   navigate(item.path);
-                  setMobileOpen(false); // Close drawer after clicking
+                  setMobileOpen(false); 
                 }}
                 sx={{ 
-                  borderRadius: 3, // Pill-shaped buttons
+                  borderRadius: 3, 
                   bgcolor: isActive ? palette.brassSoft : "transparent",
                   "&:hover": { bgcolor: isActive ? palette.brassSoft : palette.paper }
                 }}
@@ -132,8 +128,8 @@ function NavigationBar() {
   );
 
   return (
-    <>
-      {/* MOBILE HEADER - Sticky to the top */}
+    <Box component="nav" sx={{ flexShrink: 0, width: '100%' }}>
+      {/* MOBILE HEADER */}
       <AppBar 
         position="sticky" 
         elevation={0}
@@ -151,7 +147,7 @@ function NavigationBar() {
         </Toolbar>
       </AppBar>
 
-      {/* MOBILE DRAWER - Slides from the right */}
+      {/* MOBILE DRAWER */}
       <Drawer
         anchor="right"
         variant="temporary"
@@ -188,7 +184,7 @@ function NavigationBar() {
                     fontFamily: fontBody,
                     fontWeight: isActive ? 700 : 600,
                     textTransform: "none",
-                    borderRadius: 5, // Pill shape for desktop too
+                    borderRadius: 5, 
                     px: 2,
                     py: 1, 
                     "&:hover": { bgcolor: isActive ? palette.brassSoft : palette.paper },
@@ -220,7 +216,7 @@ function NavigationBar() {
           </Stack>
         </Container>
       </Box>
-    </>
+    </Box>
   );
 }
 
