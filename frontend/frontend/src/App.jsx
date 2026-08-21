@@ -17,9 +17,10 @@ import Reports from './pages/Reports';
 function ProtectedLayout() {
   return (
     <ProtectedRoute>
-      <div style={{ display: "flex", minHeight: "100vh" }}>
+      {/* FIX: Added flexDirection: "column" so the page content goes under the navbar */}
+      <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
         <NavigationBar />
-        <div style={{ flexGrow: 1, minWidth: 0 }}>
+        <div style={{ flex: 1, width: "100%" }}>
           {/* Outlet tells React Router where to render the nested routes (Dashboard, Events, etc.) */}
           <Outlet /> 
         </div>
