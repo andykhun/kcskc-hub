@@ -18,6 +18,7 @@ import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import EditIcon from "@mui/icons-material/Edit"; 
 import AddCircleOutlinedIcon from "@mui/icons-material/AddCircleOutlined"; 
 import { FormControlLabel, Switch } from "@mui/material";
+import CameraswitchIcon from "@mui/icons-material/Cameraswitch";
 
 import {
   Box, Card, CardContent, Typography, Button, Select, MenuItem,
@@ -92,6 +93,7 @@ function Attendance() {
   const [scannedPerson, setScannedPerson] = useState(null);
   const [scannerStarted, setScannerStarted] = useState(false);
   const [attendance, setAttendance] = useState([]);
+  const [isRearCamera, setIsRearCamera] = useState(true);
   
   // 2. ADDED UI STATE FOR THE SCANNER OVERLAY
   const [scanLock, setScanLock] = useState(false); 
@@ -556,6 +558,17 @@ function Attendance() {
                   boxShadow: "inset 0 0 0 5000px rgba(0,0,0,0.5)", 
                   zIndex: 10
                 }}>
+                <IconButton 
+                    onClick={() => setIsRearCamera(!isRearCamera)}
+                    sx={{ 
+                      position: "absolute", top: 16, right: 16, 
+                      color: "#fff", bgcolor: "rgba(0,0,0,0.4)", 
+                      "&:hover": { bgcolor: "rgba(0,0,0,0.6)" }
+                    }}
+                  >
+                    <CameraswitchIcon />
+                  </IconButton>
+
                   <Box sx={{
                     width: 250, height: 250,
                     border: `3px solid ${scanLock ? (scanError ? "#E57373" : palette.sage) : palette.brass}`,
