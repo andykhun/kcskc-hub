@@ -380,6 +380,18 @@ function Attendance() {
     }
   };
 
+  const handleError = (error) => {
+    console.error("Camera Error:", error);
+    
+    // The setTimeout is a React safety trick. It prevents the app from 
+    // crashing if the camera fails while the page is still loading.
+    setTimeout(() => {
+      setScannerStarted(false); 
+      setScanError(true);
+      setScanMessage(error?.message || "Camera access denied. Check browser permissions.");
+    }, 100);
+  };
+
   return (
     <Box sx={{ background: palette.paper, minHeight: "100vh", p: { xs: 2, md: 4 } }}>
       <Box sx={{ maxWidth: 900, mx: "auto" }}>
