@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { Html5QrcodeScanner } from "html5-qrcode";
+// 1. REPLACED HTML5 SCANNER WITH THE MODERN YUDIEL SCANNER
+import { Scanner } from "@yudiel/react-qr-scanner";
 import { createEvent, getEvents } from "../services/eventService";
 import { uploadDocument } from "../services/documentService";
 import { getPeople, getPersonByQR, createPerson } from "../services/peopleService";
@@ -48,17 +49,9 @@ const textFieldSx = {
 };
 
 const SENIOR_SERVICES_LIST = [
-  "Phone Call / Text Message",
-  "Interpretation",
-  "Transportation",
-  "Survey",
-  "Other Food Access",
-  "In Home Support",
-  "Health and Wellness",
-  "Education and Personal Growth",
-  "Cultural and Celebratory",
-  "Service Connections",
-  "Received Information"
+  "Phone Call / Text Message", "Interpretation", "Transportation", "Survey",
+  "Other Food Access", "In Home Support", "Health and Wellness",
+  "Education and Personal Growth", "Cultural and Celebratory", "Service Connections", "Received Information"
 ];
 
 function personTypeColor(personType) {
@@ -81,13 +74,8 @@ function calculateAge(dateOfBirth) {
 
 function PermissionSlipStatus({ dateOfBirth, permissionSlip }) {
   const age = calculateAge(dateOfBirth);
-  
-  // If age is missing or they are over 18, show nothing
   if (age === null || age > 18) return null;
-  
-  // Safely check if the toggle is true
   const isApproved = permissionSlip === true || permissionSlip === "true";
-  
   return (
     <Typography component="span" sx={{ fontSize: 18, color: isApproved ? palette.sage : "#B3423A" }}>
       {isApproved ? "✅" : "❌"}
@@ -104,7 +92,9 @@ function Attendance() {
   const [scannedPerson, setScannedPerson] = useState(null);
   const [scannerStarted, setScannerStarted] = useState(false);
   const [attendance, setAttendance] = useState([]);
-  const [isProcessing, setIsProcessing] = useState(false);
+  
+  // 2. ADDED UI STATE FOR THE SCANNER OVERLAY
+  const [scanLock, setScanLock] = useState(false); 
 
   const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "error" });
 
@@ -112,7 +102,6 @@ function Attendance() {
     if (reason === "clickaway") return;
     setSnackbar({ ...snackbar, open: false });
   };
-  
 
   const [people, setPeople] = useState([]);
   const [manualCheckInId, setManualCheckInId] = useState(null); 
@@ -136,12 +125,10 @@ function Attendance() {
   const [newPersonData, setNewPersonData] = useState({
     first_name: "", last_name: "", email: "", phone_number: "", emergency_contact_name: "",
     emergency_contact_phone: "", health_concerns: "", person_type: "Youth", date_of_birth: "",
-    member_id: "", permission_slip: false, gender: "", 
-    address: "", city: "", zip_code: "" // <-- ADDED CITY & ZIP
+    member_id: "", permission_slip: false, gender: "", address: "", city: "", zip_code: "" 
   });
 
   const [selectedFile, setSelectedFile] = useState(null);
-
   const [editingRecord, setEditingRecord] = useState(null);
   const [selectedServices, setSelectedServices] = useState([]);
 
@@ -173,18 +160,15 @@ function Attendance() {
 
     try {
       const generatedToken = "QR-" + Date.now();
-      
-      // COMBO METHOD: Combine the three fields into one clean address string
       const finalAddress = [address, city, zip_code].filter(Boolean).join(", ");
 
       const sanitizedData = {};
       for (const key in newPersonData) {
-        if (key === 'member_id' || key === 'city' || key === 'zip_code') continue; // Don't send these isolated fields
+        if (key === 'member_id' || key === 'city' || key === 'zip_code') continue; 
         sanitizedData[key] = newPersonData[key] === "" ? null : newPersonData[key];
       }
       sanitizedData.address = finalAddress === "" ? null : finalAddress;
 
-      // We removed member_id because the backend handles it now!
       const personToCreate = { ...sanitizedData, qr_token: generatedToken };
       const addedPerson = await createPerson(personToCreate);
       
@@ -198,7 +182,6 @@ function Attendance() {
 
       await createAttendance(addedPerson.qr_token, selectedEvent);
       
-      // Reset the form
       setNewPersonData({
         first_name: "", last_name: "", email: "", phone_number: "", emergency_contact_name: "",
         emergency_contact_phone: "", health_concerns: "", person_type: "Youth", date_of_birth: "",
@@ -223,23 +206,20 @@ function Attendance() {
     try {
       const eventPayload = { ...quickEventData };
 
-      // 1. Safari-Safe Time logic: Adds ":00" to ensure it never crashes
       const checkIsCompleted = (eventDateStr, endTimeStr) => {
         const now = new Date();
         let timeToUse = endTimeStr ? endTimeStr : "23:59:59";
         if (timeToUse.split(":").length === 2) {
-          timeToUse += ":00"; // Fixes browser time comparison bugs
+          timeToUse += ":00"; 
         }
         const eventEndDateTime = new Date(`${eventDateStr}T${timeToUse}`);
         return now > eventEndDateTime;
       };
 
-      // 2. Set dynamic status based on exact clock time
       eventPayload.event_status = checkIsCompleted(eventPayload.event_date, eventPayload.end_time) 
           ? "Completed" 
           : "Scheduled";
 
-      // 3. Prevent Postgres from crashing on an empty time string
       if (eventPayload.end_time === "") {
         eventPayload.end_time = null;
       }
@@ -247,18 +227,15 @@ function Attendance() {
       const newlyCreatedEvent = await createEvent(eventPayload);
       await loadEvents(); 
       
-      // 4. 🚨 FAILSAFE 1: Blast open all filters so the event CANNOT be hidden!
       setEventFilter("All"); 
       setAudienceFilter("Any");
       setEventSearch("");
       
-      // 5. 🚨 FAILSAFE 2: Safely extract the ID no matter how Axios wrapped it
       const newEventId = newlyCreatedEvent?.event_id || newlyCreatedEvent?.data?.event_id || newlyCreatedEvent?.rows?.[0]?.event_id;
       if (newEventId) {
           setSelectedEvent(newEventId); 
       }
       
-      // 6. Reset the form
       setQuickEventData({
         ...quickEventData, event_name: "", location_place: "TBD", end_time: "", target_audience: "All", service_type: []
       });
@@ -266,19 +243,10 @@ function Attendance() {
       
     } catch (err) {
       console.error("Save Error:", err);
-      
       if (err.response && err.response.status === 409) {
-        setSnackbar({ 
-          open: true, 
-          message: "This event already exists on this date! Please choose a different name.", 
-          severity: "warning" 
-        });
+        setSnackbar({ open: true, message: "This event already exists on this date!", severity: "warning" });
       } else {
-        setSnackbar({ 
-          open: true, 
-          message: "Failed to create event. Check console.", 
-          severity: "error" 
-        });
+        setSnackbar({ open: true, message: "Failed to create event. Check console.", severity: "error" });
       }
     }
   }
@@ -371,39 +339,46 @@ function Attendance() {
     }
   }
 
-  useEffect(() => {
-    if (!scannerStarted) return;
-    const scanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: 250 }, false);
-    scanner.render(
-      async (decodedText) => {
-        if (processingRef.current) return;
-        processingRef.current = true;
-        try {
-          const person = await getPersonByQR(decodedText);
-          await createAttendance(decodedText, selectedEvent);
-          setScannedPerson(person);
-          setScanMessage("✅ Checked in successfully");
-          setScanError(false);
-          await loadAttendance();
-          setTimeout(() => { setScannedPerson(null); setScanMessage(""); }, 3000);
-        } catch (error) {
-          console.log(error);
-          if (error.response?.status === 409) {
-            setScanMessage("⚠️ Already checked in");
-          } else {
-            setScanMessage("❌ Unable to check in");
-          }
-          setScanError(true);
-          setTimeout(() => { setScanMessage(""); setScanError(false); }, 3000);
-          return;
-        } finally {
-          setTimeout(() => { processingRef.current = false; }, 1500);
-        }
-      },
-      () => {}
-    );
-    return () => { scanner.clear().catch(() => {}); };
-  }, [scannerStarted, selectedEvent]);
+  // 3. THE NEW CAMERA HANDLER FUNCTION
+  const handleScan = async (detectedCodes) => {
+    if (processingRef.current || detectedCodes.length === 0) return;
+    
+    const decodedText = detectedCodes[0].rawValue;
+    
+    // Lock the scanner immediately
+    processingRef.current = true;
+    setScanLock(true);
+
+    // Provide haptic feedback if the device supports it
+    if (navigator.vibrate) {
+      navigator.vibrate(200);
+    }
+
+    try {
+      const person = await getPersonByQR(decodedText);
+      await createAttendance(decodedText, selectedEvent);
+      setScannedPerson(person);
+      setScanMessage("✅ Checked in successfully");
+      setScanError(false);
+      await loadAttendance();
+      setTimeout(() => { setScannedPerson(null); setScanMessage(""); }, 3000);
+    } catch (error) {
+      console.log(error);
+      if (error.response?.status === 409) {
+        setScanMessage("⚠️ Already checked in");
+      } else {
+        setScanMessage("❌ Unable to check in");
+      }
+      setScanError(true);
+      setTimeout(() => { setScanMessage(""); setScanError(false); }, 3000);
+    } finally {
+      // Keep the scanner locked for 2 seconds so they don't accidentally double-scan
+      setTimeout(() => { 
+        processingRef.current = false; 
+        setScanLock(false);
+      }, 2000); 
+    }
+  };
 
   return (
     <Box sx={{ background: palette.paper, minHeight: "100vh", p: { xs: 2, md: 4 } }}>
@@ -539,14 +514,67 @@ function Attendance() {
           </CardContent>
         </Card>
 
+        {/* 4. THE UPDATED SCANNER UI BLOCK */}
         <Card variant="outlined" sx={{ mb: 2.5, borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
           <CardContent sx={{ p: 3 }}>
             <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Scanner</Typography>
-            <Button variant="contained" size="large" startIcon={<QrCodeScannerIcon />} onClick={() => { if (!selectedEvent) { alert("Please select an event first."); return; } setScannerStarted(true); }} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
-              {scannerStarted ? "Scanner Running…" : "Start Scanner"}
-            </Button>
-            {scannerStarted && ( <Box sx={{ mt: 3 }}><div id="reader"></div></Box> )}
-            {scanMessage && (
+            
+            {!scannerStarted && (
+              <Button variant="contained" size="large" startIcon={<QrCodeScannerIcon />} onClick={() => { if (!selectedEvent) { alert("Please select an event first."); return; } setScannerStarted(true); }} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
+                Start Scanner
+              </Button>
+            )}
+
+            {scannerStarted && (
+              <Box sx={{ mt: 3, position: "relative", overflow: "hidden", borderRadius: 2, height: { xs: 400, sm: 500 } }}>
+                <Scanner
+                  onScan={handleScan}
+                  formats={["qr_code", "code_128"]} 
+                  components={{ audio: false, finder: false }} 
+                  constraints={{ facingMode: "environment", aspectRatio: { ideal: 1 } }} 
+                  styles={{ container: { height: "100%", width: "100%" }, video: { objectFit: "cover" } }} 
+                />
+
+                {/* Custom Target Overlay */}
+                <Box sx={{
+                  position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
+                  display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+                  boxShadow: "inset 0 0 0 5000px rgba(0,0,0,0.5)", 
+                  zIndex: 10
+                }}>
+                  <Box sx={{
+                    width: 250, height: 250,
+                    border: `3px solid ${scanLock ? (scanError ? "#E57373" : palette.sage) : palette.brass}`,
+                    borderRadius: 4, position: "relative",
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                    transition: "border-color 0.3s ease"
+                  }}>
+                    {scanLock && !scanError && (
+                      <Box sx={{ bgcolor: "rgba(92, 124, 92, 0.9)", borderRadius: "50%", p: 2, animation: "popIn 0.3s ease-out" }}>
+                        <CheckCircleIcon sx={{ fontSize: 80, color: palette.paper }} />
+                      </Box>
+                    )}
+                    {scanLock && scanError && (
+                      <Box sx={{ bgcolor: "rgba(229, 115, 115, 0.9)", borderRadius: "50%", p: 2, animation: "popIn 0.3s ease-out" }}>
+                        <WarningAmberIcon sx={{ fontSize: 80, color: palette.paper }} />
+                      </Box>
+                    )}
+                  </Box>
+                  <Button variant="contained" onClick={() => setScannerStarted(false)} sx={{ mt: 4, bgcolor: "rgba(0,0,0,0.6)", borderRadius: 5, textTransform: "none", "&:hover": { bgcolor: "rgba(0,0,0,0.8)" } }}>
+                    Close Scanner
+                  </Button>
+                </Box>
+                <style>{`
+                  @keyframes popIn {
+                    0% { transform: scale(0.5); opacity: 0; }
+                    70% { transform: scale(1.1); opacity: 1; }
+                    100% { transform: scale(1); opacity: 1; }
+                  }
+                `}</style>
+              </Box>
+            )}
+
+            {scanMessage && !scannerStarted && (
               <Box sx={{ mt: 2, p: 2, borderRadius: 2, bgcolor: scanError ? "#FDECEC" : "#EDF7ED", border: `1px solid ${scanError ? "#E57373" : "#81C784"}` }}>
                 <Typography sx={{ fontFamily: fontBody, fontWeight: 600, color: scanError ? "#C62828" : palette.sage }}>{scanMessage}</Typography>
               </Box>
@@ -619,8 +647,7 @@ function Attendance() {
                       </TableCell>
 
                       <TableCell sx={{ borderColor: palette.rule }}>
-                        {/* ✅ THIS IS THE NEW WAY: */}
-<PermissionSlipStatus dateOfBirth={record.date_of_birth} permissionSlip={record.permission_slip} />
+                        <PermissionSlipStatus dateOfBirth={record.date_of_birth} permissionSlip={record.permission_slip} />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -675,13 +702,7 @@ function Attendance() {
           </DialogContent>
         </Dialog>
 
-        <Dialog open={Boolean(scanMessage)} onClose={() => {}} maxWidth="xs" fullWidth PaperProps={{ sx: { borderRadius: 4, p: 1, boxShadow: "0px 12px 32px rgba(0,0,0,0.2)" } }}>
-          <DialogContent sx={{ textAlign: "center", py: 5, position: "relative" }}>
-            {scanError ? ( <WarningAmberIcon sx={{ fontSize: 80, color: "#E57373", mb: 2 }} /> ) : ( <CheckCircleIcon sx={{ fontSize: 80, color: palette.sage, mb: 2 }} /> )}
-            <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 28, color: palette.ink, mb: 1 }}>{scanMessage.replace(/[✅⚠️❌]/g, "").trim()}</Typography>
-            {scannedPerson && !scanError && ( <Typography sx={{ fontFamily: fontBody, fontSize: 18, color: palette.inkSoft }}>{scannedPerson.first_name} {scannedPerson.last_name}</Typography> )}
-          </DialogContent>
-        </Dialog>
+        {/* Removed the old scanMessage dialog as the scanner overlay now handles visual feedback natively */}
 
       </Box>
 
@@ -761,7 +782,6 @@ function Attendance() {
         </DialogContent>
       </Dialog>
 
-      {/* ---> NEW ADD PERSON FORM WITH CITY & ZIP <--- */}
       <Dialog open={showAddPerson} onClose={() => setShowAddPerson(false)} fullWidth maxWidth="md" PaperProps={{ sx: { borderRadius: 3 } }}>
         <DialogContent sx={{ p: { xs: 3, md: 4 } }}>
           <Typography sx={{ ...sectionLabelSx, mb: 3, fontSize: 14 }}>Add & Check-In New Person</Typography>
@@ -795,7 +815,6 @@ function Attendance() {
                 </FormControl>
               </Grid>
               
-              {/* ---> SEPARATED ADDRESS FIELDS <--- */}
               <Grid size={{ xs: 12 }}><TextField fullWidth label="Street Address" name="address" value={newPersonData.address} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
               <Grid size={{ xs: 12, sm: 8 }}><TextField fullWidth label="City" name="city" value={newPersonData.city} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
               <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth label="Zip Code" name="zip_code" value={newPersonData.zip_code} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
