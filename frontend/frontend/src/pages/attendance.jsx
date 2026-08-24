@@ -528,11 +528,13 @@ function Attendance() {
             {scannerStarted && (
               <Box sx={{ mt: 3, position: "relative", overflow: "hidden", borderRadius: 2, height: { xs: 400, sm: 500 } }}>
                 <Scanner
-                  onScan={handleScan}
-                  formats={["qr_code", "code_128"]} 
-                  components={{ audio: false, finder: false }} 
-                  constraints={{ facingMode: "environment", aspectRatio: { ideal: 1 } }} 
-                  styles={{ container: { height: "100%", width: "100%" }, video: { objectFit: "cover" } }} 
+                onScan={handleScan}
+                    onError={handleError}
+                    formats={["qr_code", "code_128"]} 
+                    components={{ audio: false, finder: false }} 
+                    // FIX: Removed aspectRatio so the phone camera doesn't panic
+                    constraints={{ facingMode: "environment" }} 
+                    styles={{ container: { height: "100%", width: "100%" }, video: { objectFit: "cover" } }} 
                 />
 
                 {/* Custom Target Overlay */}
