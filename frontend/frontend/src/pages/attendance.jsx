@@ -18,7 +18,7 @@ import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import EditIcon from "@mui/icons-material/Edit"; 
 import AddCircleOutlinedIcon from "@mui/icons-material/AddCircleOutlined"; 
 import { FormControlLabel, Switch } from "@mui/material";
-import CameraswitchIcon from "@mui/icons-material/Cameraswitch";
+
 
 import {
   Box, Card, CardContent, Typography, Button, Select, MenuItem,
@@ -93,7 +93,6 @@ function Attendance() {
   const [scannedPerson, setScannedPerson] = useState(null);
   const [scannerStarted, setScannerStarted] = useState(false);
   const [attendance, setAttendance] = useState([]);
-  const [isRearCamera, setIsRearCamera] = useState(true);
   
   // 2. ADDED UI STATE FOR THE SCANNER OVERLAY
   const [scanLock, setScanLock] = useState(false); 
@@ -542,11 +541,10 @@ function Attendance() {
             {scannerStarted && (
               <Box sx={{ mt: 3, position: "relative", overflow: "hidden", borderRadius: 2, height: { xs: 400, sm: 500 } }}>
                 <Scanner
-                onScan={handleScan}
+                    onScan={handleScan}
                     onError={handleError}
                     formats={["qr_code", "code_128"]} 
                     components={{ audio: false, finder: false }} 
-                    // FIX: Removed aspectRatio so the phone camera doesn't panic
                     constraints={{ facingMode: "environment" }} 
                     styles={{ container: { height: "100%", width: "100%" }, video: { objectFit: "cover" } }} 
                 />
