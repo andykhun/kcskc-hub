@@ -17,7 +17,6 @@ router.post("/login", async (req, res) => {
     
     const queryPromise = pool.query("SELECT * FROM users WHERE email = $1", [email]);
     const userResult = await Promise.race([queryPromise, timeoutPromise]);
-    console.log("Users found in DB:", userResult.rows.length);
 
     if (userResult.rows.length === 0) {
       return res.status(401).json({ error: "Invalid email or password" });
@@ -25,7 +24,6 @@ router.post("/login", async (req, res) => {
 
     const user = userResult.rows[0];
     const validPassword = await bcrypt.compare(password, user.password_hash);
-    console.log("Password valid:", validPassword);
 
     if (!validPassword) {
       return res.status(401).json({ error: "Invalid email or password" });
@@ -34,13 +32,19 @@ router.post("/login", async (req, res) => {
     const token = jwt.sign(
       { userId: user.user_id, username: user.username, email: user.email }, 
       JWT_SECRET, 
-      { expiresIn: "8h" }
+      { expiresIn: "8h" } // Token expires in 8 hours
     );
 
-    // Send the token directly in the JSON response (bypassing cross-domain cookie issues)
+    res.cookie("token", token, {
+      httpOnly: true, 
+      secure: true,   
+      sameSite: "none", 
+      maxAge: 8 * 60 * 60 * 1000 
+    });
+
+   
     res.json({ 
       message: "Logged in successfully", 
-      token: token, 
       username: user.username, 
       role: user.role 
     });
@@ -51,11 +55,13 @@ router.post("/login", async (req, res) => {
 });
 
 router.post("/logout", (req, res) => {
-  // If using local storage on the frontend, logout just clears client state, but we can clear cookies if any exist
-  res.clearCookie("token");
+  // Now this properly destroys the secure cookie
+  res.clearCookie("token", {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none"
+  });
   res.json({ message: "Logged out successfully" });
 });
-
-
 
 module.exports = router;

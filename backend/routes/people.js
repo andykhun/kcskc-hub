@@ -209,7 +209,7 @@ router.post("/bulk", async (req, res) => {
             }
 
             // 2. Generate required tokens for new person
-            const generatedToken = "QR-" + Date.now() + Math.floor(Math.random() * 1000);
+            const generatedToken = "QR-" + crypto.randomUUID();
             
             // USE THE ID FROM THE CSV, OR GENERATE A RANDOM ONE IF BLANK
             const finalMemberId = person.member_id || Math.floor(100 + Math.random() * 900).toString();

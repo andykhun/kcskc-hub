@@ -3,10 +3,9 @@ const router = express.Router();
 const pool = require("../db");
 const bcrypt = require("bcrypt"); // Required for hashing!
 
-// GET all ACTIVE users
+// GET all ACTIVE users (Accessible to any logged-in staff member)
 router.get("/", async (req, res) => {
     try {
-        // The magic is the "WHERE is_active = TRUE" clause!
         const allUsers = await pool.query(
             "SELECT user_id, username, email, role FROM users WHERE is_active = TRUE ORDER BY username ASC"
         );
@@ -22,7 +21,7 @@ router.get("/:id", async (req, res) => {
     try {
         const { id } = req.params;
         const result = await pool.query(
-            "SELECT * FROM users WHERE user_id = $1;",
+            "SELECT user_id, username, email, role, is_active FROM users WHERE user_id = $1;",
             [id]
         );
 
@@ -36,35 +35,31 @@ router.get("/:id", async (req, res) => {
     }
 });
 
-// CREATE a new user (and automatically add them to the People table!)
+// CREATE a new user (ADMIN ONLY)
 router.post("/", async (req, res) => {
     try {
+        // 👇 SECURITY FIX: ONLY ADMINS CAN CREATE STAFF ACCOUNTS 👇
+        if (req.user.role !== "admin") {
+            return res.status(403).json({ error: "Access denied. Only administrators can create staff accounts." });
+        }
+        // 👆 END SECURITY FIX 👆
+
         const { username, email, password, role } = req.body;
 
-        // 1. Hash the password (assuming you use bcrypt!)
-        const bcrypt = require("bcrypt"); 
         const salt = await bcrypt.genSalt(10);
         const password_hash = await bcrypt.hash(password, salt);
 
-        // 2. Insert into the USERS table (for logging in)
         const newUser = await pool.query(
-            "INSERT INTO users (username, email, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING *",
+            "INSERT INTO users (username, email, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING user_id, username, email, role",
             [username, email, password_hash, role]
         );
 
-        // =========================================================
-        // 3. AUTOMATICALLY CREATE THEIR "PERSON" PROFILE
-        // =========================================================
-        
-        // Split the "Full Name" into First and Last Name
         const nameParts = username.trim().split(" ");
         const firstName = nameParts[0];
         const lastName = nameParts.length > 1 ? nameParts.slice(1).join(" ") : "Staff";
         
-        // Generate a QR Token
         const qrToken = "QR-" + Date.now() + Math.floor(Math.random() * 100);
 
-        // Calculate the next member_id 
         const maxIdResult = await pool.query("SELECT MAX(member_id) AS max_id FROM people");
         
         let nextMemberId = 100;
@@ -72,12 +67,11 @@ router.post("/", async (req, res) => {
             nextMemberId = maxIdResult.rows[0].max_id + 1;
         }
 
-        // Insert them into the people table and assign them the "Staff" tag
         await pool.query(
             `INSERT INTO people 
             (first_name, last_name, email, person_type, qr_token, member_id) 
             VALUES ($1, $2, $3, 'Staff', $4, $5)`,
-            [firstName, lastName, email, qrToken, nextMemberId] // <-- Removed the .toString() here
+            [firstName, lastName, email, qrToken, nextMemberId]
         );
 
         res.json(newUser.rows[0]);
@@ -87,11 +81,16 @@ router.post("/", async (req, res) => {
     }
 });
 
-// EDIT a user's details
+// EDIT a user's details (ADMIN ONLY)
 router.put("/:id", async (req, res) => {
     try {
+        // 👇 SECURITY FIX: ONLY ADMINS CAN EDIT STAFF DETAILS 👇
+        if (req.user.role !== "admin") {
+            return res.status(403).json({ error: "Access denied. Only administrators can edit staff accounts." });
+        }
+        // 👆 END SECURITY FIX 👆
+
         const { id } = req.params;
-        // 1. Changed to expect 'role' instead of 'password_hash'
         const { username, email, role } = req.body;
 
         const result = await pool.query(
@@ -99,9 +98,9 @@ router.put("/:id", async (req, res) => {
             UPDATE users
             SET username = $1, email = $2, role = $3
             WHERE user_id = $4
-            RETURNING *;
+            RETURNING user_id, username, email, role;
             `,
-            [username, email, role, id] // 2. Map the variables correctly
+            [username, email, role, id]
         );
 
         if (result.rows.length === 0) {
@@ -118,9 +117,15 @@ router.put("/:id", async (req, res) => {
     }
 });
 
-// Reset a user's password securely
+// Reset a user's password securely (ADMIN ONLY)
 router.patch("/:id/password", async (req, res) => {
     try {
+        // 👇 SECURITY FIX: ONLY ADMINS CAN RESET PASSWORDS 👇
+        if (req.user.role !== "admin") {
+            return res.status(403).json({ error: "Access denied. Only administrators can reset passwords." });
+        }
+        // 👆 END SECURITY FIX 👆
+
         const { id } = req.params;
         const { newPassword } = req.body;
 
@@ -128,11 +133,9 @@ router.patch("/:id/password", async (req, res) => {
             return res.status(400).json({ message: "Please provide a new password." });
         }
 
-        // Hash the brand new password
         const saltRounds = 10;
         const hashedPassword = await bcrypt.hash(newPassword, saltRounds);
 
-        // Update just the password for this specific user
         const result = await pool.query(
             "UPDATE users SET password_hash = $1 WHERE user_id = $2 RETURNING user_id, username",
             [hashedPassword, id]
@@ -149,16 +152,20 @@ router.patch("/:id/password", async (req, res) => {
     }
 });
 
-// SOFT DELETE a user AND archive their matching People profile
+// SOFT DELETE a user (ADMIN ONLY)
 router.delete("/:id", async (req, res) => {
     try {
+        // 👇 SECURITY FIX: ONLY ADMINS CAN DEACTIVATE USERS 👇
+        if (req.user.role !== "admin") {
+            return res.status(403).json({ error: "Access denied. Only administrators can deactivate accounts." });
+        }
+        // 👆 END SECURITY FIX 👆
+
         const { id } = req.params;
         
-        // 1. Find the user's email before we scramble it
         const userResult = await pool.query("SELECT email FROM users WHERE user_id = $1", [id]);
         const userEmail = userResult.rows[0]?.email;
 
-        // 2. Archive the User (Scramble username and email)
         await pool.query(
             `UPDATE users 
              SET is_active = FALSE, 
@@ -168,7 +175,6 @@ router.delete("/:id", async (req, res) => {
             [id]
         );
 
-        // 3. If they had an email, go scramble their People profile too!
         if (userEmail) {
             await pool.query(
                 `UPDATE people 

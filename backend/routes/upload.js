@@ -9,43 +9,56 @@ const supabaseKey = process.env.SUPABASE_KEY;
 const supabase = createClient(supabaseUrl, supabaseKey);
 
 // 2. Configure Multer (The Catcher's Mitt)
-// We use memoryStorage so the file stays in RAM and goes straight to the cloud 
-// without clogging up your local hard drive.
 const storage = multer.memoryStorage();
 const upload = multer({ storage: storage });
 
+// Approved file types for security
+const PREVIEWABLE_MIME_TYPES = {
+  ".pdf": "application/pdf",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+};
+
 // 3. The actual Upload Route
-router.post("/", upload.single("document"), async (req, res) => {
+router.post("/", upload.single("document"), async (res, req) => {
     try {
         const file = req.file;
-        
-        // 1. Catch the folder name from React (Default to 'General' if they forget to send one)
         const requestedFolder = req.body.folderName || "General";
         
         if (!file) {
             return res.status(400).json({ message: "Please upload a file." });
         }
 
-        // 2. Clean up the folder name (e.g., changes "John Doe" to "John_Doe")
+        // 👇 SECURITY FIX: BLOCK MALWARE & UNAPPROVED FILES 👇
+        const ext = file.originalname.substring(file.originalname.lastIndexOf('.')).toLowerCase();
+        
+        if (!PREVIEWABLE_MIME_TYPES[ext]) {
+            return res.status(400).json({ 
+                message: "Invalid file type. Only PDFs and images (PNG, JPG, GIF, WEBP) are allowed." 
+            });
+        }
+        
+        if (file.mimetype !== PREVIEWABLE_MIME_TYPES[ext] && file.mimetype !== "application/octet-stream") {
+            return res.status(400).json({ message: "File contents do not match file extension." });
+        }
+        // 👆 END SECURITY FIX 👆
+
         const safeFolderName = requestedFolder.replace(/\s+/g, '_');
-
-        // 3. Clean up the file name
         const uniqueFileName = `${Date.now()}_${file.originalname.replace(/\s+/g, '_')}`;
-
-        // 4. THE MAGIC: Combine them into a file path!
-        // This tells Supabase: "Put this in the safeFolderName. If the folder doesn't exist, create it."
         const fullCloudPath = `${safeFolderName}/${uniqueFileName}`;
 
-        // 5. Send it to Supabase using the new full path
+        // Send to Supabase with forced safe contentType
         const { data, error } = await supabase.storage
             .from('documents')
             .upload(fullCloudPath, file.buffer, {
-                contentType: file.mimetype,
+                contentType: PREVIEWABLE_MIME_TYPES[ext],
             });
 
         if (error) throw error;
 
-        // 6. Ask Supabase for the URL using that exact same path
         const { data: publicUrlData } = supabase.storage
             .from('documents')
             .getPublicUrl(fullCloudPath);

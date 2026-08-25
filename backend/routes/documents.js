@@ -73,57 +73,52 @@ router.post("/", upload.single("document"), async (req, res) => {
             return res.status(400).json({ message: "No document provided." });
         }
 
-        // --- NEW CLEAN FILENAME LOGIC ---
+        // 👇 1. SECURITY FIX: BLOCK MALWARE & UNAPPROVED FILES 👇
+        const ext = file.originalname.substring(file.originalname.lastIndexOf('.')).toLowerCase();
+        
+        // If the extension isn't in your approved list at the top of the file, reject it!
+        if (!PREVIEWABLE_MIME_TYPES[ext]) {
+            return res.status(400).json({ 
+                message: "Invalid file type. Only PDFs and images (PNG, JPG, GIF, WEBP) are allowed." 
+            });
+        }
+        
+        // Ensure the mime-type matches the extension (stops people renaming .exe to .pdf)
+        if (file.mimetype !== PREVIEWABLE_MIME_TYPES[ext] && file.mimetype !== "application/octet-stream") {
+            return res.status(400).json({ message: "File contents do not match file extension." });
+        }
+        // 👆 END SECURITY FIX 👆
+
         const safeFolderName = (folderName || "General").replace(/\s+/g, '_');
-        
-        // 1. Grab the file extension (e.g., ".pdf" or ".jpg")
-        const ext = file.originalname.substring(file.originalname.lastIndexOf('.'));
-        
-        // 2. Use your custom title, or the original filename if you left it blank
         let baseName = title ? title.trim() : file.originalname.substring(0, file.originalname.lastIndexOf('.'));
-        
-        // 3. Make it cloud-safe by swapping spaces for underscores
         baseName = baseName.replace(/\s+/g, '_').replace(/[^a-zA-Z0-9_]/g, ''); 
         
-        // 4. Add a tiny 4-digit random number to prevent overwrite crashes
         const tinyId = Math.floor(Math.random() * 9000) + 1000; 
-        
-        // Result: "Medical_Release_Form_4829.pdf"
         const uniqueFileName = `${baseName}_${tinyId}${ext}`;
-        // ---------------------------------
 
         const fullCloudPath = `${safeFolderName}/${uniqueFileName}`;
 
-        // Send to the cloud bucket
+        // Send to the cloud bucket (forcing the safe mimetype)
         const { data, error } = await supabase.storage
             .from('documents')
             .upload(fullCloudPath, file.buffer, {
-                contentType: file.mimetype,
+                contentType: PREVIEWABLE_MIME_TYPES[ext], // Forces the safe content type
             });
 
         if (error) throw error;
 
-        // Ask Supabase for the permanent URL
         const { data: urlData } = supabase.storage
             .from('documents')
             .getPublicUrl(fullCloudPath);
         
         const fileUrl = urlData.publicUrl;
-
-        // Decide the final title for the React Frontend (Keep the beautiful spaces!)
         const finalTitle = title ? title.trim() : file.originalname;
 
         const newDoc = await pool.query(
             `INSERT INTO documents (person_id, title, file_name, file_path, category) 
              VALUES ($1, $2, $3, $4, $5) 
              RETURNING *;`,
-            [
-              person_id,               // $1
-              finalTitle,              // $2 (The beautiful title for React)
-              uniqueFileName,          // $3 (The clean filename for Supabase)
-              fileUrl,                 // $4 
-              category || "General"    // $5
-            ]
+            [person_id, finalTitle, uniqueFileName, fileUrl, category || "General"]
         );
 
         res.status(201).json(newDoc.rows[0]);
@@ -210,6 +205,13 @@ router.get("/:id", async (req, res) => {
 
 router.delete("/:id", async (req, res) => {
   try {
+    // 👇 2. SECURITY FIX: ONLY ADMINS CAN DELETE DOCUMENTS 👇
+    // req.user comes from your authenticateToken middleware!
+    if (req.user.role !== "admin") {
+      return res.status(403).json({ error: "Access denied. Only administrators can delete documents." });
+    }
+    // 👆 END SECURITY FIX 👆
+
     const { id } = req.params;
 
     const result = await pool.query(
@@ -222,12 +224,9 @@ router.delete("/:id", async (req, res) => {
     }
 
     const document = result.rows[0];
-
-    // 1. Reconstruct the exact path where it lives in Supabase (e.g., "General/MyFile_123.pdf")
     const safeFolderName = (document.category || "General").replace(/\s+/g, '_');
     const pathToDelete = `${safeFolderName}/${document.file_name}`;
 
-    // 2. Tell Supabase to delete it from the cloud bucket
     const { error: supabaseError } = await supabase.storage
       .from('documents')
       .remove([pathToDelete]);
@@ -236,11 +235,7 @@ router.delete("/:id", async (req, res) => {
       console.error("Warning: Failed to delete file from Supabase storage", supabaseError);
     }
 
-    // 3. Delete the record from your PostgreSQL database
-    await pool.query(
-      `DELETE FROM documents WHERE document_id = $1;`,
-      [id]
-    );
+    await pool.query(`DELETE FROM documents WHERE document_id = $1;`, [id]);
 
     res.json({ message: "Document deleted successfully." });
 
