@@ -185,7 +185,7 @@ function People() {
           await uploadDocument(docData);
         }
       } else {
-        const generatedToken = "QR-" + Date.now();
+        const generatedToken = "QR-" + crypto.randomUUID();
         // FIX: We changed sanitizedData to finalData here!
         const personToCreate = { ...finalData, qr_token: generatedToken };
         const addedPerson = await createPerson(personToCreate);

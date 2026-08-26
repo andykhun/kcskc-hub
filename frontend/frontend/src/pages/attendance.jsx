@@ -160,7 +160,7 @@ function Attendance() {
     }
 
     try {
-      const generatedToken = "QR-" + Date.now();
+      const generatedToken = "QR-" + crypto.randomUUID();
       const finalAddress = [address, city, zip_code].filter(Boolean).join(", ");
 
       const sanitizedData = {};

@@ -2,16 +2,26 @@ import axios from "axios";
 
 const api = axios.create({
     baseURL: "https://staff-archive-backend.onrender.com",
-    withCredentials: true,
+    // This tells the browser to automatically attach the secure HttpOnly cookie.
+    withCredentials: true, 
 });
 
-// Automatically attach the token to every request header if it exists
-api.interceptors.request.use((config) => {
-    const token = localStorage.getItem("token");
-    if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
+// Watch every response coming back from the backend
+api.interceptors.response.use(
+  (response) => response, // If it succeeds, pass it right through
+  (error) => {
+    // Catch 401 Unauthorized errors (meaning the cookie expired or is missing)
+    if (error.response && error.response.status === 401) {
+      
+      // Clear the local UI state
+      localStorage.removeItem("username");
+      localStorage.removeItem("role");
+      
+      // Redirect the user back to the login screen
+      window.location.href = "/login"; 
     }
-    return config;
-});
+    return Promise.reject(error);
+  }
+);
 
 export default api;

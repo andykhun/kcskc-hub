@@ -18,12 +18,12 @@ const usersRoutes = require("./routes/users");
 const activityRoutes = require("./routes/activityRoutes");
 const documentsRoutes = require("./routes/documents");
 const uploadRoute = require("./routes/upload");
+const twoFactorRoutes = require("./routes/2fa"); // 👈 NEW: Import your 2fa routes
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 // 👇 2. APPLY HELMET FIRST 👇
-// This secures your HTTP headers immediately before anything else happens
 app.use(helmet());
 
 // YOUR EXISTING CORS CONFIGURATION
@@ -37,8 +37,6 @@ app.use(cors({
     origin: function (origin, callback) {
         if (!origin) return callback(null, true);
         
-        // SECURITY NOTE: origin.endsWith(".vercel.app") allows ANY Vercel app to connect.
-        // If you want strict security, remove that condition and only rely on your allowedOrigins array!
         if (allowedOrigins.indexOf(origin) !== -1) {
             callback(null, true);
         } else {
@@ -52,7 +50,6 @@ app.use(express.json());
 app.use(cookieParser());
 
 // 👇 3. APPLY RATE LIMITING 👇
-// Limits each IP address to 300 requests per 15 minutes. 
 const globalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
     max: 300, // Max requests per IP
@@ -77,6 +74,7 @@ app.use("/activity", authenticateToken, activityRoutes);
 app.use("/documents", authenticateToken, documentsRoutes);
 app.use("/reports", authenticateToken, require("./routes/reports"));
 app.use("/upload", authenticateToken, uploadRoute);
+app.use("/2fa", authenticateToken, twoFactorRoutes); // 👈 NEW: Mount 2fa routes under /2fa
 app.use("/uploads", authenticateToken, express.static(path.join(__dirname, "uploads")));
 
 app.listen(PORT, "0.0.0.0", () => {
