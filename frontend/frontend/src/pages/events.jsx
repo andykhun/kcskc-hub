@@ -17,6 +17,8 @@ import ViewListIcon from "@mui/icons-material/ViewList";
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import CategoryIcon from "@mui/icons-material/Category";
 
+import Papa from "papaparse";
+
 // MUI Components
 import {
   Box, Card, CardContent, Typography, Button, IconButton, TextField,
@@ -206,6 +208,11 @@ function Events() {
   const [currentDate, setCurrentDate] = useState(new Date()); 
   const [calendarView, setCalendarView] = useState("month");
 
+  // --- NEW MIGRATION STATE ---
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importFeedback, setImportFeedback] = useState(null);
+
   // NEW: State for the sleek system notification
   const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "error" });
 
@@ -252,6 +259,70 @@ function Events() {
     if (!formData.event_status) newErrors.event_status = "Status is required";
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
+  }
+
+  // --- CSV MIGRATION HANDLER ---
+  function handleEventCSVUpload(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    setIsImporting(true);
+    setImportFeedback(null);
+
+    Papa.parse(file, {
+      header: true,
+      skipEmptyLines: true,
+      complete: async (results) => {
+        try {
+          const rawData = results.data;
+          const eventMap = {};
+
+          // Group CiviCRM participant/event rows by Event Title
+          rawData.forEach((row) => {
+            const title = row["Event Title"] || row["title"];
+            const email = row["Attendee Email"] || row["email"];
+            
+            if (!title) return;
+
+            if (!eventMap[title]) {
+              eventMap[title] = {
+                title: title,
+                description: row["Description"] || "",
+                event_date: row["Event Date"] || row["event_date"] || null,
+                location: row["Location"] || "",
+                service_type: [row["Service Type"] || row["service_type"] || "General"],
+                attendees: []
+              };
+            }
+            if (email) {
+              eventMap[title].attendees.push(email);
+            }
+          });
+
+          const eventsList = Object.values(eventMap);
+
+          // Send bulk payload to backend
+          const response = await api.post("/events/bulk", { eventsList });
+          
+          setImportFeedback({
+            type: "success",
+            message: `Migration successful! Added ${response.data.eventsAdded} new events, skipped ${response.data.eventsSkipped} duplicates, and linked ${response.data.attendanceImported} attendance records.`
+          });
+          
+          loadEvents(); // Refresh event list
+        } catch (err) {
+          console.error(err);
+          setImportFeedback({ type: "error", message: "Failed to process and import events CSV." });
+        } finally {
+          setIsImporting(false);
+        }
+      },
+      error: (err) => {
+        console.error(err);
+        setImportFeedback({ type: "error", message: "Error parsing CSV file." });
+        setIsImporting(false);
+      }
+    });
   }
 
   function handleChange(e) {
@@ -467,6 +538,15 @@ function Events() {
               <Button variant="contained" startIcon={<EventIcon />} onClick={() => setShowForm(true)} sx={{ borderRadius: 1.5, bgcolor: palette.brass, color: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#CC934A", boxShadow: "none" } }}>
                 Create Event
               </Button>
+
+              <Button 
+                variant="outlined" 
+                startIcon={<DownloadIcon />} 
+                onClick={() => setImportDialogOpen(true)} 
+                sx={{ borderRadius: 1.5, borderColor: palette.brass, color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600, "&:hover": { bgcolor: palette.brassSoft, borderColor: palette.brass } }}
+                >
+                Import Events CSV
+            </Button>
             </Stack>
           </CardContent>
         </Card>
@@ -813,6 +893,38 @@ function Events() {
                 )}
               </>
             )}
+          </DialogContent>
+        </Dialog>
+
+        {/* EVENT CSV MIGRATION DIALOG */}
+        <Dialog open={importDialogOpen} onClose={() => setImportDialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
+          <DialogContent sx={{ p: 4 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Migrate Events & Attendance</Typography>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, mb: 3 }}>
+              Upload your CiviCRM event or participant report CSV. The system will automatically register events, assign service types, and link attendee history based on their email addresses.
+            </Typography>
+
+            {importFeedback && (
+              <Alert severity={importFeedback.type} sx={{ mb: 3, fontFamily: fontBody }}>
+                {importFeedback.message}
+              </Alert>
+            )}
+
+            <Stack direction="row" spacing={2} alignItems="center">
+              <Button
+                variant="contained"
+                component="label"
+                disabled={isImporting}
+                sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}
+              >
+                {isImporting ? "Processing..." : "Select CSV File"}
+                <input type="file" accept=".csv" hidden onChange={handleEventCSVUpload} />
+              </Button>
+              
+              <Button onClick={() => setImportDialogOpen(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>
+                Close
+              </Button>
+            </Stack>
           </DialogContent>
         </Dialog>
 

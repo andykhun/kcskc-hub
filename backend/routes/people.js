@@ -199,8 +199,8 @@ router.post("/bulk", async (req, res) => {
         for (const person of peopleList) {
             // 1. Check if person already exists (matching First and Last Name)
             const checkExist = await pool.query(
-                `SELECT person_id FROM people WHERE first_name ILIKE $1 AND last_name ILIKE $2`,
-                [person.first_name, person.last_name]
+                `SELECT person_id FROM people WHERE (first_name ILIKE $1 AND last_name ILIKE $2) OR ($3::text IS NOT NULL AND email = $3)`,
+                [person.first_name, person.last_name, person.email || null]
             );
 
             if (checkExist.rows.length > 0) {

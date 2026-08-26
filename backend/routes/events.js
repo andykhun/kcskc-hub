@@ -124,6 +124,91 @@ router.post("/", async (req, res) => {
     }
 });
 
+// ==========================================
+// BULK IMPORT EVENTS & ATTENDANCE
+// ==========================================
+router.post("/bulk", async (req, res) => {
+    try {
+        const { eventsList } = req.body;
+        let eventsAdded = 0;
+        let eventsSkipped = 0;
+        let attendanceImported = 0;
+
+        for (const item of eventsList) {
+            // item expected format: 
+            // { title, description, event_date, location, service_type, attendees: ["email1@example.com", "email2@example.com"] }
+
+            // 1. Check if event already exists
+            const checkEvent = await pool.query(
+                `SELECT event_id FROM events WHERE title ILIKE $1 AND event_date = $2`,
+                [item.title, item.event_date || null]
+            );
+
+            let eventId;
+
+            if (checkEvent.rows.length > 0) {
+                eventId = checkEvent.rows.id;
+                eventsSkipped++;
+            } else {
+                // Insert new event (including service type if your table supports it)
+                const newEvent = await pool.query(
+                    `INSERT INTO events (
+                        title, description, event_date, location, service_type
+                    ) VALUES ($1, $2, $3, $4, $5) RETURNING event_id`,
+                    [
+                        item.title, 
+                        item.description || '', 
+                        item.event_date || null, 
+                        item.location || '',
+                        item.service_type || 'General' // Service type mapping
+                    ]
+                );
+                eventId = newEvent.rows.event_id;
+                eventsAdded++;
+            }
+
+            // 2. Import Attendees / Attendance records if provided
+            if (item.attendees && Array.isArray(item.attendees)) {
+                for (const email of item.attendees) {
+                    // Find the person in your PostgreSQL 'people' table by email
+                    const personResult = await pool.query(
+                        `SELECT person_id FROM people WHERE email ILIKE $1`,
+                        [email]
+                    );
+
+                    if (personResult.rows.length > 0) {
+                        const personId = personResult.rows.person_id;
+
+                        // Check if attendance already exists for this person at this event
+                        const checkAttendance = await pool.query(
+                            `SELECT attendance_id FROM attendance WHERE event_id = $1 AND person_id = $2`,
+                            [eventId, personId]
+                        );
+
+                        if (checkAttendance.rows.length === 0) {
+                            // Insert into attendance table
+                            await pool.query(
+                                `INSERT INTO attendance (event_id, person_id) VALUES ($1, $2)`,
+                                [eventId, personId]
+                            );
+                            attendanceImported++;
+                        }
+                    }
+                }
+            }
+        }
+
+        res.status(201).json({ 
+            eventsAdded, 
+            eventsSkipped, 
+            attendanceImported 
+        });
+    } catch (error) {
+        console.error("Bulk event & attendance import error:", error);
+        res.status(500).send("Database error during bulk event import");
+    }
+});
+
 // UPDATE AN EXISTING EVENT
 router.put("/:id", async (req, res) => {
   try {
