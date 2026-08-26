@@ -63,4 +63,32 @@ router.post("/verify-setup", async (req, res) => {
   }
 });
 
+// ADMIN ROUTE: Generate a 2FA QR code for ANY specific user
+router.post("/generate/:userId", async (req, res) => {
+  try {
+    // Only admins should be able to do this for other users
+    if (req.user.role !== "admin") {
+      return res.status(403).json({ error: "Access denied. Administrator privileges required." });
+    }
+
+    const targetUserId = req.params.userId;
+
+    const secret = speakeasy.generateSecret({ name: "Staff Archive Portal" });
+
+    // Save secret and temporarily set is_2fa_enabled to false until they verify
+    await pool.query(
+      "UPDATE users SET two_factor_secret = $1, is_2fa_enabled = FALSE WHERE user_id = $2",
+      [secret.base32, targetUserId]
+    );
+
+    qrcode.toDataURL(secret.otpauth_url, (err, data_url) => {
+      if (err) return res.status(500).json({ error: "Error generating QR code" });
+      res.json({ qrCodeUrl: data_url, secret: secret.base32 });
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).send("Server error");
+  }
+});
+
 module.exports = router;

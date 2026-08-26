@@ -7,7 +7,8 @@ import {
 } from "@mui/material";
 import KeyIcon from '@mui/icons-material/Key'; 
 import DeleteIcon from '@mui/icons-material/Delete'; 
-import EditIcon from '@mui/icons-material/Edit'; // <-- ADDED IMPORT
+import EditIcon from '@mui/icons-material/Edit'; 
+import SecurityIcon from '@mui/icons-material/Security'; // <-- NEW IMPORT FOR 2FA
 
 const palette = {
   ink: "#1E2430",
@@ -45,13 +46,20 @@ function Users() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [userToDelete, setUserToDelete] = useState(null);
 
-  // --- NEW: Edit Dialog State ---
+  // Edit Dialog State
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [userToEdit, setUserToEdit] = useState(null);
   const [editUsername, setEditUsername] = useState("");
   const [editEmail, setEditEmail] = useState("");
   const [editRole, setEditRole] = useState("staff");
   const [editFeedback, setEditFeedback] = useState("");
+
+  // --- NEW: 2FA Dialog State ---
+  const [twoFADialogOpen, setTwoFADialogOpen] = useState(false);
+  const [userFor2FA, setUserFor2FA] = useState(null);
+  const [qrCodeUrl, setQrCodeUrl] = useState("");
+  const [twoFAFeedback, setTwoFAFeedback] = useState("");
+  const [isGenerating2FA, setIsGenerating2FA] = useState(false);
 
   useEffect(() => {
     loadUsers();
@@ -107,6 +115,25 @@ function Users() {
     }
   }
 
+  // --- NEW: Generate 2FA Functions ---
+  async function handleGenerate2FA(user) {
+    setUserFor2FA(user);
+    setQrCodeUrl("");
+    setTwoFAFeedback("");
+    setTwoFADialogOpen(true);
+    setIsGenerating2FA(true);
+
+    try {
+      // Calls your new Admin-level backend route
+      const response = await api.post(`/2fa/generate/${user.user_id}`);
+      setQrCodeUrl(response.data.qrCodeUrl);
+    } catch (err) {
+      setTwoFAFeedback(err.response?.data?.error || "Failed to generate 2FA setup.");
+    } finally {
+      setIsGenerating2FA(false);
+    }
+  }
+
   // --- Delete User Functions ---
   function openDeleteDialog(user) {
     setUserToDelete(user);
@@ -125,7 +152,7 @@ function Users() {
     }
   }
 
-  // --- NEW: Edit User Functions ---
+  // --- Edit User Functions ---
   function openEditDialog(user) {
     setUserToEdit(user);
     setEditUsername(user.username);
@@ -238,6 +265,17 @@ function Users() {
                           >
                             Reset
                           </Button>
+                          
+                          {/* 👇 NEW 2FA BUTTON 👇 */}
+                          <IconButton 
+                            size="small" 
+                            title="Enable / Reset 2FA"
+                            onClick={() => handleGenerate2FA(user)} 
+                            sx={{ color: palette.inkSoft, "&:hover": { color: "#2E7D32", bgcolor: "#E8F5E9" } }}
+                          >
+                            <SecurityIcon fontSize="small" />
+                          </IconButton>
+
                           <IconButton 
                             size="small" 
                             onClick={() => openEditDialog(user)} 
@@ -270,11 +308,45 @@ function Users() {
         </Box>
       </Stack>
 
+      {/* NEW: 2FA SETUP DIALOG */}
+      <Dialog open={twoFADialogOpen} onClose={() => setTwoFADialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogTitle sx={{ fontFamily: fontBody, fontWeight: 700, color: palette.ink }}>
+          2FA Setup for {userFor2FA?.username}
+        </DialogTitle>
+        <DialogContent>
+          {twoFAFeedback && <Typography sx={{ mb: 2, color: "#C62828", fontWeight: 600 }}>{twoFAFeedback}</Typography>}
+          
+          {isGenerating2FA ? (
+            <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, textAlign: "center", py: 3 }}>
+              Generating secure QR Code...
+            </Typography>
+          ) : qrCodeUrl ? (
+            <Stack spacing={2} alignItems="center" sx={{ mt: 1 }}>
+              <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, textAlign: "center" }}>
+                Have the staff member scan this QR code with their authenticator app (Google Authenticator, Authy, etc.).
+              </Typography>
+              
+              <Box sx={{ p: 2, bgcolor: "#fff", border: `1px solid ${palette.rule}`, borderRadius: 2 }}>
+                <Box component="img" src={qrCodeUrl} alt="2FA QR Code" sx={{ width: 180, height: 180, display: "block" }} />
+              </Box>
+              
+              <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.brass, fontWeight: 600, textAlign: "center", mt: 1, bgcolor: palette.paper, p: 1.5, borderRadius: 2 }}>
+                Note: Upon their next login, they will be prompted to enter the 6-digit code to complete activation.
+              </Typography>
+            </Stack>
+          ) : null}
+        </DialogContent>
+        <DialogActions sx={{ p: 2, pt: 0 }}>
+          <Button onClick={() => setTwoFADialogOpen(false)} sx={{ color: palette.inkSoft, fontWeight: 600, textTransform: "none" }}>Done</Button>
+        </DialogActions>
+      </Dialog>
+
       {/* EDIT USER DIALOG */}
       <Dialog open={editDialogOpen} onClose={() => setEditDialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
         <DialogTitle sx={{ fontFamily: fontBody, fontWeight: 700, color: palette.ink }}>
           Edit Staff Details
         </DialogTitle>
+        {/* ... existing Edit Dialog content ... */}
         <DialogContent>
           {editFeedback && <Typography sx={{ mb: 2, color: "red", fontWeight: 600 }}>{editFeedback}</Typography>}
           <Stack spacing={2} sx={{ mt: 1 }}>
