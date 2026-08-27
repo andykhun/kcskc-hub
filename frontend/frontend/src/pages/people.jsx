@@ -73,6 +73,58 @@ function DetailRow({ label, value, emphasize }) {
   );
 }
 
+// ============================================================
+// NEW: Quote-aware CSV parser (handles commas inside quoted
+// fields, e.g. "Adair, Traci", and escaped "" quotes).
+// This replaces the old `line.split(",")` approach, which broke
+// on any field containing a comma and shifted every column after
+// it, causing first/last name mixups and missing email/phone/etc.
+// ============================================================
+function parseCSV(text) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    const next = text[i + 1];
+
+    if (inQuotes) {
+      if (char === '"' && next === '"') {
+        field += '"'; // escaped quote inside a quoted field
+        i++;
+      } else if (char === '"') {
+        inQuotes = false;
+      } else {
+        field += char;
+      }
+    } else {
+      if (char === '"') {
+        inQuotes = true;
+      } else if (char === ",") {
+        row.push(field);
+        field = "";
+      } else if (char === "\r") {
+        // ignore, \n handles the line break
+      } else if (char === "\n") {
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = "";
+      } else {
+        field += char;
+      }
+    }
+  }
+  // push the final field/row if the file doesn't end with a newline
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}
+
 function People() {
   const navigate = useNavigate();
   const [people, setPeople] = useState([]);
@@ -277,24 +329,35 @@ function People() {
                       const reader = new FileReader();
                       reader.onload = async (event) => {
                         const text = event.target.result;
-                        const rows = text.split("\n");
+
+                        // NEW: quote-aware parsing instead of text.split("\n") + split(",")
+                        const parsedRows = parseCSV(text);
+                        if (parsedRows.length < 2) return; // no data rows to import
+
+                        // Strip a possible UTF-8 BOM from the first header cell
+                        const headers = parsedRows[0].map((h) => h.replace(/^\uFEFF/, "").trim());
+
                         const peopleList = [];
-                        
-                        // NEW: A tiny helper to remove spaces AND quotation marks
-                        const clean = (val) => val ? val.trim().replace(/"/g, '') : null;
-                        
-                        // Start at 1 to skip headers
-                        for (let i = 1; i < rows.length; i++) {
-                          const columns = rows[i].split(",");
-                          if (columns.length < 2) continue; 
-                          
-                          peopleList.push({
-                            member_id: clean(columns[0]),     // Uses the cleaner!
-                            first_name: clean(columns[1]),    
-                            last_name: clean(columns[2]),     
-                            date_of_birth: clean(columns[3]), 
-                            person_type: "Elder" 
+                        for (let i = 1; i < parsedRows.length; i++) {
+                          const rowValues = parsedRows[i];
+
+                          // skip fully blank rows
+                          if (rowValues.length < 2 || rowValues.every((v) => !v || !v.trim())) continue;
+
+                          // NEW: build a full object keyed by header name (e.g. "Participant Name",
+                          // "First Name", "Email", "Phone", "Street Address", ...) instead of only
+                          // reading 4 hardcoded column indexes. The backend already knows how to
+                          // read these header names (it lowercases them on its side).
+                          const rowObj = {};
+                          headers.forEach((header, idx) => {
+                            rowObj[header] = rowValues[idx] !== undefined ? rowValues[idx].trim() : "";
                           });
+
+                          // This import is specifically for the Elders program —
+                          // keep this line if that's still true, remove it otherwise.
+                          rowObj["person_type"] = "Elder";
+
+                          peopleList.push(rowObj);
                         }
 
                         try {
