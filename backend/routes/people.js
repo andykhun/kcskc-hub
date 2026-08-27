@@ -206,31 +206,41 @@ router.post("/bulk", async (req, res) => {
                 safePerson[key.toLowerCase().trim()] = person[key];
             }
 
-            // 1. EXTRACT DATA USING SAFE HEADERS
-            let firstName = safePerson["first name"] || safePerson.first_name;
-            let lastName = safePerson["last name"] || safePerson.last_name;
+            // 1. EXTRACT DATA DIRECTLY FROM PARTICIPANT NAME
+            let firstName = "";
+            let lastName = "";
 
-            // Safety Net: Chop up participant name if first/last are missing
-            if ((!firstName || !lastName) && safePerson["participant name"]) {
+            if (safePerson["participant name"]) {
+                // Splits a name like "Khun, Andy" into an array: ["Khun", "Andy"]
                 const nameParts = safePerson["participant name"].split(",");
+                
                 if (nameParts.length === 2) {
-                    lastName = lastName || nameParts[0].trim();
-                    firstName = firstName || nameParts[1].trim();
+                    lastName = nameParts[0].trim();  // Grabs the first half ("Khun")
+                    firstName = nameParts[1].trim(); // Grabs the second half ("Andy")
+                } else {
+                    // Safety check: if there is no comma (e.g., "Andy Khun"), split by space
+                    const spaceSplit = safePerson["participant name"].trim().split(" ");
+                    if (spaceSplit.length > 1) {
+                        lastName = spaceSplit.pop().trim(); // Takes the last word
+                        firstName = spaceSplit.join(" ").trim(); // Takes everything else
+                    } else {
+                        firstName = safePerson["participant name"].trim();
+                    }
                 }
             }
 
-            firstName = firstName || "Unknown";
-            lastName = lastName || "Unknown";
+            // Absolute final fallbacks in case participant name was entirely blank
+            firstName = firstName || safePerson["first name"] || safePerson.first_name || "Unknown";
+            lastName = lastName || safePerson["last name"] || safePerson.last_name || "Unknown";
             
             const email = safePerson["email"] || null;
             const phone = safePerson["phone"] || safePerson.phone_number || null;
+            
             // Extract the role, remove hidden spaces, and capitalize the first letter
             let rawRole = safePerson["role"] || safePerson.person_type || "Attendee";
             rawRole = rawRole.trim();
-            
-            // Ensures "elder", " ELDER ", and "Elder" all become exactly "Elder"
             const role = rawRole.charAt(0).toUpperCase() + rawRole.slice(1).toLowerCase();
-            
+
             const gender = safePerson["gender"] || "Unknown";
             const address = safePerson["street address"] || safePerson.address || "";
             const city = safePerson["city"] || null;
