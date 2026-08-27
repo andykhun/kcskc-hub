@@ -54,12 +54,13 @@ function calculateAge(dateOfBirth) {
   return age;
 }
 
-const GROUP_ORDER = ["Staff", "Volunteer", "Youth", "Elder"];
+const GROUP_ORDER = ["Staff", "Volunteer", "Youth", "Elder", "Attendee"];
 function personTypeColor(personType) {
   if (personType === "Staff") return palette.ink;
   if (personType === "Volunteer") return palette.sage;
   if (personType === "Youth") return palette.brass;
   if (personType === "Elder") return "#7A5C8F"; 
+  if (personType === "Attendee") return "#3D6E8E";
   return palette.inkSoft; 
 }
 
@@ -501,7 +502,7 @@ function People() {
                   <FormControl fullWidth error={Boolean(errors.person_type)} sx={textFieldSx}>
                     <Select name="person_type" value={formData.person_type} onChange={handleChange} displayEmpty>
                       <MenuItem value="" disabled>Select Person Type</MenuItem>
-                      <MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem>
+                      <MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem><MenuItem value="Attendee">Attendee</MenuItem>
                     </Select>
                     <Typography sx={{ color: "#d32f2f", fontSize: 12, mt: 0.5, ml: 2 }}>{errors.person_type}</Typography>
                   </FormControl>
@@ -581,7 +582,7 @@ function People() {
         <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 2 }} flexWrap="wrap">
           <Typography sx={sectionLabelSx}>Show</Typography>
           <FormControl size="small" sx={{ minWidth: 160, ...textFieldSx }}>
-            <Select value={personTypeFilter} onChange={(e) => setPersonTypeFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface }}><MenuItem value="All">All</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem></Select>
+            <Select value={personTypeFilter} onChange={(e) => setPersonTypeFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface }}><MenuItem value="All">All</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem><MenuItem value="Attendee">Attendee</MenuItem></Select>
           </FormControl>
 
           {selectMode && (
