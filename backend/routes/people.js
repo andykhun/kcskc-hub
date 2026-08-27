@@ -190,6 +190,9 @@ router.put("/:id", async (req, res) => {
 // ==========================================
 // BULK IMPORT CSV
 // ==========================================
+// ==========================================
+// BULK IMPORT CSV
+// ==========================================
 router.post("/bulk", async (req, res) => {
     try {
         const { peopleList } = req.body;
@@ -197,42 +200,84 @@ router.post("/bulk", async (req, res) => {
         let skippedCount = 0;
 
         for (const person of peopleList) {
-            // 1. Check if person already exists (matching First and Last Name)
+            // 🌟 Convert all CSV headers to lowercase to ignore case-sensitivity
+            const safePerson = {};
+            for (const key in person) {
+                safePerson[key.toLowerCase().trim()] = person[key];
+            }
+
+            // 1. EXTRACT DATA USING SAFE HEADERS
+            let firstName = safePerson["first name"] || safePerson.first_name;
+            let lastName = safePerson["last name"] || safePerson.last_name;
+
+            // Safety Net: Chop up participant name if first/last are missing
+            if ((!firstName || !lastName) && safePerson["participant name"]) {
+                const nameParts = safePerson["participant name"].split(",");
+                if (nameParts.length === 2) {
+                    lastName = lastName || nameParts[0].trim();
+                    firstName = firstName || nameParts[1].trim();
+                }
+            }
+
+            firstName = firstName || "Unknown";
+            lastName = lastName || "Unknown";
+            
+            const email = safePerson["email"] || null;
+            const phone = safePerson["phone"] || safePerson.phone_number || null;
+            const role = safePerson["role"] || safePerson.person_type || "Attendee";
+            const gender = safePerson["gender"] || "Unknown";
+            const address = safePerson["street address"] || safePerson.address || "";
+            const city = safePerson["city"] || null;
+            const zipCode = safePerson["postal code"] || safePerson.zip_code || null;
+
+            // 2. CHECK DUPLICATES (Restored!)
             const checkExist = await pool.query(
                 `SELECT person_id FROM people WHERE (first_name ILIKE $1 AND last_name ILIKE $2) OR ($3::text IS NOT NULL AND email = $3)`,
-                [person.first_name, person.last_name, person.email || null]
+                [firstName, lastName, email]
             );
 
             if (checkExist.rows.length > 0) {
                 skippedCount++;
-                continue; // Skip this person, they are already in the system
+                continue; 
             }
 
-            // 2. Generate required tokens for new person
-            const generatedToken = "QR-" + crypto.randomUUID();
-            
-            // USE THE ID FROM THE CSV, OR GENERATE A RANDOM ONE IF BLANK
-            let finalMemberId = parseInt(person.member_id, 10);
-
+            // 3. HANDLE IDs (Checks both CiviCRM CORE ID columns safely)
+            const rawCoreId = safePerson["senior village core id"] || safePerson["caregiver core id"] || safePerson.member_id;
+            let finalMemberId = parseInt(rawCoreId, 10);
             if (isNaN(finalMemberId)) {
-                finalMemberId = Math.floor(10000 + Math.random() * 90000); // Generates a safe 5-digit number
+                finalMemberId = Math.floor(10000 + Math.random() * 90000);
             }
 
-            // 3. Insert into database
+            // 4. SANITIZE DATES (Prevents Date parse crashes)
+            let safeDOB = safePerson["birth date"] || safePerson.date_of_birth;
+            if (safeDOB && isNaN(Date.parse(safeDOB))) safeDOB = null;
+
+            let safeEnrollment = safePerson["registration date"] || safePerson.enrollment_date;
+            if (safeEnrollment && isNaN(Date.parse(safeEnrollment))) safeEnrollment = null;
+
+            // 5. GENERATE TOKEN & INSERT
+            const generatedToken = "QR-" + crypto.randomUUID();
+
             await pool.query(
                 `INSERT INTO people (
-                    first_name, last_name, date_of_birth, person_type, 
-                    gender, address, qr_token, member_id
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+                    first_name, last_name, email, phone_number, date_of_birth, 
+                    person_type, gender, address, city, zip_code, 
+                    enrollment_date, qr_token, member_id
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
                 [
-                    person.first_name, 
-                    person.last_name, 
-                    person.date_of_birth || null, 
-                    person.person_type || 'Attendee',
-                    person.gender || 'Unknown',
-                    person.address || '',
-                    generatedToken, 
-                    finalMemberId // <-- Uses the historical ID here!
+                    firstName,       // $1
+                    lastName,        // $2
+                    email,           // $3
+                    phone,           // $4
+                    safeDOB,         // $5
+                    role,            // $6
+                    gender,          // $7
+                    address,         // $8
+                    city,            // $9
+                    zipCode,         // $10
+                    safeEnrollment,  // $11
+                    generatedToken,  // $12
+                    finalMemberId    // $13
                 ]
             );
             addedCount++;
