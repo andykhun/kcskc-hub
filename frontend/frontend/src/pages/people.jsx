@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getPeople, createPerson, updatePerson, deletePerson, bulkImportPeople } from "../services/peopleService";
-import { FormControlLabel, Switch } from "@mui/material";
+import { getPeople, createPerson, updatePerson, deletePerson, bulkImportPeople, bulkDeletePeople } from "../services/peopleService";
+import { FormControlLabel, Switch, Checkbox } from "@mui/material";
 import { uploadDocument, getDocuments, downloadDocument, deleteDocument } from "../services/documentService";
 
 
@@ -16,6 +16,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import CloseIcon from "@mui/icons-material/Close";
 import InputAdornment from "@mui/material/InputAdornment";
 import SearchIcon from "@mui/icons-material/Search";
+import DoneAllIcon from "@mui/icons-material/DoneAll";
 
 import {
   Box, Card, CardContent, Typography, Button, IconButton, TextField,
@@ -140,6 +141,12 @@ function People() {
   const [personDocuments, setPersonDocuments] = useState([]);
   const [deleteDocTarget, setDeleteDocTarget] = useState(null);
 
+  // ---- Multi-select delete state ----
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+
   const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "success" });
 
   const handleCloseSnackbar = (event, reason) => {
@@ -202,6 +209,54 @@ function People() {
     const fullName = `${person.first_name} ${person.last_name}`.toLowerCase();
     return fullName.includes(searchTerm.toLowerCase());
   });
+
+  // ---- Multi-select delete helpers ----
+  function toggleSelectMode() {
+    setSelectMode((prev) => !prev);
+    setSelectedIds(new Set()); // always start fresh when toggling
+  }
+
+  function toggleSelected(personId) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(personId)) {
+        next.delete(personId);
+      } else {
+        next.add(personId);
+      }
+      return next;
+    });
+  }
+
+  function selectAllVisible() {
+    setSelectedIds((prev) => {
+      const allVisibleIds = filteredPeople.map((p) => p.person_id);
+      const allAlreadySelected = allVisibleIds.every((id) => prev.has(id)) && allVisibleIds.length > 0;
+      // If everything currently visible is already selected, clear it (acts as a toggle).
+      // Otherwise, select everything currently visible.
+      return allAlreadySelected ? new Set() : new Set(allVisibleIds);
+    });
+  }
+
+  async function handleBulkDelete() {
+    if (selectedIds.size === 0) return;
+    setIsBulkDeleting(true);
+    const idsToDelete = Array.from(selectedIds);
+    try {
+      const result = await bulkDeletePeople(idsToDelete);
+      await loadPeople();
+      setSelectedIds(new Set());
+      setSelectMode(false);
+      const deletedCount = result?.deletedCount ?? idsToDelete.length;
+      setSnackbar({ open: true, message: `Deleted ${deletedCount} ${deletedCount === 1 ? "person" : "people"}.`, severity: "success" });
+    } catch (error) {
+      console.error(error);
+      setSnackbar({ open: true, message: "Failed to delete selected people.", severity: "error" });
+    } finally {
+      setIsBulkDeleting(false);
+      setBulkDeleteConfirmOpen(false);
+    }
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -311,7 +366,16 @@ function People() {
               
               {/* ---> ADDED: A Stack to hold both buttons side-by-side <--- */}
               <Stack direction="row" spacing={2} alignItems="center">
-                
+
+                <Button
+                  variant="outlined"
+                  onClick={toggleSelectMode}
+                  startIcon={<DoneAllIcon />}
+                  sx={{ borderRadius: 1.5, borderColor: selectMode ? palette.brass : "rgba(255,255,255,0.4)", color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, bgcolor: selectMode ? "rgba(184, 132, 61, 0.2)" : "transparent", "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}
+                >
+                  {selectMode ? "Cancel Select" : "Select"}
+                </Button>
+
                 <Button 
                   component="label" 
                   variant="outlined" 
@@ -514,12 +578,50 @@ function People() {
 
         {/* Search & Filter */}
         <TextField fullWidth placeholder="Search by name..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} sx={{ mb: 3, ...textFieldSx }} InputProps={{ startAdornment: (<InputAdornment position="start"><SearchIcon /></InputAdornment>) }} />
-        <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 2 }}>
+        <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 2 }} flexWrap="wrap">
           <Typography sx={sectionLabelSx}>Show</Typography>
           <FormControl size="small" sx={{ minWidth: 160, ...textFieldSx }}>
             <Select value={personTypeFilter} onChange={(e) => setPersonTypeFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface }}><MenuItem value="All">All</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem></Select>
           </FormControl>
+
+          {selectMode && (
+            <>
+              <Button size="small" onClick={selectAllVisible} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>
+                {filteredPeople.length > 0 && filteredPeople.every((p) => selectedIds.has(p.person_id)) ? "Deselect All" : "Select All"}
+              </Button>
+              <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft }}>
+                {selectedIds.size} selected
+              </Typography>
+            </>
+          )}
         </Stack>
+
+        {/* Bulk action bar */}
+        {selectMode && selectedIds.size > 0 && (
+          <Card sx={{ mb: 2, borderRadius: 2, bgcolor: palette.ink, boxShadow: "none" }}>
+            <CardContent sx={{ py: 1.5, px: 2.5, "&:last-child": { pb: 1.5 } }}>
+              <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5}>
+                <Typography sx={{ fontFamily: fontBody, fontSize: 14, fontWeight: 600, color: "#fff" }}>
+                  {selectedIds.size} {selectedIds.size === 1 ? "person" : "people"} selected
+                </Typography>
+                <Stack direction="row" spacing={1.5}>
+                  <Button size="small" onClick={() => setSelectedIds(new Set())} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>
+                    Clear
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    startIcon={<DeleteIcon fontSize="small" />}
+                    onClick={() => setBulkDeleteConfirmOpen(true)}
+                    sx={{ bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}
+                  >
+                    Delete Selected
+                  </Button>
+                </Stack>
+              </Stack>
+            </CardContent>
+          </Card>
+        )}
 
         {/* People List */}
         {people.length === 0 ? (
@@ -547,17 +649,32 @@ function People() {
                       <Stack divider={<Divider sx={{ borderColor: palette.rule }} />}>
                         {groups[groupName].map((person) => {
                           const age = calculateAge(person.date_of_birth);
+                          const isSelected = selectedIds.has(person.person_id);
                           return (
-                            <Stack key={person.person_id} direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5} sx={{ py: 2 }}>
-                              <Box onClick={() => setDetailsPerson(person)} sx={{ cursor: "pointer", "&:hover .person-name": { color: palette.brass } }}>
-                                <Typography className="person-name" sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 18, color: palette.ink, transition: "color 0.15s" }}>{person.first_name} {person.last_name}</Typography>
-                                <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft, mt: 0.5 }}>{age !== null ? `Age ${age}` : "Date of birth not on file"}</Typography>
-                              </Box>
-                              <Stack direction="row" spacing={0.5}>
-                                <IconButton onClick={() => setSelectedPerson(person)} sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}><QrCode2Icon fontSize="small" /></IconButton>
-                                <IconButton onClick={() => handleEdit(person)} sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}><EditIcon fontSize="small" /></IconButton>
-                                <IconButton onClick={() => setDeleteTarget(person)} sx={{ color: palette.inkSoft, "&:hover": { color: "#B3423A", bgcolor: "#F5E3E1" } }}><DeleteIcon fontSize="small" /></IconButton>
+                            <Stack key={person.person_id} direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5} sx={{ py: 2, bgcolor: isSelected ? palette.brassSoft + "80" : "transparent", borderRadius: 1 }}>
+                              <Stack direction="row" alignItems="center" spacing={1}>
+                                {selectMode && (
+                                  <Checkbox
+                                    checked={isSelected}
+                                    onChange={() => toggleSelected(person.person_id)}
+                                    sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass } }}
+                                  />
+                                )}
+                                <Box
+                                  onClick={() => selectMode ? toggleSelected(person.person_id) : setDetailsPerson(person)}
+                                  sx={{ cursor: "pointer", "&:hover .person-name": { color: palette.brass } }}
+                                >
+                                  <Typography className="person-name" sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 18, color: palette.ink, transition: "color 0.15s" }}>{person.first_name} {person.last_name}</Typography>
+                                  <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft, mt: 0.5 }}>{age !== null ? `Age ${age}` : "Date of birth not on file"}</Typography>
+                                </Box>
                               </Stack>
+                              {!selectMode && (
+                                <Stack direction="row" spacing={0.5}>
+                                  <IconButton onClick={() => setSelectedPerson(person)} sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}><QrCode2Icon fontSize="small" /></IconButton>
+                                  <IconButton onClick={() => handleEdit(person)} sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}><EditIcon fontSize="small" /></IconButton>
+                                  <IconButton onClick={() => setDeleteTarget(person)} sx={{ color: palette.inkSoft, "&:hover": { color: "#B3423A", bgcolor: "#F5E3E1" } }}><DeleteIcon fontSize="small" /></IconButton>
+                                </Stack>
+                              )}
                             </Stack>
                           );
                         })}
@@ -714,6 +831,22 @@ function People() {
               <Button onClick={() => setDeleteTarget(null)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
               <Button variant="contained" onClick={async () => { await handleDelete(deleteTarget.person_id); setDeleteTarget(null); }} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}>
                 Delete
+              </Button>
+            </Stack>
+          </DialogContent>
+        </Dialog>
+
+        {/* Bulk Delete Confirmation Modal */}
+        <Dialog open={bulkDeleteConfirmOpen} onClose={() => !isBulkDeleting && setBulkDeleteConfirmOpen(false)} PaperProps={{ sx: { borderRadius: 3 } }}>
+          <DialogContent sx={{ p: 4 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Delete {selectedIds.size} {selectedIds.size === 1 ? "Person" : "People"}</Typography>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>
+              Are you sure you want to delete <Box component="span" sx={{ fontWeight: 700 }}>{selectedIds.size}</Box> {selectedIds.size === 1 ? "person" : "people"}? This will also remove their attendance history and can't be undone.
+            </Typography>
+            <Stack direction="row" spacing={1.5} justifyContent="flex-end">
+              <Button disabled={isBulkDeleting} onClick={() => setBulkDeleteConfirmOpen(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+              <Button disabled={isBulkDeleting} variant="contained" onClick={handleBulkDelete} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}>
+                {isBulkDeleting ? "Deleting..." : "Delete"}
               </Button>
             </Stack>
           </DialogContent>
