@@ -224,7 +224,13 @@ router.post("/bulk", async (req, res) => {
             
             const email = safePerson["email"] || null;
             const phone = safePerson["phone"] || safePerson.phone_number || null;
-            const role = safePerson["role"] || safePerson.person_type || "Attendee";
+            // Extract the role, remove hidden spaces, and capitalize the first letter
+            let rawRole = safePerson["role"] || safePerson.person_type || "Attendee";
+            rawRole = rawRole.trim();
+            
+            // Ensures "elder", " ELDER ", and "Elder" all become exactly "Elder"
+            const role = rawRole.charAt(0).toUpperCase() + rawRole.slice(1).toLowerCase();
+            
             const gender = safePerson["gender"] || "Unknown";
             const address = safePerson["street address"] || safePerson.address || "";
             const city = safePerson["city"] || null;
@@ -244,8 +250,25 @@ router.post("/bulk", async (req, res) => {
             // 3. HANDLE IDs (Checks both CiviCRM CORE ID columns safely)
             const rawCoreId = safePerson["senior village core id"] || safePerson["caregiver core id"] || safePerson.member_id;
             let finalMemberId = parseInt(rawCoreId, 10);
+            
             if (isNaN(finalMemberId)) {
                 finalMemberId = Math.floor(10000 + Math.random() * 90000);
+            }
+
+            // 🌟 NEW: GUARANTEE MEMBER ID UNIQUENESS
+            let idIsUnique = false;
+            while (!idIsUnique) {
+                const idCheck = await pool.query(
+                    "SELECT person_id FROM people WHERE member_id = $1", 
+                    [finalMemberId]
+                );
+                
+                if (idCheck.rows.length === 0) {
+                    idIsUnique = true; // Slot is empty, safe to proceed!
+                } else {
+                    // ID is taken! Generate a new random 5-digit ID and loop again.
+                    finalMemberId = Math.floor(10000 + Math.random() * 90000);
+                }
             }
 
             // 4. SANITIZE DATES (Prevents Date parse crashes)
