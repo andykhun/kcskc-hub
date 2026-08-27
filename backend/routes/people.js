@@ -212,7 +212,11 @@ router.post("/bulk", async (req, res) => {
             const generatedToken = "QR-" + crypto.randomUUID();
             
             // USE THE ID FROM THE CSV, OR GENERATE A RANDOM ONE IF BLANK
-            const finalMemberId = person.member_id || Math.floor(100 + Math.random() * 900).toString();
+            let finalMemberId = parseInt(person.member_id, 10);
+
+            if (isNaN(finalMemberId)) {
+                finalMemberId = Math.floor(10000 + Math.random() * 90000); // Generates a safe 5-digit number
+            }
 
             // 3. Insert into database
             await pool.query(
