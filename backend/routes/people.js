@@ -4,6 +4,20 @@ const pool = require("../db");
 
 const crypto = require("crypto");
 
+// Age from a date-of-birth string, or null if it's missing/unparseable.
+function calculateAge(dateOfBirth) {
+    if (!dateOfBirth) return null;
+    const dob = new Date(dateOfBirth);
+    if (isNaN(dob.getTime())) return null;
+    const today = new Date();
+    let age = today.getFullYear() - dob.getFullYear();
+    const hadBirthdayThisYear =
+        today.getMonth() > dob.getMonth() ||
+        (today.getMonth() === dob.getMonth() && today.getDate() >= dob.getDate());
+    if (!hadBirthdayThisYear) age -= 1;
+    return age;
+}
+
 // ==========================================
 // Chronological, collision-safe member ID
 // ==========================================
@@ -257,11 +271,37 @@ router.post("/bulk", async (req, res) => {
             
             const email = safePerson["email"] || null;
             const phone = safePerson["phone"] || safePerson.phone_number || null;
-            
-            // Extract the role, remove hidden spaces, and capitalize the first letter
-            let rawRole = safePerson["role"] || safePerson.person_type || "Attendee";
-            rawRole = rawRole.trim();
-            const role = rawRole.charAt(0).toUpperCase() + rawRole.slice(1).toLowerCase();
+
+            // SANITIZE DATES (moved up so DOB is available for age-based
+            // role classification below)
+            let safeDOB = safePerson["birth date"] || safePerson.date_of_birth;
+            if (safeDOB && isNaN(Date.parse(safeDOB))) safeDOB = null;
+
+            let safeEnrollment = safePerson["registration date"] || safePerson.enrollment_date;
+            if (safeEnrollment && isNaN(Date.parse(safeEnrollment))) safeEnrollment = null;
+
+            // Determine person type. An explicit "Staff" or "Volunteer" in the
+            // CSV always wins (those aren't age brackets). Everyone else gets
+            // classified by age: 60+ -> Elder, 18 and under -> Youth,
+            // otherwise -> Attendee. Rows with no usable DOB default to Attendee.
+            const rawRole = (safePerson["role"] || safePerson.person_type || "").trim();
+            const normalizedRole = rawRole
+                ? rawRole.charAt(0).toUpperCase() + rawRole.slice(1).toLowerCase()
+                : "";
+
+            let role;
+            if (normalizedRole === "Staff" || normalizedRole === "Volunteer") {
+                role = normalizedRole;
+            } else {
+                const age = calculateAge(safeDOB);
+                if (age !== null && age >= 60) {
+                    role = "Elder";
+                } else if (age !== null && age <= 18) {
+                    role = "Youth";
+                } else {
+                    role = "Attendee";
+                }
+            }
 
             const gender = safePerson["gender"] || "Unknown";
             const address = safePerson["street address"] || safePerson.address || "";
@@ -300,14 +340,7 @@ router.post("/bulk", async (req, res) => {
                 }
             }
 
-            // 4. SANITIZE DATES (Prevents Date parse crashes)
-            let safeDOB = safePerson["birth date"] || safePerson.date_of_birth;
-            if (safeDOB && isNaN(Date.parse(safeDOB))) safeDOB = null;
-
-            let safeEnrollment = safePerson["registration date"] || safePerson.enrollment_date;
-            if (safeEnrollment && isNaN(Date.parse(safeEnrollment))) safeEnrollment = null;
-
-            // 5. GENERATE TOKEN & INSERT
+            // 4. GENERATE TOKEN & INSERT
             const generatedToken = "QR-" + crypto.randomUUID();
 
             await pool.query(
