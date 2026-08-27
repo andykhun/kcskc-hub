@@ -8,7 +8,7 @@ import {
 import KeyIcon from '@mui/icons-material/Key'; 
 import DeleteIcon from '@mui/icons-material/Delete'; 
 import EditIcon from '@mui/icons-material/Edit'; 
-import SecurityIcon from '@mui/icons-material/Security'; // <-- NEW IMPORT FOR 2FA
+import SecurityIcon from '@mui/icons-material/Security'; 
 
 const palette = {
   ink: "#1E2430",
@@ -54,12 +54,17 @@ function Users() {
   const [editRole, setEditRole] = useState("staff");
   const [editFeedback, setEditFeedback] = useState("");
 
-  // --- NEW: 2FA Dialog State ---
+  // --- 2FA Dialog State ---
   const [twoFADialogOpen, setTwoFADialogOpen] = useState(false);
   const [userFor2FA, setUserFor2FA] = useState(null);
   const [qrCodeUrl, setQrCodeUrl] = useState("");
   const [twoFAFeedback, setTwoFAFeedback] = useState("");
   const [isGenerating2FA, setIsGenerating2FA] = useState(false);
+  
+  // --- NEW: 2FA Verification State ---
+  const [twoFAToken, setTwoFAToken] = useState("");
+  const [isVerifying2FA, setIsVerifying2FA] = useState(false);
+  const [twoFASuccess, setTwoFASuccess] = useState(false);
 
   useEffect(() => {
     loadUsers();
@@ -115,22 +120,45 @@ function Users() {
     }
   }
 
-  // --- NEW: Generate 2FA Functions ---
+  // --- Generate 2FA Functions ---
   async function handleGenerate2FA(user) {
     setUserFor2FA(user);
     setQrCodeUrl("");
     setTwoFAFeedback("");
+    setTwoFAToken("");
+    setTwoFASuccess(false);
     setTwoFADialogOpen(true);
     setIsGenerating2FA(true);
 
     try {
-      // Calls your new Admin-level backend route
       const response = await api.post(`/2fa/generate/${user.user_id}`);
       setQrCodeUrl(response.data.qrCodeUrl);
     } catch (err) {
       setTwoFAFeedback(err.response?.data?.error || "Failed to generate 2FA setup.");
     } finally {
       setIsGenerating2FA(false);
+    }
+  }
+
+  // --- NEW: Verify 2FA Setup Function ---
+  async function handleVerify2FASetup() {
+    setIsVerifying2FA(true);
+    setTwoFAFeedback("");
+    
+    try {
+      await api.post(`/2fa/verify-setup/${userFor2FA.user_id}`, { token: twoFAToken });
+      setTwoFASuccess(true);
+      
+      // Auto-close after success
+      setTimeout(() => {
+        setTwoFADialogOpen(false);
+        setTwoFASuccess(false);
+        setTwoFAToken("");
+      }, 2000);
+    } catch (err) {
+      setTwoFAFeedback(err.response?.data?.error || "Invalid code. Please try again.");
+    } finally {
+      setIsVerifying2FA(false);
     }
   }
 
@@ -266,7 +294,6 @@ function Users() {
                             Reset
                           </Button>
                           
-                          {/* 👇 NEW 2FA BUTTON 👇 */}
                           <IconButton 
                             size="small" 
                             title="Enable / Reset 2FA"
@@ -308,13 +335,13 @@ function Users() {
         </Box>
       </Stack>
 
-      {/* NEW: 2FA SETUP DIALOG */}
+      {/* 2FA SETUP DIALOG */}
       <Dialog open={twoFADialogOpen} onClose={() => setTwoFADialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
         <DialogTitle sx={{ fontFamily: fontBody, fontWeight: 700, color: palette.ink }}>
           2FA Setup for {userFor2FA?.username}
         </DialogTitle>
         <DialogContent>
-          {twoFAFeedback && <Typography sx={{ mb: 2, color: "#C62828", fontWeight: 600 }}>{twoFAFeedback}</Typography>}
+          {twoFAFeedback && <Typography sx={{ mb: 2, color: "#C62828", fontWeight: 600, textAlign: "center" }}>{twoFAFeedback}</Typography>}
           
           {isGenerating2FA ? (
             <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, textAlign: "center", py: 3 }}>
@@ -323,21 +350,45 @@ function Users() {
           ) : qrCodeUrl ? (
             <Stack spacing={2} alignItems="center" sx={{ mt: 1 }}>
               <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, textAlign: "center" }}>
-                Have the staff member scan this QR code with their authenticator app (Google Authenticator, Authy, etc.).
+                Scan this QR code with an authenticator app (Google Authenticator, Authy, etc.).
               </Typography>
               
               <Box sx={{ p: 2, bgcolor: "#fff", border: `1px solid ${palette.rule}`, borderRadius: 2 }}>
                 <Box component="img" src={qrCodeUrl} alt="2FA QR Code" sx={{ width: 180, height: 180, display: "block" }} />
               </Box>
               
-              <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.brass, fontWeight: 600, textAlign: "center", mt: 1, bgcolor: palette.paper, p: 1.5, borderRadius: 2 }}>
-                Note: Upon their next login, they will be prompted to enter the 6-digit code to complete activation.
-              </Typography>
+              {/* NEW VERIFICATION INPUT */}
+              {twoFASuccess ? (
+                <Box sx={{ p: 2, mt: 2, bgcolor: "#E8F5E9", color: "#2E7D32", borderRadius: 2, width: "100%", textAlign: "center" }}>
+                  <Typography sx={{ fontWeight: 700 }}>✅ 2FA successfully locked in!</Typography>
+                </Box>
+              ) : (
+                <Stack spacing={2} sx={{ mt: 2, width: "100%", maxWidth: 300 }}>
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft, textAlign: "center" }}>
+                    To complete setup, enter the 6-digit code.
+                  </Typography>
+                  <TextField
+                    placeholder="000000"
+                    value={twoFAToken}
+                    onChange={(e) => setTwoFAToken(e.target.value)}
+                    inputProps={{ maxLength: 6, style: { textAlign: "center", letterSpacing: "0.25em", fontSize: "1.3rem", fontWeight: 700 } }}
+                    size="small"
+                  />
+                  <Button 
+                    variant="contained" 
+                    onClick={handleVerify2FASetup} 
+                    disabled={isVerifying2FA || twoFAToken.length !== 6}
+                    sx={{ bgcolor: palette.ink, textTransform: "none", fontWeight: 600, "&:hover": { bgcolor: palette.brass } }}
+                  >
+                    {isVerifying2FA ? "Verifying..." : "Verify & Enable"}
+                  </Button>
+                </Stack>
+              )}
             </Stack>
           ) : null}
         </DialogContent>
         <DialogActions sx={{ p: 2, pt: 0 }}>
-          <Button onClick={() => setTwoFADialogOpen(false)} sx={{ color: palette.inkSoft, fontWeight: 600, textTransform: "none" }}>Done</Button>
+          <Button onClick={() => setTwoFADialogOpen(false)} sx={{ color: palette.inkSoft, fontWeight: 600, textTransform: "none" }}>Cancel</Button>
         </DialogActions>
       </Dialog>
 
@@ -346,7 +397,6 @@ function Users() {
         <DialogTitle sx={{ fontFamily: fontBody, fontWeight: 700, color: palette.ink }}>
           Edit Staff Details
         </DialogTitle>
-        {/* ... existing Edit Dialog content ... */}
         <DialogContent>
           {editFeedback && <Typography sx={{ mb: 2, color: "red", fontWeight: 600 }}>{editFeedback}</Typography>}
           <Stack spacing={2} sx={{ mt: 1 }}>

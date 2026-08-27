@@ -91,4 +91,40 @@ router.post("/generate/:userId", async (req, res) => {
   }
 });
 
+// ADMIN ROUTE: Verify the first code and lock in 2FA for a specific user
+router.post("/verify-setup/:userId", async (req, res) => {
+  try {
+    if (req.user.role !== "admin") {
+      return res.status(403).json({ error: "Access denied. Administrator privileges required." });
+    }
+
+    const targetUserId = req.params.userId;
+    const { token } = req.body; // The 6-digit code
+
+    const result = await pool.query("SELECT two_factor_secret FROM users WHERE user_id = $1", [targetUserId]);
+    const secret = result.rows[0]?.two_factor_secret;
+
+    if (!secret) return res.status(400).json({ error: "2FA setup not initiated." });
+
+    const verified = speakeasy.totp.verify({
+      secret: secret,
+      encoding: "base32",
+      token: token,
+      window: 1 
+    });
+
+    if (!verified) {
+      return res.status(400).json({ error: "Invalid verification code." });
+    }
+
+    // Flip the flag to TRUE now that we proved they scanned it!
+    await pool.query("UPDATE users SET is_2fa_enabled = TRUE WHERE user_id = $1", [targetUserId]);
+
+    res.json({ message: "2FA successfully locked in and enabled!" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).send("Server error");
+  }
+});
+
 module.exports = router;
