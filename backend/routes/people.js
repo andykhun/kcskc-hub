@@ -366,6 +366,40 @@ router.delete("/:id", async (req, res) => {
   }
 });
 
+// BULK DELETE MULTIPLE PEOPLE AT ONCE
+router.post("/bulk-delete", async (req, res) => {
+  try {
+    const { ids } = req.body;
+
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ message: "No person IDs provided." });
+    }
+
+    // 1. Delete related records first (documents, permission slips, attendance)
+    //    for ALL selected people in one query each — same cleanup order as
+    //    the single-person delete route above.
+    await pool.query(`DELETE FROM documents WHERE person_id = ANY($1::int[])`, [ids]);
+    await pool.query(`DELETE FROM permission_slips WHERE person_id = ANY($1::int[])`, [ids]);
+    await pool.query(`DELETE FROM attendance WHERE person_id = ANY($1::int[])`, [ids]);
+
+    // 2. Now it's safe to delete the people themselves
+    const result = await pool.query(
+      `DELETE FROM people WHERE person_id = ANY($1::int[]) RETURNING person_id;`,
+      [ids]
+    );
+
+    res.json({
+      message: `${result.rows.length} people deleted successfully.`,
+      deletedCount: result.rows.length,
+      deletedIds: result.rows.map((r) => r.person_id),
+    });
+
+  } catch (error) {
+    console.error("Bulk delete error:", error);
+    res.status(500).send("Database error during bulk delete");
+  }
+});
+
 // UPGRADE: Save a document URL to a specific person
 router.patch("/:id/document", async (req, res) => {
     try {

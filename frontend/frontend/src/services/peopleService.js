@@ -34,3 +34,8 @@ export const bulkImportPeople = async (peopleList) => {
     const response = await api.post("/people/bulk", { peopleList });
     return response.data;
 };
+
+export const bulkDeletePeople = async (ids) => {
+    const response = await api.post("/people/bulk-delete", { ids });
+    return response.data;
+};
