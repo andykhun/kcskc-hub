@@ -4,6 +4,36 @@ const pool = require("../db");
 
 const crypto = require("crypto");
 
+// ==========================================
+// Chronological, collision-safe member ID
+// ==========================================
+// Pulls from the `people_member_id_seq` Postgres sequence (starts at 100,
+// see the 001_member_id_sequence.sql migration). Because a sequence only
+// ever counts up, IDs handed out this way stay in creation order.
+//
+// Migrated CORE IDs can be any number, so before handing back a candidate
+// we check it isn't already taken by an existing person (e.g. a CORE ID
+// that happens to fall in the same numeric range) and keep pulling from
+// the sequence until we find one that's free. nextval() is atomic, so
+// this is safe even with concurrent requests.
+async function getNextAvailableMemberId() {
+    while (true) {
+        const seqResult = await pool.query("SELECT nextval('people_member_id_seq') AS id");
+        const candidate = seqResult.rows[0].id;
+
+        const existing = await pool.query(
+            "SELECT 1 FROM people WHERE member_id = $1",
+            [candidate]
+        );
+
+        if (existing.rows.length === 0) {
+            return candidate;
+        }
+        // else: candidate is already taken (likely a migrated CORE ID) —
+        // loop again, nextval() has already moved past it.
+    }
+}
+
 // Get all people
 router.get("/", async (req, res) => {
     try {
@@ -118,16 +148,11 @@ router.post("/", async (req, res) => {
     try {
         const data = req.body;
 
-        // 1. Find the highest member_id
-        const maxIdResult = await pool.query("SELECT MAX(member_id) AS max_id FROM people");
-        
-        // 2. Start at 100. Add 1 if people exist.
-        let nextMemberId = 100;
-        if (maxIdResult.rows[0].max_id && maxIdResult.rows[0].max_id >= 100) {
-            nextMemberId = maxIdResult.rows[0].max_id + 1;
-        }
+        // Chronological, collision-safe member ID (starts at 100, skips
+        // over any IDs already taken by migrated CORE IDs).
+        const nextMemberId = await getNextAvailableMemberId();
 
-        // 3. Insert the person into the database
+        // Insert the person into the database
         const newPerson = await pool.query(
             `INSERT INTO people 
             (first_name, last_name, email, phone_number, date_of_birth, person_type, address, gender, emergency_contact_name, emergency_contact_phone, health_concerns, qr_token, permission_slip, member_id, enrollment_date, city, state, zip_code) 
@@ -187,9 +212,6 @@ router.put("/:id", async (req, res) => {
     }
 });
 
-// ==========================================
-// BULK IMPORT CSV
-// ==========================================
 // ==========================================
 // BULK IMPORT CSV
 // ==========================================
@@ -257,27 +279,24 @@ router.post("/bulk", async (req, res) => {
                 continue; 
             }
 
-            // 3. HANDLE IDs (Checks both CiviCRM CORE ID columns safely)
+            // 3. HANDLE IDs — preserve migrated CORE IDs exactly; assign the
+            //    next chronological ID (starting at 100) to anyone without one.
             const rawCoreId = safePerson["senior village core id"] || safePerson["caregiver core id"] || safePerson.member_id;
             let finalMemberId = parseInt(rawCoreId, 10);
-            
-            if (isNaN(finalMemberId)) {
-                finalMemberId = Math.floor(10000 + Math.random() * 90000);
-            }
 
-            // 🌟 NEW: GUARANTEE MEMBER ID UNIQUENESS
-            let idIsUnique = false;
-            while (!idIsUnique) {
+            if (isNaN(finalMemberId)) {
+                // No CORE ID in this row — pull the next sequential, collision-safe ID.
+                finalMemberId = await getNextAvailableMemberId();
+            } else {
+                // CORE ID present — make sure it isn't already used by someone
+                // else (bad/duplicate source data). If it is, don't overwrite
+                // that person; fall back to the sequence instead.
                 const idCheck = await pool.query(
-                    "SELECT person_id FROM people WHERE member_id = $1", 
+                    "SELECT person_id FROM people WHERE member_id = $1",
                     [finalMemberId]
                 );
-                
-                if (idCheck.rows.length === 0) {
-                    idIsUnique = true; // Slot is empty, safe to proceed!
-                } else {
-                    // ID is taken! Generate a new random 5-digit ID and loop again.
-                    finalMemberId = Math.floor(10000 + Math.random() * 90000);
+                if (idCheck.rows.length > 0) {
+                    finalMemberId = await getNextAvailableMemberId();
                 }
             }
 
