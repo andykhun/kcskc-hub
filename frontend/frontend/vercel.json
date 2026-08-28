@@ -1,5 +1,17 @@
 {
   "rewrites": [
+    { "source": "/auth/:path*", "destination": "https://staff-archive-backend.onrender.com/auth/:path*" },
+    { "source": "/people/:path*", "destination": "https://staff-archive-backend.onrender.com/people/:path*" },
+    { "source": "/events/:path*", "destination": "https://staff-archive-backend.onrender.com/events/:path*" },
+    { "source": "/attendance/:path*", "destination": "https://staff-archive-backend.onrender.com/attendance/:path*" },
+    { "source": "/permissionSlips/:path*", "destination": "https://staff-archive-backend.onrender.com/permissionSlips/:path*" },
+    { "source": "/users/:path*", "destination": "https://staff-archive-backend.onrender.com/users/:path*" },
+    { "source": "/activity/:path*", "destination": "https://staff-archive-backend.onrender.com/activity/:path*" },
+    { "source": "/documents/:path*", "destination": "https://staff-archive-backend.onrender.com/documents/:path*" },
+    { "source": "/reports/:path*", "destination": "https://staff-archive-backend.onrender.com/reports/:path*" },
+    { "source": "/upload/:path*", "destination": "https://staff-archive-backend.onrender.com/upload/:path*" },
+    { "source": "/2fa/:path*", "destination": "https://staff-archive-backend.onrender.com/2fa/:path*" },
+    { "source": "/uploads/:path*", "destination": "https://staff-archive-backend.onrender.com/uploads/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

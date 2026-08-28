@@ -1,9 +1,20 @@
 import axios from "axios";
 
+// In production, VITE_API_BASE_URL is left unset, so baseURL falls back to
+// `undefined` — axios then sends requests to relative paths (e.g. "/people"),
+// which resolve against the current page origin (staff-archive-frontend2.vercel.app)
+// and get proxied to the Render backend by the rewrites in vercel.json.
+// This keeps the auth cookie first-party instead of cross-site, which iOS
+// Safari's Intelligent Tracking Prevention otherwise silently blocks.
+//
+// For local development, there's no proxy running on the Vite dev server, so
+// set VITE_API_BASE_URL in a local .env.local file (not committed) to point
+// straight at the Render backend, e.g.:
+//   VITE_API_BASE_URL=https://staff-archive-backend.onrender.com
 const api = axios.create({
-    baseURL: "https://staff-archive-backend.onrender.com",
+    baseURL: import.meta.env.VITE_API_BASE_URL || undefined,
     // This tells the browser to automatically attach the secure HttpOnly cookie.
-    withCredentials: true, 
+    withCredentials: true,
 });
 
 // Watch every response coming back from the backend
