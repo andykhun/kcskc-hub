@@ -8,6 +8,8 @@ import { getPeople, getPersonByQR, createPerson } from "../services/peopleServic
 
 import { createAttendance, getAttendanceByEvent, updateAttendance } from "../services/attendanceService";
 
+import CameraswitchIcon from "@mui/icons-material/Cameraswitch";
+
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
 import GroupsIcon from "@mui/icons-material/Groups";
