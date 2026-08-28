@@ -19,6 +19,33 @@ import CategoryIcon from "@mui/icons-material/Category";
 
 import Papa from "papaparse";
 import api from "../services/api";
+import FileDownloadIcon from "@mui/icons-material/FileDownload";
+
+const handleExportCSV = async () => {
+    try {
+        const response = await api.get("/events/export/csv-data");
+        const data = response.data;
+
+        if (!data || data.length === 0) {
+            alert("No event data available to export.");
+            return;
+        }
+
+        const csvString = Papa.unparse(data);
+        const blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.setAttribute("download", `events_export_${new Date().toISOString().split("T")[0]}.csv`);
+
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    } catch (error) {
+        console.error("Failed to export events CSV", error);
+        alert("Failed to export events. Please check the console.");
+    }
+};
 
 // MUI Components
 import {
@@ -517,6 +544,23 @@ function Events() {
               <Button variant="contained" startIcon={<EventIcon />} onClick={() => setShowForm(true)} sx={{ borderRadius: 1.5, bgcolor: palette.brass, color: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#CC934A", boxShadow: "none" } }}>
                 Create Event
               </Button>
+
+              <Button 
+                variant="outlined"
+                onClick={handleExportCSV}
+                startIcon={<FileDownloadIcon />}
+                sx={{ 
+                    borderRadius: 1.5, 
+                    borderColor: palette.brass, 
+                    color: palette.surface, 
+                    textTransform: "none", 
+                    fontFamily: fontBody, 
+                    fontWeight: 600, 
+                    "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } 
+                }}
+                >
+                Export CSV
+            </Button>
 
               <Button 
                 variant="outlined" 
