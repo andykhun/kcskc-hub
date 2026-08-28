@@ -533,6 +533,8 @@ function Events() {
           <Box sx={{ position: "absolute", top: 0, left: 0, width: 4, height: "100%", bgcolor: palette.brass }} />
           <CardContent sx={{ py: 4, px: 4 }}>
             <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={2}>
+              
+              {/* Title Section (Left Side) */}
               <Box>
                 <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: palette.brass }}>
                   Staff Archive Portal
@@ -541,35 +543,45 @@ function Events() {
                   Events
                 </Typography>
               </Box>
-              <Button variant="contained" startIcon={<EventIcon />} onClick={() => setShowForm(true)} sx={{ borderRadius: 1.5, bgcolor: palette.brass, color: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#CC934A", boxShadow: "none" } }}>
-                Create Event
-              </Button>
 
-              <Button 
-                variant="outlined"
-                onClick={handleExportCSV}
-                startIcon={<FileDownloadIcon />}
-                sx={{ 
-                    borderRadius: 1.5, 
-                    borderColor: palette.brass, 
-                    color: palette.surface, 
-                    textTransform: "none", 
-                    fontFamily: fontBody, 
-                    fontWeight: 600, 
-                    "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } 
-                }}
+              {/* 👇 NEW: Button Group Container (Right Side) 👇 */}
+              <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap">
+                <Button 
+                  variant="outlined" 
+                  startIcon={<DownloadIcon />} 
+                  onClick={() => setImportDialogOpen(true)} 
+                  sx={{ borderRadius: 1.5, borderColor: palette.brass, color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600, "&:hover": { bgcolor: palette.brassSoft, borderColor: palette.brass } }}
                 >
-                Export CSV
-            </Button>
+                  Import Events CSV
+                </Button>
 
-              <Button 
-                variant="outlined" 
-                startIcon={<DownloadIcon />} 
-                onClick={() => setImportDialogOpen(true)} 
-                sx={{ borderRadius: 1.5, borderColor: palette.brass, color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600, "&:hover": { bgcolor: palette.brassSoft, borderColor: palette.brass } }}
+                <Button 
+                  variant="outlined"
+                  onClick={handleExportCSV}
+                  startIcon={<FileDownloadIcon />}
+                  sx={{ 
+                      borderRadius: 1.5, 
+                      borderColor: palette.brass, 
+                      color: palette.surface, 
+                      textTransform: "none", 
+                      fontFamily: fontBody, 
+                      fontWeight: 600, 
+                      "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } 
+                  }}
                 >
-                Import Events CSV
-            </Button>
+                  Export CSV
+                </Button>
+
+                <Button 
+                  variant="contained" 
+                  startIcon={<EventIcon />} 
+                  onClick={() => setShowForm(true)} 
+                  sx={{ borderRadius: 1.5, bgcolor: palette.brass, color: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#CC934A", boxShadow: "none" } }}
+                >
+                  Create Event
+                </Button>
+              </Stack>
+
             </Stack>
           </CardContent>
         </Card>
