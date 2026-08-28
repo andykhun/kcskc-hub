@@ -127,6 +127,15 @@ router.post("/", async (req, res) => {
 // ==========================================
 // BULK IMPORT EVENTS & ATTENDANCE
 // ==========================================
+// Expects `eventsList`: an array of row objects, keyed by whatever headers
+// were in the source CSV. Handles (case-insensitively):
+//   Activity Type      -> event_name
+//   Activity Date       -> split into event_date + start_time
+//                          (format: "2026-01-07 15:00")
+//   Activity Status     -> event_status
+//   Location            -> location_place
+//   Activity Details    -> details
+//   attendees (optional, array of emails) -> attendance rows
 router.post("/bulk", async (req, res) => {
     try {
         const { eventsList } = req.body;
@@ -135,58 +144,95 @@ router.post("/bulk", async (req, res) => {
         let attendanceImported = 0;
 
         for (const item of eventsList) {
-            // item expected format: 
-            // { title, description, event_date, location, service_type, attendees: ["email1@example.com", "email2@example.com"] }
+            // Normalize headers to lowercase/trimmed, same approach as the
+            // people.js bulk import, so column casing in the CSV doesn't matter.
+            const safeItem = {};
+            for (const key in item) {
+                safeItem[key.toLowerCase().trim()] = item[key];
+            }
 
-            // 1. Check if event already exists
+            const eventName = (safeItem["activity type"] || safeItem.event_name || "").toString().trim();
+            const rawActivityDate = (safeItem["activity date"] || safeItem.event_date || "").toString().trim();
+            const locationPlace = (safeItem["location"] || safeItem.location_place || null) || null;
+            const details = (safeItem["activity details"] || safeItem.details || null) || null;
+
+            let rawStatus = (safeItem["activity status"] || safeItem.event_status || "Scheduled").toString().trim();
+            const eventStatus = rawStatus
+                ? rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1).toLowerCase()
+                : "Scheduled";
+
+            // Split "2026-01-07 15:00" into a date part and a time part.
+            let eventDate = null;
+            let startTime = null;
+            if (rawActivityDate) {
+                const [datePart, timePart] = rawActivityDate.split(/\s+/);
+                if (datePart && !isNaN(Date.parse(datePart))) {
+                    eventDate = datePart;
+                }
+                if (timePart && /^\d{1,2}:\d{2}(:\d{2})?$/.test(timePart)) {
+                    startTime = timePart;
+                }
+            }
+
+            // Can't create an event without at least a name and a valid date.
+            if (!eventName || !eventDate) {
+                eventsSkipped++;
+                continue;
+            }
+
+            // 1. Check if this event already exists (matches the unique
+            //    constraint your single-create route relies on: same name + date)
             const checkEvent = await pool.query(
-                `SELECT event_id FROM events WHERE title ILIKE $1 AND event_date = $2`,
-                [item.title, item.event_date || null]
+                `SELECT event_id FROM events WHERE event_name ILIKE $1 AND event_date = $2`,
+                [eventName, eventDate]
             );
 
             let eventId;
 
             if (checkEvent.rows.length > 0) {
-                eventId = checkEvent.rows.id;
+                eventId = checkEvent.rows[0].event_id;
                 eventsSkipped++;
             } else {
-                // Insert new event (including service type if your table supports it)
                 const newEvent = await pool.query(
                     `INSERT INTO events (
-                        title, description, event_date, location, service_type
-                    ) VALUES ($1, $2, $3, $4, $5) RETURNING event_id`,
+                        event_name, location_place, event_date, start_time, end_time,
+                        event_status, target_audience, service_type, details
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                    RETURNING event_id`,
                     [
-                        item.title, 
-                        item.description || '', 
-                        item.event_date || null, 
-                        item.location || '',
-                        item.service_type || 'General' // Service type mapping
+                        eventName,
+                        locationPlace,
+                        eventDate,
+                        startTime,
+                        null,           // end_time — not present in this CSV
+                        eventStatus,
+                        null,           // target_audience — not present in this CSV
+                        [],             // service_type — not present in this CSV
+                        details
                     ]
                 );
-                eventId = newEvent.rows.event_id;
+                eventId = newEvent.rows[0].event_id;
                 eventsAdded++;
             }
 
-            // 2. Import Attendees / Attendance records if provided
-            if (item.attendees && Array.isArray(item.attendees)) {
-                for (const email of item.attendees) {
-                    // Find the person in your PostgreSQL 'people' table by email
+            // 2. Import attendees / attendance records, if this row has them
+            const attendees = item.attendees || safeItem.attendees;
+            if (attendees && Array.isArray(attendees)) {
+                for (const email of attendees) {
                     const personResult = await pool.query(
                         `SELECT person_id FROM people WHERE email ILIKE $1`,
                         [email]
                     );
 
                     if (personResult.rows.length > 0) {
-                        const personId = personResult.rows.person_id;
+                        const personId = personResult.rows[0].person_id;
 
-                        // Check if attendance already exists for this person at this event
                         const checkAttendance = await pool.query(
                             `SELECT attendance_id FROM attendance WHERE event_id = $1 AND person_id = $2`,
                             [eventId, personId]
                         );
 
                         if (checkAttendance.rows.length === 0) {
-                            // Insert into attendance table
                             await pool.query(
                                 `INSERT INTO attendance (event_id, person_id) VALUES ($1, $2)`,
                                 [eventId, personId]
@@ -198,10 +244,10 @@ router.post("/bulk", async (req, res) => {
             }
         }
 
-        res.status(201).json({ 
-            eventsAdded, 
-            eventsSkipped, 
-            attendanceImported 
+        res.status(201).json({
+            eventsAdded,
+            eventsSkipped,
+            attendanceImported
         });
     } catch (error) {
         console.error("Bulk event & attendance import error:", error);
