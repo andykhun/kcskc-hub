@@ -497,7 +497,7 @@ router.get("/export/csv-data", async (req, res) => {
             "last name": person.last_name,
             "gender": person.gender || "",
             "birth date": person.date_of_birth ? new Date(person.date_of_birth).toISOString().split('T')[0] : "",
-            "role": person.person_type || "",
+            "job title": person.person_type || "",
             "email": person.email || "",
             "street address": person.address || "",
             "city": person.city || "",
