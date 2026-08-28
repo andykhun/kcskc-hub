@@ -483,4 +483,36 @@ router.patch("/:id/document", async (req, res) => {
     }
 });
 
+// ==========================================
+// EXPORT PEOPLE TO CSV FORMAT
+// ==========================================
+router.get("/export/csv-data", async (req, res) => {
+    try {
+        const result = await pool.query("SELECT * FROM people ORDER BY last_name, first_name");
+
+        // Map database columns back to CiviCRM headers
+        const csvReadyData = result.rows.map(person => ({
+            "participant name": `${person.last_name}, ${person.first_name}`,
+            "first name": person.first_name,
+            "last name": person.last_name,
+            "gender": person.gender || "",
+            "birth date": person.date_of_birth ? new Date(person.date_of_birth).toISOString().split('T')[0] : "",
+            "role": person.person_type || "",
+            "email": person.email || "",
+            "street address": person.address || "",
+            "city": person.city || "",
+            "postal code": person.zip_code || "",
+            "registration date": person.enrollment_date ? new Date(person.enrollment_date).toISOString().split('T')[0] : "",
+            "phone": person.phone_number || "",
+            // We dump the member_id into one of the CORE ID columns so the import script finds it
+            "senior village CORE ID": person.member_id || "" 
+        }));
+
+        res.json(csvReadyData);
+    } catch (error) {
+        console.error("Export error:", error);
+        res.status(500).send("Database error during export");
+    }
+});
+
 module.exports = router;

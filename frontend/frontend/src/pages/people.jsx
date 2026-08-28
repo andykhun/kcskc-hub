@@ -4,6 +4,8 @@ import { getPeople, createPerson, updatePerson, deletePerson, bulkImportPeople, 
 import { FormControlLabel, Switch, Checkbox } from "@mui/material";
 import { uploadDocument, getDocuments, downloadDocument, deleteDocument } from "../services/documentService";
 
+import api from "../services/api";
+import Papa from "papaparse";
 
 import QRCode from "react-qr-code";
 import logo from "../assets/logo.png";
@@ -17,6 +19,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import InputAdornment from "@mui/material/InputAdornment";
 import SearchIcon from "@mui/icons-material/Search";
 import DoneAllIcon from "@mui/icons-material/DoneAll";
+import FileDownloadIcon from "@mui/icons-material/FileDownload";
 
 import {
   Box, Card, CardContent, Typography, Button, IconButton, TextField,
@@ -43,6 +46,32 @@ const emptyFormData = {
   member_id: "", permission_slip: false, gender: "", 
   address: "", city: "", zip_code: "",
   enrollment_date: "" // <-- ADD THIS
+};
+
+const handleExportCSV = async () => {
+    try {
+        // 1. Get the formatted data from your new route
+        const response = await api.get("/people/export/csv-data");
+        const data = response.data;
+
+        // 2. Convert the JSON back into a CSV string using PapaParse
+        const csvString = Papa.unparse(data);
+
+        // 3. Create a fake link to trigger the browser download
+        const blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.setAttribute("download", `people_export_${new Date().toISOString().split('T')[0]}.csv`);
+        
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+    } catch (error) {
+        console.error("Failed to export CSV", error);
+        alert("Export failed. Check the console.");
+    }
 };
 
 function calculateAge(dateOfBirth) {
@@ -375,6 +404,15 @@ function People() {
                   sx={{ borderRadius: 1.5, borderColor: selectMode ? palette.brass : "rgba(255,255,255,0.4)", color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, bgcolor: selectMode ? "rgba(184, 132, 61, 0.2)" : "transparent", "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}
                 >
                   {selectMode ? "Cancel Select" : "Select"}
+                </Button>
+
+                <Button 
+                  variant="outlined"
+                  onClick={handleExportCSV}
+                  startIcon={<FileDownloadIcon />}
+                  sx={{ borderRadius: 1.5, borderColor: palette.brass, color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}
+                >
+                  Export CSV
                 </Button>
 
                 <Button 
