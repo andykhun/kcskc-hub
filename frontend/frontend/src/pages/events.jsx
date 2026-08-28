@@ -18,7 +18,6 @@ import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import CategoryIcon from "@mui/icons-material/Category";
 
 import Papa from "papaparse";
-import api from "../services/api";
 
 // MUI Components
 import {
@@ -275,41 +274,19 @@ function Events() {
       skipEmptyLines: true,
       complete: async (results) => {
         try {
-          const rawData = results.data;
-          const eventMap = {};
+          // Your CSV is one row per event (Activity Type, Activity Date,
+          // Activity Status, Location, Activity Details) — send the parsed
+          // rows straight through. The backend (/events/bulk) handles the
+          // column mapping and header-casing itself.
+          const eventsList = results.data;
 
-          // Group CiviCRM participant/event rows by Event Title
-          rawData.forEach((row) => {
-            const title = row["Event Title"] || row["title"];
-            const email = row["Attendee Email"] || row["email"];
-            
-            if (!title) return;
-
-            if (!eventMap[title]) {
-              eventMap[title] = {
-                title: title,
-                description: row["Description"] || "",
-                event_date: row["Event Date"] || row["event_date"] || null,
-                location: row["Location"] || "",
-                service_type: [row["Service Type"] || row["service_type"] || "General"],
-                attendees: []
-              };
-            }
-            if (email) {
-              eventMap[title].attendees.push(email);
-            }
-          });
-
-          const eventsList = Object.values(eventMap);
-
-          // Send bulk payload to backend
           const response = await api.post("/events/bulk", { eventsList });
-          
+
           setImportFeedback({
             type: "success",
-            message: `Migration successful! Added ${response.data.eventsAdded} new events, skipped ${response.data.eventsSkipped} duplicates, and linked ${response.data.attendanceImported} attendance records.`
+            message: `Migration successful! Added ${response.data.eventsAdded} new events, skipped ${response.data.eventsSkipped} duplicates/invalid rows${response.data.attendanceImported ? `, and linked ${response.data.attendanceImported} attendance records` : ""}.`
           });
-          
+
           loadEvents(); // Refresh event list
         } catch (err) {
           console.error(err);
@@ -902,7 +879,7 @@ function Events() {
           <DialogContent sx={{ p: 4 }}>
             <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Migrate Events & Attendance</Typography>
             <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, mb: 3 }}>
-              Upload your CiviCRM event or participant report CSV. The system will automatically register events, assign service types, and link attendee history based on their email addresses.
+              Upload a CSV with columns <strong>Activity Type</strong> (event name), <strong>Activity Date</strong> (e.g. "2026-01-07 15:00"), <strong>Activity Status</strong>, <strong>Location</strong>, and <strong>Activity Details</strong>. Rows sharing the same name and date will be skipped as duplicates.
             </Typography>
 
             {importFeedback && (

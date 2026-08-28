@@ -146,9 +146,13 @@ router.post("/bulk", async (req, res) => {
         for (const item of eventsList) {
             // Normalize headers to lowercase/trimmed, same approach as the
             // people.js bulk import, so column casing in the CSV doesn't matter.
+            // Also strips a possible UTF-8 BOM off the first header (common
+            // when a CSV is exported from Excel), which would otherwise make
+            // that one column's lookup silently fail.
             const safeItem = {};
             for (const key in item) {
-                safeItem[key.toLowerCase().trim()] = item[key];
+                const cleanKey = key.replace(/^\uFEFF/, "").toLowerCase().trim();
+                safeItem[cleanKey] = item[key];
             }
 
             const eventName = (safeItem["activity type"] || safeItem.event_name || "").toString().trim();
