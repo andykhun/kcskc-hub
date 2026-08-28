@@ -18,15 +18,15 @@ const usersRoutes = require("./routes/users");
 const activityRoutes = require("./routes/activityRoutes");
 const documentsRoutes = require("./routes/documents");
 const uploadRoute = require("./routes/upload");
-const twoFactorRoutes = require("./routes/2fa"); // 👈 NEW: Import your 2fa routes
+const twoFactorRoutes = require("./routes/2fa"); 
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// 👇 2. APPLY HELMET FIRST 👇
+
 app.use(helmet());
 
-// YOUR EXISTING CORS CONFIGURATION
+// EXISTING CORS CONFIGURATION
 const allowedOrigins = [
     "http://localhost:5173", 
     "http://192.168.68.69:5173",
@@ -46,7 +46,10 @@ app.use(cors({
     credentials: true
 }));
 
-app.use(express.json());
+// Raised from Express's 100kb default so large bulk-import payloads
+// (e.g. ~2000 people or activities as JSON) don't get rejected before
+// they even reach the route handlers.
+app.use(express.json({ limit: "20mb" }));
 app.use(cookieParser());
 
 // 👇 3. APPLY RATE LIMITING 👇
