@@ -37,6 +37,40 @@ router.get("/", async (req, res) => {
     }
 });
 
+// ==========================================
+// EXPORT EVENTS TO CSV FORMAT
+// ==========================================
+router.get("/export/csv-data", async (req, res) => {
+    try {
+        const result = await pool.query(
+            `
+            SELECT 
+                e.*, 
+                COUNT(a.attendance_id)::int AS attendee_count
+            FROM events e
+            LEFT JOIN attendance a ON e.event_id = a.event_id
+            GROUP BY e.event_id
+            ORDER BY e.event_id DESC; 
+            `
+        );
+
+        const csvReadyData = result.rows.map(event => ({
+            "Event ID": event.event_id,
+            "Event Title": event.event_name || "",
+            "Event Start Date": event.event_date ? new Date(event.event_date).toISOString().split("T")[0] : "",
+            "Event Type": event.event_type || "",
+            "Location": event.location || "",
+            "Description": event.description || "",
+            "Total Attendees": event.attendee_count || 0
+        }));
+
+        res.json(csvReadyData);
+    } catch (error) {
+        console.error("Event export error:", error);
+        res.status(500).send("Database error during event export");
+    }
+});
+
 router.get("/upcoming", async (req, res) => {
 
   try {
@@ -354,38 +388,5 @@ router.delete("/:id", async (req, res) => {
   }
 });
 
-// ==========================================
-// EXPORT EVENTS TO CSV FORMAT
-// ==========================================
-router.get("/export/csv-data", async (req, res) => {
-    try {
-        const result = await pool.query(
-            `
-            SELECT 
-                e.*, 
-                COUNT(a.attendance_id)::int AS attendee_count
-            FROM events e
-            LEFT JOIN attendance a ON e.event_id = a.event_id
-            GROUP BY e.event_id
-            ORDER BY e.event_date DESC, e.title ASC;
-            `
-        );
-
-        const csvReadyData = result.rows.map(event => ({
-            "Event ID": event.event_id,
-            "Event Title": event.title || event.name || "",
-            "Event Start Date": event.event_date ? new Date(event.event_date).toISOString().split("T")[0] : "",
-            "Event Type": event.event_type || event.category || "General",
-            "Location": event.location || "",
-            "Description": event.description || "",
-            "Total Attendees": event.attendee_count || 0
-        }));
-
-        res.json(csvReadyData);
-    } catch (error) {
-        console.error("Event export error:", error);
-        res.status(500).send("Database error during event export");
-    }
-});
 
 module.exports = router;
