@@ -2,6 +2,19 @@ const express = require("express");
 const router = express.Router();
 const pool = require("../db");
 
+const crypto = require("crypto");
+
+async function getNextAvailableMemberId() {
+    while (true) {
+        const seqResult = await pool.query("SELECT nextval('people_member_id_seq') AS id");
+        const candidate = seqResult.rows[0].id;
+        const existing = await pool.query("SELECT 1 FROM people WHERE member_id = $1", [candidate]);
+        if (existing.rows.length === 0) {
+            return candidate;
+        }
+    }
+}
+
 // Get all events
 router.get("/", async (req, res) => {
     try {
@@ -161,45 +174,41 @@ router.post("/", async (req, res) => {
 // ==========================================
 // BULK IMPORT EVENTS & ATTENDANCE
 // ==========================================
-// Expects `eventsList`: an array of row objects, keyed by whatever headers
-// were in the source CSV. Handles (case-insensitively):
-//   Activity Type      -> event_name
-//   Activity Date       -> split into event_date + start_time
-//                          (format: "2026-01-07 15:00")
-//   Activity Status     -> event_status
-//   Location            -> location_place
-//   Activity Details    -> details
-//   attendees (optional, array of emails) -> attendance rows
 router.post("/bulk", async (req, res) => {
     try {
         const { eventsList } = req.body;
         let eventsAdded = 0;
         let eventsSkipped = 0;
         let attendanceImported = 0;
+        let peopleCreated = 0; // Tracks new people auto-generated from the list
 
         for (const item of eventsList) {
-            // Normalize headers to lowercase/trimmed, same approach as the
-            // people.js bulk import, so column casing in the CSV doesn't matter.
-            // Also strips a possible UTF-8 BOM off the first header (common
-            // when a CSV is exported from Excel), which would otherwise make
-            // that one column's lookup silently fail.
             const safeItem = {};
             for (const key in item) {
                 const cleanKey = key.replace(/^\uFEFF/, "").toLowerCase().trim();
                 safeItem[cleanKey] = item[key];
             }
 
-            const eventName = (safeItem["activity type"] || safeItem.event_name || "").toString().trim();
+            // CSV Mapping based on your specific export
+            const eventName = (safeItem["subject"] || safeItem.event_name || "").toString().trim();
             const rawActivityDate = (safeItem["activity date"] || safeItem.event_date || "").toString().trim();
-            const locationPlace = (safeItem["location"] || safeItem.location_place || null) || null;
-            const details = (safeItem["activity details"] || safeItem.details || null) || null;
+            const locationPlace = null; // Ignored as per requirements
+            const details = null;
+            
+            // Format Service Types into an array
+            let serviceTypes = [];
+            if (safeItem["service types"]) {
+                serviceTypes = safeItem["service types"]
+                    .split(',')
+                    .map(s => s.trim())
+                    .filter(Boolean);
+            }
 
             let rawStatus = (safeItem["activity status"] || safeItem.event_status || "Scheduled").toString().trim();
             const eventStatus = rawStatus
                 ? rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1).toLowerCase()
                 : "Scheduled";
 
-            // Split "2026-01-07 15:00" into a date part and a time part.
             let eventDate = null;
             let startTime = null;
             if (rawActivityDate) {
@@ -212,24 +221,21 @@ router.post("/bulk", async (req, res) => {
                 }
             }
 
-            // Can't create an event without at least a name and a valid date.
             if (!eventName || !eventDate) {
                 eventsSkipped++;
                 continue;
             }
 
-            // 1. Check if this event already exists (matches the unique
-            //    constraint your single-create route relies on: same name + date)
+            // 1. Create or Find the Event
             const checkEvent = await pool.query(
                 `SELECT event_id FROM events WHERE event_name ILIKE $1 AND event_date = $2`,
                 [eventName, eventDate]
             );
 
             let eventId;
-
             if (checkEvent.rows.length > 0) {
                 eventId = checkEvent.rows[0].event_id;
-                eventsSkipped++;
+                eventsSkipped++; 
             } else {
                 const newEvent = await pool.query(
                     `INSERT INTO events (
@@ -238,45 +244,64 @@ router.post("/bulk", async (req, res) => {
                     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
                     RETURNING event_id`,
                     [
-                        eventName,
-                        locationPlace,
-                        eventDate,
-                        startTime,
-                        null,           // end_time — not present in this CSV
-                        eventStatus,
-                        null,           // target_audience — not present in this CSV
-                        [],             // service_type — not present in this CSV
-                        details
+                        eventName, locationPlace, eventDate, startTime, null,
+                        eventStatus, null, serviceTypes, details
                     ]
                 );
                 eventId = newEvent.rows[0].event_id;
                 eventsAdded++;
             }
 
-            // 2. Import attendees / attendance records, if this row has them
-            const attendees = item.attendees || safeItem.attendees;
-            if (attendees && Array.isArray(attendees)) {
-                for (const email of attendees) {
-                    const personResult = await pool.query(
-                        `SELECT person_id FROM people WHERE email ILIKE $1`,
-                        [email]
+            // 2. Process the "target name" column for Attendance
+            const targetNames = safeItem["target name"];
+            if (targetNames) {
+                // Split by semicolon to get individual people
+                const nameList = targetNames.split(';').map(n => n.trim()).filter(Boolean);
+                
+                for (const fullName of nameList) {
+                    // Split "Last, First" by comma
+                    const parts = fullName.split(',');
+                    const lastName = parts[0] ? parts[0].trim() : "";
+                    const firstName = parts[1] ? parts[1].trim() : "";
+
+                    if (!firstName && !lastName) continue;
+
+                    // Try to find the person in the database
+                    let personResult = await pool.query(
+                        `SELECT person_id FROM people WHERE first_name ILIKE $1 AND last_name ILIKE $2`,
+                        [firstName, lastName]
                     );
 
+                    let personId;
                     if (personResult.rows.length > 0) {
-                        const personId = personResult.rows[0].person_id;
+                        personId = personResult.rows[0].person_id;
+                    } else {
+                        // FIX: Generate the required ID and Token before inserting
+                        const nextMemberId = await getNextAvailableMemberId();
+                        const generatedToken = "QR-" + crypto.randomUUID();
 
-                        const checkAttendance = await pool.query(
-                            `SELECT attendance_id FROM attendance WHERE event_id = $1 AND person_id = $2`,
+                        const newPerson = await pool.query(
+                            `INSERT INTO people (first_name, last_name, person_type, member_id, qr_token) 
+                             VALUES ($1, $2, 'Attendee', $3, $4) 
+                             RETURNING person_id`,
+                            [firstName, lastName, nextMemberId, generatedToken]
+                        );
+                        personId = newPerson.rows[0].person_id;
+                        peopleCreated++;
+                    }
+
+                    // Insert Attendance Record
+                    const checkAttendance = await pool.query(
+                        `SELECT attendance_id FROM attendance WHERE event_id = $1 AND person_id = $2`,
+                        [eventId, personId]
+                    );
+
+                    if (checkAttendance.rows.length === 0) {
+                        await pool.query(
+                            `INSERT INTO attendance (event_id, person_id) VALUES ($1, $2)`,
                             [eventId, personId]
                         );
-
-                        if (checkAttendance.rows.length === 0) {
-                            await pool.query(
-                                `INSERT INTO attendance (event_id, person_id) VALUES ($1, $2)`,
-                                [eventId, personId]
-                            );
-                            attendanceImported++;
-                        }
+                        attendanceImported++;
                     }
                 }
             }
@@ -285,7 +310,8 @@ router.post("/bulk", async (req, res) => {
         res.status(201).json({
             eventsAdded,
             eventsSkipped,
-            attendanceImported
+            attendanceImported,
+            peopleCreated
         });
     } catch (error) {
         console.error("Bulk event & attendance import error:", error);

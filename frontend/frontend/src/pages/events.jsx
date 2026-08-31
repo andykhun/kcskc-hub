@@ -936,7 +936,7 @@ function Events() {
           <DialogContent sx={{ p: 4 }}>
             <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Migrate Events & Attendance</Typography>
             <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, mb: 3 }}>
-              Upload a CSV with columns <strong>Activity Type</strong> (event name), <strong>Activity Date</strong> (e.g. "2026-01-07 15:00"), <strong>Activity Status</strong>, <strong>Location</strong>, and <strong>Activity Details</strong>. Rows sharing the same name and date will be skipped as duplicates.
+                Upload a CSV with columns <strong>Subject</strong> (event name), <strong>Activity Date</strong> (e.g. "2023-10-15 10:00"), <strong>Activity Status</strong>, <strong>Service Types</strong>, and <strong>Target Name</strong> (format: Last, First; Last, First). Unrecognized people will be automatically added to your database.
             </Typography>
 
             {importFeedback && (
