@@ -617,22 +617,49 @@ function People() {
 
         {/* Search & Filter */}
         <TextField fullWidth placeholder="Search by name..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} sx={{ mb: 3, ...textFieldSx }} InputProps={{ startAdornment: (<InputAdornment position="start"><SearchIcon /></InputAdornment>) }} />
-        <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 2 }} flexWrap="wrap">
-          <Typography sx={sectionLabelSx}>Show</Typography>
-          <FormControl size="small" sx={{ minWidth: 160, ...textFieldSx }}>
-            <Select value={personTypeFilter} onChange={(e) => setPersonTypeFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface }}><MenuItem value="All">All</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem><MenuItem value="Attendee">Attendee</MenuItem></Select>
-          </FormControl>
+        
+        {/* Filter & Counter Row */}
+        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }} flexWrap="wrap" gap={2}>
+          
+          {/* Left Side: Filters & Selection */}
+          <Stack direction="row" alignItems="center" spacing={1.5} flexWrap="wrap">
+            <Typography sx={sectionLabelSx}>Show</Typography>
+            <FormControl size="small" sx={{ minWidth: 160, ...textFieldSx }}>
+              <Select value={personTypeFilter} onChange={(e) => setPersonTypeFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface }}>
+                <MenuItem value="All">All</MenuItem>
+                <MenuItem value="Staff">Staff</MenuItem>
+                <MenuItem value="Volunteer">Volunteer</MenuItem>
+                <MenuItem value="Youth">Youth</MenuItem>
+                <MenuItem value="Elder">Elder</MenuItem>
+                <MenuItem value="Attendee">Attendee</MenuItem>
+              </Select>
+            </FormControl>
 
-          {selectMode && (
-            <>
-              <Button size="small" onClick={selectAllVisible} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>
-                {filteredPeople.length > 0 && filteredPeople.every((p) => selectedIds.has(p.person_id)) ? "Deselect All" : "Select All"}
-              </Button>
-              <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft }}>
-                {selectedIds.size} selected
-              </Typography>
-            </>
-          )}
+            {selectMode && (
+              <>
+                <Button size="small" onClick={selectAllVisible} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>
+                  {filteredPeople.length > 0 && filteredPeople.every((p) => selectedIds.has(p.person_id)) ? "Deselect All" : "Select All"}
+                </Button>
+                <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft }}>
+                  {selectedIds.size} selected
+                </Typography>
+              </>
+            )}
+          </Stack>
+
+          {/* Right Side: Total People Counter */}
+          <Chip 
+            label={`Total People: ${people.length}`} 
+            sx={{ 
+              bgcolor: "rgba(184, 132, 61, 0.1)", 
+              color: palette.brass, 
+              fontFamily: fontBody, 
+              fontWeight: 600, 
+              fontSize: 14,
+              borderRadius: 1.5,
+              px: 1
+            }} 
+          />
         </Stack>
 
         {/* Bulk action bar */}
