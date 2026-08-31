@@ -24,7 +24,7 @@ import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import {
   Box, Card, CardContent, Typography, Button, IconButton, TextField,
   Select, MenuItem, FormControl, InputLabel, Stack, Divider, Dialog,
-  DialogContent, Grid, Snackbar, Alert, Chip
+  DialogContent, Grid, Snackbar, Alert, Chip, CircularProgress
 } from "@mui/material";
 
 const palette = {
@@ -159,6 +159,7 @@ function parseCSV(text) {
 function People() {
   const navigate = useNavigate();
   const [people, setPeople] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [selectedPerson, setSelectedPerson] = useState(null); 
   const [detailsPerson, setDetailsPerson] = useState(null); 
   const [showForm, setShowForm] = useState(false);
@@ -356,8 +357,15 @@ function People() {
   }
 
   async function loadPeople() {
-    const data = await getPeople();
-    setPeople(data);
+    setIsLoading(true);
+    try {
+      const data = await getPeople();
+      setPeople(data);
+    } catch (error) {
+      console.error("Failed to load people:", error);
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   useEffect(() => { loadPeople(); }, []);
@@ -691,7 +699,16 @@ function People() {
         )}
 
         {/* People List */}
-        {people.length === 0 ? (
+        {isLoading ? (
+          <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
+            <CardContent sx={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", py: 8 }}>
+              <CircularProgress sx={{ color: palette.brass, mb: 2 }} />
+              <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14, fontWeight: 500 }}>
+                Loading people...
+              </Typography>
+            </CardContent>
+          </Card>
+        ) : people.length === 0 ? (
           <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
             <CardContent sx={{ p: 3 }}><Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14 }}>No one added yet.</Typography></CardContent>
           </Card>
