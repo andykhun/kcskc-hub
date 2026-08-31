@@ -52,7 +52,7 @@ import {
   Box, Card, CardContent, Typography, Button, IconButton, TextField,
   Select, MenuItem, FormControl, InputLabel, Stack, Divider, Chip, Grid,
   Dialog, DialogContent, InputAdornment, ToggleButton, ToggleButtonGroup, Checkbox, ListItemText,
-  FormControlLabel, Switch, Snackbar, Alert
+  FormControlLabel, Switch, Snackbar, Alert, CircularProgress
 } from "@mui/material";
 
 // Calendar
@@ -217,6 +217,7 @@ function formatTime(timeStr) {
 function Events() {
   const navigate = useNavigate();
   const [events, setEvents] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState(emptyFormData);
   const [editingId, setEditingId] = useState(null);
@@ -435,8 +436,15 @@ function Events() {
   }
 
   async function loadEvents() {
-    const data = await getEvents();
-    setEvents(data);
+    setIsLoading(true);
+    try {
+      const data = await getEvents();
+      setEvents(data);
+    } catch (error) {
+      console.error("Failed to load events:", error);
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -780,7 +788,17 @@ function Events() {
           })}
         </Stack>
 
-        {viewMode === "calendar" ? (
+        {/* Main Content Area */}
+        {isLoading ? (
+          <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none", height: 400 }}>
+            <CardContent sx={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%" }}>
+              <CircularProgress sx={{ color: palette.brass, mb: 2 }} />
+              <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14, fontWeight: 500 }}>
+                Loading events...
+              </Typography>
+            </CardContent>
+          </Card>
+        ) : viewMode === "calendar" ? (
           <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none", height: 600 }}>
             <CardContent sx={{ p: 2, height: "100%" }}>
               <Calendar localizer={localizer} events={calendarEvents} startAccessor="start" endAccessor="end" date={currentDate} onNavigate={(newDate) => setCurrentDate(newDate)} view={calendarView} onView={(newView) => setCalendarView(newView)} style={{ height: "100%", fontFamily: fontBody }} onSelectEvent={(calEvent) => handleOpenDetails(calEvent.resource)} eventPropGetter={(event) => { const bgColor = event.resource.target_audience ? audienceColor(event.resource.target_audience) : palette.inkSoft; return { style: { backgroundColor: bgColor, border: "none", borderRadius: "4px", fontSize: "12px", fontWeight: 600, color: "#fff" } }; }} />
