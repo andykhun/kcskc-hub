@@ -180,7 +180,7 @@ router.post("/bulk", async (req, res) => {
         let eventsAdded = 0;
         let eventsSkipped = 0;
         let attendanceImported = 0;
-        let peopleCreated = 0; // Tracks new people auto-generated from the list
+        let peopleCreated = 0;
 
         for (const item of eventsList) {
             const safeItem = {};
@@ -189,14 +189,13 @@ router.post("/bulk", async (req, res) => {
                 safeItem[cleanKey] = item[key];
             }
 
-            // CSV Mapping based on your specific export
             const eventName = (safeItem["subject"] || safeItem.event_name || "").toString().trim();
             const rawActivityDate = (safeItem["activity date"] || safeItem.event_date || "").toString().trim();
             
+            // Fixed Location constraint
             const locationPlace = (safeItem["location"] || safeItem.location_place || "TBD").toString().trim();
             const details = null;
             
-            // Format Service Types into an array
             let serviceTypes = [];
             if (safeItem["service types"]) {
                 serviceTypes = safeItem["service types"]
@@ -227,7 +226,75 @@ router.post("/bulk", async (req, res) => {
                 continue;
             }
 
-            // 1. Create or Find the Event
+            // ==========================================
+            // 1. DETERMINE AUDIENCE CATEGORY
+            // ==========================================
+            const lowerName = eventName.toLowerCase();
+            const youthKeywords = ['soccer', 'dance', 'dancing', 'amarak', 'youth'];
+            const elderKeywords = ['reatrei romvong', 'sewing', 'elder'];
+
+            let isYouthEvent = youthKeywords.some(kw => lowerName.includes(kw));
+            let isElderEvent = elderKeywords.some(kw => lowerName.includes(kw));
+            
+            const targetNames = safeItem["target name"];
+            const attendeeIds = [];
+
+            // Process Attendees FIRST to check their person_type
+            if (targetNames) {
+                const nameList = targetNames.split(';').map(n => n.trim()).filter(Boolean);
+                
+                for (const fullName of nameList) {
+                    const parts = fullName.split(',');
+                    const lastName = parts[0] ? parts[0].trim() : "";
+                    const firstName = parts[1] ? parts[1].trim() : "";
+
+                    if (!firstName && !lastName) continue;
+
+                    let personResult = await pool.query(
+                        `SELECT person_id, person_type FROM people WHERE first_name ILIKE $1 AND last_name ILIKE $2`,
+                        [firstName, lastName]
+                    );
+
+                    let personId;
+                    if (personResult.rows.length > 0) {
+                        personId = personResult.rows[0].person_id;
+                        const pType = personResult.rows[0].person_type;
+                        
+                        // Check if the attendee flags the event as Youth or Elder
+                        if (pType === 'Youth') isYouthEvent = true;
+                        if (pType === 'Elder' || pType === 'Elders') isElderEvent = true;
+
+                    } else {
+                        const nextMemberId = await getNextAvailableMemberId();
+                        const generatedToken = "QR-" + crypto.randomUUID();
+
+                        const newPerson = await pool.query(
+                            `INSERT INTO people (first_name, last_name, person_type, member_id, qr_token) 
+                             VALUES ($1, $2, 'Attendee', $3, $4) 
+                             RETURNING person_id`,
+                            [firstName, lastName, nextMemberId, generatedToken]
+                        );
+                        personId = newPerson.rows[0].person_id;
+                        peopleCreated++;
+                    }
+                    
+                    attendeeIds.push(personId);
+                }
+            }
+
+            // Calculate final target audience
+            let finalAudience = "All";
+            if (isYouthEvent && !isElderEvent) {
+                finalAudience = "Youth";
+            } else if (isElderEvent && !isYouthEvent) {
+                finalAudience = "Elders";
+            } else if (isYouthEvent && isElderEvent) {
+                finalAudience = "All"; // If both demographics are present, it's an "All" event
+            }
+
+            // ==========================================
+            // 2. CREATE OR FIND THE EVENT
+            // ==========================================
             const checkEvent = await pool.query(
                 `SELECT event_id FROM events WHERE event_name ILIKE $1 AND event_date = $2`,
                 [eventName, eventDate]
@@ -246,64 +313,28 @@ router.post("/bulk", async (req, res) => {
                     RETURNING event_id`,
                     [
                         eventName, locationPlace, eventDate, startTime, null,
-                        eventStatus, null, serviceTypes, details
+                        eventStatus, finalAudience, serviceTypes, details
                     ]
                 );
                 eventId = newEvent.rows[0].event_id;
                 eventsAdded++;
             }
 
-            // 2. Process the "target name" column for Attendance
-            const targetNames = safeItem["target name"];
-            if (targetNames) {
-                // Split by semicolon to get individual people
-                const nameList = targetNames.split(';').map(n => n.trim()).filter(Boolean);
-                
-                for (const fullName of nameList) {
-                    // Split "Last, First" by comma
-                    const parts = fullName.split(',');
-                    const lastName = parts[0] ? parts[0].trim() : "";
-                    const firstName = parts[1] ? parts[1].trim() : "";
+            // ==========================================
+            // 3. INSERT ATTENDANCE
+            // ==========================================
+            for (const pId of attendeeIds) {
+                const checkAttendance = await pool.query(
+                    `SELECT attendance_id FROM attendance WHERE event_id = $1 AND person_id = $2`,
+                    [eventId, pId]
+                );
 
-                    if (!firstName && !lastName) continue;
-
-                    // Try to find the person in the database
-                    let personResult = await pool.query(
-                        `SELECT person_id FROM people WHERE first_name ILIKE $1 AND last_name ILIKE $2`,
-                        [firstName, lastName]
+                if (checkAttendance.rows.length === 0) {
+                    await pool.query(
+                        `INSERT INTO attendance (event_id, person_id) VALUES ($1, $2)`,
+                        [eventId, pId]
                     );
-
-                    let personId;
-                    if (personResult.rows.length > 0) {
-                        personId = personResult.rows[0].person_id;
-                    } else {
-                        // FIX: Generate the required ID and Token before inserting
-                        const nextMemberId = await getNextAvailableMemberId();
-                        const generatedToken = "QR-" + crypto.randomUUID();
-
-                        const newPerson = await pool.query(
-                            `INSERT INTO people (first_name, last_name, person_type, member_id, qr_token) 
-                             VALUES ($1, $2, 'Attendee', $3, $4) 
-                             RETURNING person_id`,
-                            [firstName, lastName, nextMemberId, generatedToken]
-                        );
-                        personId = newPerson.rows[0].person_id;
-                        peopleCreated++;
-                    }
-
-                    // Insert Attendance Record
-                    const checkAttendance = await pool.query(
-                        `SELECT attendance_id FROM attendance WHERE event_id = $1 AND person_id = $2`,
-                        [eventId, personId]
-                    );
-
-                    if (checkAttendance.rows.length === 0) {
-                        await pool.query(
-                            `INSERT INTO attendance (event_id, person_id) VALUES ($1, $2)`,
-                            [eventId, personId]
-                        );
-                        attendanceImported++;
-                    }
+                    attendanceImported++;
                 }
             }
         }
