@@ -619,10 +619,10 @@ function People() {
         <TextField fullWidth placeholder="Search by name..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} sx={{ mb: 3, ...textFieldSx }} InputProps={{ startAdornment: (<InputAdornment position="start"><SearchIcon /></InputAdornment>) }} />
         
         {/* Filter & Counter Row */}
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }} flexWrap="wrap" gap={2}>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3, width: "100%" }} flexWrap="wrap" gap={4}>
           
           {/* Left Side: Filters & Selection */}
-          <Stack direction="row" alignItems="center" spacing={1.5} flexWrap="wrap">
+          <Stack direction="row" alignItems="center" spacing={2} flexWrap="wrap">
             <Typography sx={sectionLabelSx}>Show</Typography>
             <FormControl size="small" sx={{ minWidth: 160, ...textFieldSx }}>
               <Select value={personTypeFilter} onChange={(e) => setPersonTypeFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface }}>
@@ -657,7 +657,8 @@ function People() {
               fontWeight: 600, 
               fontSize: 14,
               borderRadius: 1.5,
-              px: 1
+              px: 1,
+              ml: "auto" // Forces it to the far right
             }} 
           />
         </Stack>
