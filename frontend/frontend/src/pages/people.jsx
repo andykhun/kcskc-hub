@@ -395,15 +395,16 @@ function People() {
         {/* Header */}
         <Card sx={{ mb: 3, borderRadius: 3, bgcolor: palette.ink, color: "#fff", boxShadow: "none", position: "relative", overflow: "hidden" }}>
           <Box sx={{ position: "absolute", top: 0, left: 0, width: 4, height: "100%", bgcolor: palette.brass }} />
-          <CardContent sx={{ py: 4, px: 4 }}>
-            <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={2}>
+          <CardContent sx={{ py: { xs: 3, md: 4 }, px: { xs: 3, md: 4 } }}>
+            {/* NEW: direction column on extra-small screens, row on larger screens */}
+            <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "flex-start", sm: "center" }} justifyContent="space-between" gap={3}>
               <Box>
                 <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: palette.brass }}>Staff Archive Portal</Typography>
                 <Typography sx={{ fontFamily: fontDisplay, fontSize: { xs: 26, md: 32 }, fontWeight: 700, mt: 1 }}>People</Typography>
               </Box>
               
-              {/* ---> ADDED: A Stack to hold both buttons side-by-side <--- */}
-              <Stack direction="row" spacing={2} alignItems="center">
+              {/* Button Group Container - NEW: gap instead of spacing for safe wrapping */}
+              <Stack direction="row" gap={2} alignItems="center" flexWrap="wrap" sx={{ width: { xs: "100%", sm: "auto" } }}>
 
                 <Button
                   variant="outlined"
@@ -440,37 +441,21 @@ function People() {
                       const reader = new FileReader();
                       reader.onload = async (event) => {
                         const text = event.target.result;
-
-                        // NEW: quote-aware parsing instead of text.split("\n") + split(",")
                         const parsedRows = parseCSV(text);
-                        if (parsedRows.length < 2) return; // no data rows to import
+                        if (parsedRows.length < 2) return; 
 
-                        // Strip a possible UTF-8 BOM from the first header cell
                         const headers = parsedRows[0].map((h) => h.replace(/^\uFEFF/, "").trim());
-
                         const peopleList = [];
                         for (let i = 1; i < parsedRows.length; i++) {
                           const rowValues = parsedRows[i];
-
-                          // skip fully blank rows
                           if (rowValues.length < 2 || rowValues.every((v) => !v || !v.trim())) continue;
-
-                          // NEW: build a full object keyed by header name (e.g. "Participant Name",
-                          // "First Name", "Email", "Phone", "Street Address", ...) instead of only
-                          // reading 4 hardcoded column indexes. The backend already knows how to
-                          // read these header names (it lowercases them on its side).
                           const rowObj = {};
                           headers.forEach((header, idx) => {
                             rowObj[header] = rowValues[idx] !== undefined ? rowValues[idx].trim() : "";
                           });
-
-                          // This import is specifically for the Elders program —
-                          // keep this line if that's still true, remove it otherwise.
                           rowObj["person_type"] = "Elder";
-
                           peopleList.push(rowObj);
                         }
-
                         try {
                           const result = await bulkImportPeople(peopleList);
                           alert(`Import complete! Added: ${result.added}, Skipped (Duplicates): ${result.skipped}`);

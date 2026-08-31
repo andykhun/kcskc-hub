@@ -539,8 +539,9 @@ function Events() {
         {/* Header */}
         <Card sx={{ mb: 3, borderRadius: 3, bgcolor: palette.ink, color: "#fff", boxShadow: "none", position: "relative", overflow: "hidden" }}>
           <Box sx={{ position: "absolute", top: 0, left: 0, width: 4, height: "100%", bgcolor: palette.brass }} />
-          <CardContent sx={{ py: 4, px: 4 }}>
-            <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={2}>
+          <CardContent sx={{ py: { xs: 3, md: 4 }, px: { xs: 3, md: 4 } }}>
+            {/* NEW: direction column on extra-small screens, row on larger screens */}
+            <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "flex-start", sm: "center" }} justifyContent="space-between" gap={3}>
               
               {/* Title Section (Left Side) */}
               <Box>
@@ -552,8 +553,8 @@ function Events() {
                 </Typography>
               </Box>
 
-              {/* 👇 NEW: Button Group Container (Right Side) 👇 */}
-              <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap">
+              {/* Button Group Container (Right Side) - NEW: gap instead of spacing for safe wrapping */}
+              <Stack direction="row" gap={2} alignItems="center" flexWrap="wrap" sx={{ width: { xs: "100%", sm: "auto" } }}>
                 <Button 
                   variant="outlined" 
                   startIcon={<DownloadIcon />} 
