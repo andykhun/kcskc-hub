@@ -192,7 +192,8 @@ router.post("/bulk", async (req, res) => {
             // CSV Mapping based on your specific export
             const eventName = (safeItem["subject"] || safeItem.event_name || "").toString().trim();
             const rawActivityDate = (safeItem["activity date"] || safeItem.event_date || "").toString().trim();
-            const locationPlace = null; // Ignored as per requirements
+            
+            const locationPlace = (safeItem["location"] || safeItem.location_place || "TBD").toString().trim();
             const details = null;
             
             // Format Service Types into an array
