@@ -446,5 +446,37 @@ router.delete("/:id", async (req, res) => {
   }
 });
 
+// ==========================================
+// BULK DELETE MULTIPLE EVENTS AT ONCE
+// ==========================================
+router.post("/bulk-delete", async (req, res) => {
+  try {
+    const { ids } = req.body;
+
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ message: "No event IDs provided." });
+    }
+
+    // 1. Delete dependent records first (attendance and permission slips)
+    await pool.query(`DELETE FROM attendance WHERE event_id = ANY($1::int[])`, [ids]);
+    await pool.query(`DELETE FROM permission_slips WHERE event_id = ANY($1::int[])`, [ids]);
+
+    // 2. Delete the events themselves
+    const result = await pool.query(
+      `DELETE FROM events WHERE event_id = ANY($1::int[]) RETURNING event_id;`,
+      [ids]
+    );
+
+    res.json({
+      message: `${result.rows.length} events deleted successfully.`,
+      deletedCount: result.rows.length,
+      deletedIds: result.rows.map((r) => r.event_id),
+    });
+
+  } catch (error) {
+    console.error("Bulk delete error:", error);
+    res.status(500).send("Database error during bulk event delete");
+  }
+});
 
 module.exports = router;

@@ -19,3 +19,8 @@ export async function updateEvent(id, event) {
   const response = await api.put(`/events/${id}`, event);
   return response.data;
 }
+
+export async function bulkDeleteEvents(ids) {
+  const response = await api.post("/events/bulk-delete", { ids });
+  return response.data;
+}

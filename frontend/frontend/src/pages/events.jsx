@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getEvents, createEvent, deleteEvent, updateEvent } from "../services/eventService";
+import { getEvents, createEvent, deleteEvent, updateEvent, bulkDeleteEvents } from "../services/eventService";
 import { getAttendanceByEvent } from "../services/attendanceService";
 
 // Icons
@@ -16,6 +16,7 @@ import DownloadIcon from "@mui/icons-material/Download";
 import ViewListIcon from "@mui/icons-material/ViewList";
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import CategoryIcon from "@mui/icons-material/Category";
+import DoneAllIcon from "@mui/icons-material/DoneAll";
 
 import Papa from "papaparse";
 import api from "../services/api";
@@ -236,6 +237,54 @@ function Events() {
   const [viewMode, setViewMode] = useState("list");
   const [currentDate, setCurrentDate] = useState(new Date()); 
   const [calendarView, setCalendarView] = useState("month");
+
+  // ---- Multi-select delete state ----
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+
+  function toggleSelectMode() {
+    setSelectMode((prev) => !prev);
+    setSelectedIds(new Set());
+    if (viewMode === "calendar") setViewMode("list"); // Force list view for selection
+  }
+
+  function toggleSelected(eventId) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(eventId)) next.delete(eventId);
+      else next.add(eventId);
+      return next;
+    });
+  }
+
+  function selectAllVisible() {
+    setSelectedIds((prev) => {
+      const allVisibleIds = filteredEvents.map((e) => e.event_id);
+      const allAlreadySelected = allVisibleIds.every((id) => prev.has(id)) && allVisibleIds.length > 0;
+      return allAlreadySelected ? new Set() : new Set(allVisibleIds);
+    });
+  }
+
+  async function handleBulkDelete() {
+    if (selectedIds.size === 0) return;
+    setIsBulkDeleting(true);
+    const idsToDelete = Array.from(selectedIds);
+    try {
+      await bulkDeleteEvents(idsToDelete);
+      await loadEvents();
+      setSelectedIds(new Set());
+      setSelectMode(false);
+      setSnackbar({ open: true, message: `Deleted ${idsToDelete.length} events.`, severity: "success" });
+    } catch (error) {
+      console.error(error);
+      setSnackbar({ open: true, message: "Failed to delete selected events.", severity: "error" });
+    } finally {
+      setIsBulkDeleting(false);
+      setBulkDeleteConfirmOpen(false);
+    }
+  }
 
   // --- NEW MIGRATION STATE ---
   const [importDialogOpen, setImportDialogOpen] = useState(false);
@@ -555,6 +604,15 @@ function Events() {
 
               {/* Button Group Container (Right Side) - NEW: gap instead of spacing for safe wrapping */}
               <Stack direction="row" gap={2} alignItems="center" flexWrap="wrap" sx={{ width: { xs: "100%", sm: "auto" } }}>
+                <Button
+                  variant="outlined"
+                  onClick={toggleSelectMode}
+                  startIcon={<DoneAllIcon />}
+                  sx={{ borderRadius: 1.5, borderColor: selectMode ? palette.brass : "rgba(255,255,255,0.4)", color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, bgcolor: selectMode ? "rgba(184, 132, 61, 0.2)" : "transparent", "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}
+                >
+                  {selectMode ? "Cancel Select" : "Select"}
+                </Button>
+
                 <Button 
                   variant="outlined" 
                   startIcon={<DownloadIcon />} 
@@ -751,9 +809,9 @@ function Events() {
           </DialogContent>
         </Dialog>
 
-        <Stack direction={{ xs: "column", sm: "row" }} alignItems="center" justifyContent="space-between" sx={{ mb: 2, gap: 2 }}>
-          {/* Search & Filters */}
-          <Stack direction="row" spacing={1.5} sx={{ width: { xs: "100%", sm: "auto" }, overflowX: "auto", pb: { xs: 1, sm: 0 } }}>
+        <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "flex-start", sm: "center" }} justifyContent="space-between" sx={{ mb: 2, gap: 2 }}>
+          {/* Search, Filters & Select All */}
+          <Stack direction="row" spacing={1.5} flexWrap="wrap" sx={{ width: { xs: "100%", sm: "auto" }, gap: { xs: 1.5, sm: 0 } }}>
             <TextField placeholder="Search events..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} sx={{ minWidth: 200, ...textFieldSx }} InputProps={{ startAdornment: (<InputAdornment position="start"><SearchIcon /></InputAdornment>) }} />
             <FormControl size="small" sx={{ minWidth: 120, ...textFieldSx }}>
               <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface, height: '100%' }}>
@@ -771,7 +829,20 @@ function Events() {
                 ))}
               </Select>
             </FormControl>
+
+            {/* NEW: Select All button inline with filters */}
+            {selectMode && (
+              <Stack direction="row" alignItems="center" spacing={1} sx={{ pl: { sm: 1 } }}>
+                <Button size="small" onClick={selectAllVisible} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>
+                  {filteredEvents.length > 0 && filteredEvents.every((e) => selectedIds.has(e.event_id)) ? "Deselect All" : "Select All"}
+                </Button>
+                <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft }}>
+                  {selectedIds.size} selected
+                </Typography>
+              </Stack>
+            )}
           </Stack>
+          
           {/* View Toggle */}
           <ToggleButtonGroup value={viewMode} exclusive onChange={(e, newMode) => { if (newMode !== null) setViewMode(newMode); }} sx={{ bgcolor: palette.surface, flexShrink: 0 }}>
             <ToggleButton value="list" sx={{ px: 2, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}><ViewListIcon sx={{ mr: 1, fontSize: 20 }} /> List</ToggleButton>
@@ -788,6 +859,134 @@ function Events() {
             );
           })}
         </Stack>
+
+        {/* BULK ACTION BAR */}
+        {selectMode && selectedIds.size > 0 && (
+          <Card sx={{ mb: 2, borderRadius: 2, bgcolor: palette.ink, boxShadow: "none" }}>
+            <CardContent sx={{ py: 1.5, px: 2.5, "&:last-child": { pb: 1.5 } }}>
+              <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5}>
+                <Typography sx={{ fontFamily: fontBody, fontSize: 14, fontWeight: 600, color: "#fff" }}>
+                  {selectedIds.size} {selectedIds.size === 1 ? "event" : "events"} selected
+                </Typography>
+                <Stack direction="row" spacing={1.5}>
+                  <Button size="small" onClick={() => setSelectedIds(new Set())} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>
+                    Clear
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    startIcon={<DeleteIcon fontSize="small" />}
+                    onClick={() => setBulkDeleteConfirmOpen(true)}
+                    sx={{ bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}
+                  >
+                    Delete Selected
+                  </Button>
+                </Stack>
+              </Stack>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Main Content Area */}
+        {isLoading ? (
+          <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none", height: 400 }}>
+            <CardContent sx={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%" }}>
+              <CircularProgress sx={{ color: palette.brass, mb: 2 }} />
+              <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14, fontWeight: 500 }}>
+                Loading events...
+              </Typography>
+            </CardContent>
+          </Card>
+        ) : viewMode === "calendar" ? (
+          <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none", height: 600 }}>
+            <CardContent sx={{ p: 2, height: "100%" }}>
+              <Calendar localizer={localizer} events={calendarEvents} startAccessor="start" endAccessor="end" date={currentDate} onNavigate={(newDate) => setCurrentDate(newDate)} view={calendarView} onView={(newView) => setCalendarView(newView)} style={{ height: "100%", fontFamily: fontBody }} onSelectEvent={(calEvent) => handleOpenDetails(calEvent.resource)} eventPropGetter={(event) => { const bgColor = event.resource.target_audience ? audienceColor(event.resource.target_audience) : palette.inkSoft; return { style: { backgroundColor: bgColor, border: "none", borderRadius: "4px", fontSize: "12px", fontWeight: 600, color: "#fff" } }; }} />
+            </CardContent>
+          </Card>
+        ) : (
+          <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
+            <CardContent sx={{ p: 3 }}>
+              <Typography sx={{ ...sectionLabelSx, mb: 1.5 }}>Showing Events ({filteredEvents.length})</Typography>
+              {filteredEvents.length === 0 ? (
+                <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14 }}>No events found.</Typography>
+              ) : (
+                <Stack divider={<Divider sx={{ borderColor: palette.rule }} />}>
+                  {filteredEvents.map((event) => {
+                    const isSelected = selectedIds.has(event.event_id);
+                    return (
+                      <Stack 
+                        key={event.event_id} 
+                        direction="row" 
+                        alignItems="center" 
+                        justifyContent="space-between" 
+                        flexWrap="wrap" 
+                        gap={1.5} 
+                        onClick={() => selectMode ? toggleSelected(event.event_id) : handleOpenDetails(event)} 
+                        sx={{ 
+                          py: 2, 
+                          px: isSelected ? 1.5 : 0,
+                          cursor: "pointer", 
+                          bgcolor: isSelected ? palette.brassSoft + "80" : "transparent",
+                          borderRadius: 1.5,
+                          transition: "all 0.2s ease",
+                          "&:hover .event-name": { color: palette.brass } 
+                        }}
+                      >
+                        <Stack direction="row" alignItems="center" spacing={1.5}>
+                          {selectMode && (
+                            <Checkbox
+                              checked={isSelected}
+                              onChange={() => toggleSelected(event.event_id)}
+                              sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass }, p: 0 }}
+                            />
+                          )}
+                          <Box>
+                            <Stack direction="row" alignItems="center" spacing={1.5} flexWrap="wrap" gap={1}>
+                              <Typography className="event-name" sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 18, color: palette.ink, transition: "color 0.15s" }}>{event.event_name}</Typography>
+                              
+                              {event.event_status && <Chip label={event.event_status} size="small" sx={{ bgcolor: statusColor(event.event_status) + "1A", color: statusColor(event.event_status), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} />}
+                              {event.target_audience && <Chip label={event.target_audience} size="small" sx={{ bgcolor: audienceColor(event.target_audience) + "1A", color: audienceColor(event.target_audience), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} />}
+                              
+                              {Array.isArray(event.service_type) && event.service_type.map((type) => (
+                                <Chip key={type} label={type} size="small" sx={{ bgcolor: serviceTypeColor(type) + "1A", color: serviceTypeColor(type), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} />
+                              ))}
+                            </Stack>
+
+                            <Stack direction="row" alignItems="center" spacing={2} sx={{ mt: 1 }}>
+                              <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{new Date(event.event_date).toLocaleDateString()}</Typography>
+                              <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{formatTime(event.start_time)}{event.end_time && ` – ${formatTime(event.end_time)}`}</Typography>
+                              {event.location_place && (
+                                <Stack direction="row" alignItems="center" spacing={0.5}>
+                                  <PlaceIcon sx={{ fontSize: 15, color: palette.inkSoft }} />
+                                  <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft }}>{event.location_place}</Typography>
+                                </Stack>
+                              )}
+                            </Stack>
+                          </Box>
+                        </Stack>
+                        
+                        {/* Only show action icons if NOT in select mode */}
+                        {!selectMode && (
+                          <Stack direction="row" spacing={0.5} onClick={(e) => e.stopPropagation()}>
+                            <IconButton href={generateGoogleCalendarLink(event)} target="_blank" rel="noopener noreferrer" title="Add to Google Calendar" sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}>
+                              <CalendarMonthIcon fontSize="small" />
+                            </IconButton>
+                            <IconButton onClick={() => handleEdit(event)} sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}>
+                              <EditIcon fontSize="small" />
+                            </IconButton>
+                            <IconButton onClick={() => setDeleteTarget(event)} sx={{ color: palette.inkSoft, "&:hover": { color: "#B3423A", bgcolor: "#F5E3E1" } }}>
+                              <DeleteIcon fontSize="small" />
+                            </IconButton>
+                          </Stack>
+                        )}
+                      </Stack>
+                    );
+                  })}
+                </Stack>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         {/* Main Content Area */}
         {isLoading ? (
@@ -990,6 +1189,22 @@ function Events() {
             <Stack direction="row" spacing={1.5} justifyContent="flex-end">
               <Button onClick={() => setDeleteTarget(null)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
               <Button variant="contained" onClick={async () => { await handleDelete(deleteTarget.event_id); setDeleteTarget(null); }} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}>Delete</Button>
+            </Stack>
+          </DialogContent>
+        </Dialog>
+
+        {/* Bulk Delete Confirmation Modal */}
+        <Dialog open={bulkDeleteConfirmOpen} onClose={() => !isBulkDeleting && setBulkDeleteConfirmOpen(false)} PaperProps={{ sx: { borderRadius: 3 } }}>
+          <DialogContent sx={{ p: 4 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Delete {selectedIds.size} {selectedIds.size === 1 ? "Event" : "Events"}</Typography>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>
+              Are you sure you want to delete <Box component="span" sx={{ fontWeight: 700 }}>{selectedIds.size}</Box> {selectedIds.size === 1 ? "event" : "events"}? This will also remove the attendance history for these events and can't be undone.
+            </Typography>
+            <Stack direction="row" spacing={1.5} justifyContent="flex-end">
+              <Button disabled={isBulkDeleting} onClick={() => setBulkDeleteConfirmOpen(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+              <Button disabled={isBulkDeleting} variant="contained" onClick={handleBulkDelete} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}>
+                {isBulkDeleting ? "Deleting..." : "Delete"}
+              </Button>
             </Stack>
           </DialogContent>
         </Dialog>
