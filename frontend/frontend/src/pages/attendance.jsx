@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 // 1. REPLACED HTML5 SCANNER WITH THE MODERN YUDIEL SCANNER
 import { Scanner } from "@yudiel/react-qr-scanner";
