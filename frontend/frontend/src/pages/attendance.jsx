@@ -373,6 +373,49 @@ function Attendance() {
     if (processingRef.current || detectedCodes.length === 0) return;
     
     const decodedText = detectedCodes[0].rawValue;
+
+    const handleScan = async (detectedCodes) => {
+    if (processingRef.current || detectedCodes.length === 0) return;
+    
+    const decodedText = detectedCodes[0].rawValue;
+    
+    // Lock the scanner immediately
+    processingRef.current = true;
+    setScanLock(true);
+
+    if (navigator.vibrate) navigator.vibrate(200);
+
+    try {
+      // 1. Try to check in live first
+      await api.post('/attendance/scan', { qr_token: decodedText, event_id: selectedEvent });
+      
+      // If successful, get the person details for the green success box
+      const person = await getPersonByQR(decodedText);
+      setScannedPerson(person);
+      setScanMessage("✅ Checked in successfully");
+      setScanError(false);
+      await loadAttendance();
+
+    } catch (error) {
+      if (!error.response) {
+        // 2. NETWORK ERROR (Airplane Mode) -> Queue Offline!
+        console.warn("Network unreachable. Queuing scan offline.");
+        await addScanToQueue(decodedText, selectedEvent);
+        setScanMessage("📶 Offline: Scan saved to phone");
+        setScanError(false); // Show as green/success, not an error!
+      } else if (error.response?.status === 409) {
+        setScanMessage("⚠️ Already checked in");
+        setScanError(true);
+      } else {
+        setScanMessage("❌ Unable to check in");
+        setScanError(true);
+      }
+    } finally {
+      // Clear messages and unlock scanner
+      setTimeout(() => { setScannedPerson(null); setScanMessage(""); }, 3000);
+      setTimeout(() => { processingRef.current = false; setScanLock(false); }, 2000); 
+    }
+  };
     
     // Lock the scanner immediately
     processingRef.current = true;
