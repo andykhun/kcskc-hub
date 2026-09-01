@@ -1,5 +1,5 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
@@ -7,7 +7,6 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      // This tells the plugin to cache all your HTML, JS, CSS, and images
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json}']
       },
@@ -20,12 +19,16 @@ export default defineConfig({
         display: 'standalone',
         icons: [
           {
-            src: 'logo192.png', // Make sure this exists in your public folder!
+            src: 'logo192.png',
             sizes: '192x192',
             type: 'image/png'
           }
         ]
       }
     })
-  ]
+  ],
+  // ADD THIS NEW RESOLVE BLOCK:
+  resolve: {
+    dedupe: ['react', 'react-dom']
+  }
 });
