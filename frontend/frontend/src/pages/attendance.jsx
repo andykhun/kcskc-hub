@@ -380,14 +380,32 @@ function Attendance() {
     const decodedText = detectedCodes[0].rawValue;
     if (!decodedText) return;
     
-    // Lock the scanner immediately to prevent duplicate reads
+    // Lock the scanner immediately
     processingRef.current = true;
     setScanLock(true);
 
     if (navigator.vibrate) navigator.vibrate(200);
 
+    // 👇 CHECK OFFLINE STATUS FIRST!
+    if (!navigator.onLine) {
+      try {
+        console.warn("Offline detected. Storing scan locally.");
+        await addScanToQueue(decodedText, selectedEvent);
+        setScanMessage("📶 Offline: Scan saved to phone");
+        setScanError(false);
+      } catch (queueError) {
+        console.error("Failed to save to offline queue:", queueError);
+        setScanMessage("❌ Failed to save scan offline");
+        setScanError(true);
+      } finally {
+        setTimeout(() => { setScannedPerson(null); setScanMessage(""); }, 3000);
+        setTimeout(() => { processingRef.current = false; setScanLock(false); }, 2000);
+      }
+      return; // Stop here so it doesn't try to call Axios!
+    }
+
+    // Otherwise, we are online — try the live server call as normal
     try {
-      // 1. Attempt live check-in
       await api.post('/attendance/scan', { qr_token: decodedText, event_id: selectedEvent });
       
       const person = await getPersonByQR(decodedText);
@@ -397,13 +415,7 @@ function Attendance() {
       await loadAttendance();
 
     } catch (error) {
-      if (!error.response) {
-        // 2. Network offline (Airplane Mode) -> Queue locally
-        console.warn("Network unreachable. Queuing scan offline.");
-        await addScanToQueue(decodedText, selectedEvent);
-        setScanMessage("📶 Offline: Scan saved to phone");
-        setScanError(false);
-      } else if (error.response?.status === 409) {
+      if (error.response?.status === 409) {
         setScanMessage("⚠️ Already checked in");
         setScanError(true);
       } else {
