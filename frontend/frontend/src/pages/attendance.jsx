@@ -34,28 +34,6 @@ import {
   Snackbar, Alert
 } from "@mui/material";
 
-class ScannerErrorBoundary extends React.Component {
-  constructor(props) {
-    super(props);
-    this.state = { hasError: false, errorMessage: '' };
-  }
-  static getDerivedStateFromError(error) {
-    return { hasError: true, errorMessage: error.toString() };
-  }
-  render() {
-    if (this.state.hasError) {
-      return (
-        <Box sx={{ p: 3, mt: 3, bgcolor: "#FDECEC", borderRadius: 2, border: "1px solid #E57373" }}>
-          <Typography sx={{ fontWeight: "bold", color: "#C62828" }}>Fatal Camera Crash:</Typography>
-          <Typography sx={{ fontFamily: "monospace", color: "#C62828", mt: 1 }}>{this.state.errorMessage}</Typography>
-          <Button variant="outlined" sx={{ mt: 2 }} onClick={() => window.location.reload()}>Reload App</Button>
-        </Box>
-      );
-    }
-    return this.props.children;
-  }
-}
-
 const palette = {
   ink: "#1E2430", inkSoft: "#4A5164", paper: "#F6F4EF", surface: "#FFFFFF",
   brass: "#B8843D", brassSoft: "#EFE2CC", sage: "#5C7C5C", rule: "#E3DFD5",
