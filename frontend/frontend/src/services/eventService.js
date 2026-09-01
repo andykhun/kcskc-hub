@@ -1,19 +1,21 @@
 import api from "./api";
 
 export async function getEvents() {
-  // 1. If offline, grab the latest saved copy from the phone's storage
-  if (!navigator.onLine) {
+  try {
+    // 1. Always try to fetch fresh data from the server first
+    const response = await api.get("/events");
+    
+    // 2. If successful, update the offline backup
+    localStorage.setItem("offline_events", JSON.stringify(response.data));
+    return response.data;
+    
+  } catch (error) {
+    // 3. If the network fails (Airplane mode, bad cell service), use the backup
+    console.warn("Network unreachable. Loading events from offline cache.");
     const cachedData = localStorage.getItem("offline_events");
+    
     return cachedData ? JSON.parse(cachedData) : [];
   }
-
-  // 2. If online, fetch from the real database
-  const response = await api.get("/events");
-  
-  // 3. Save a fresh copy to the phone for the next time the Wi-Fi drops
-  localStorage.setItem("offline_events", JSON.stringify(response.data));
-  
-  return response.data;
 }
 
 export async function createEvent(event) {

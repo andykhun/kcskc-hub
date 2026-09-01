@@ -1,14 +1,17 @@
 import api from "./api";
 
 export async function getPeople() {
-  if (!navigator.onLine) {
+  try {
+    const response = await api.get("/people");
+    localStorage.setItem("offline_people", JSON.stringify(response.data));
+    return response.data;
+    
+  } catch (error) {
+    console.warn("Network unreachable. Loading people from offline cache.");
     const cachedData = localStorage.getItem("offline_people");
+    
     return cachedData ? JSON.parse(cachedData) : [];
   }
-
-  const response = await api.get("/people");
-  localStorage.setItem("offline_people", JSON.stringify(response.data));
-  return response.data;
 }
 
 export async function createPerson(person) {
