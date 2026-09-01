@@ -66,19 +66,19 @@ app.use(globalLimiter);
 app.use("/auth", authRoutes); 
 
 // ---------------------------------------------------------
-// PROTECTED ROUTES
+// PROTECTED ROUTES (Updated to accept both /route and /api/route)
 // ---------------------------------------------------------
-app.use("/people", authenticateToken, peopleRoutes);
-app.use("/events", authenticateToken, eventRoutes);
-app.use("/attendance", authenticateToken, attendanceRoutes);
-app.use("/permissionSlips", authenticateToken, permissionRoutes);
-app.use("/users", authenticateToken, usersRoutes);
-app.use("/activity", authenticateToken, activityRoutes);
-app.use("/documents", authenticateToken, documentsRoutes);
-app.use("/reports", authenticateToken, require("./routes/reports"));
-app.use("/upload", authenticateToken, uploadRoute);
-app.use("/2fa", authenticateToken, twoFactorRoutes); // 👈 NEW: Mount 2fa routes under /2fa
-app.use("/uploads", authenticateToken, express.static(path.join(__dirname, "uploads")));
+app.use(["/people", "/api/people"], authenticateToken, peopleRoutes);
+app.use(["/events", "/api/events"], authenticateToken, eventRoutes);
+app.use(["/attendance", "/api/attendance"], authenticateToken, attendanceRoutes);
+app.use(["/permissionSlips", "/api/permissionSlips"], authenticateToken, permissionRoutes);
+app.use(["/users", "/api/users"], authenticateToken, usersRoutes);
+app.use(["/activity", "/api/activity"], authenticateToken, activityRoutes);
+app.use(["/documents", "/api/documents"], authenticateToken, documentsRoutes);
+app.use(["/reports", "/api/reports"], authenticateToken, require("./routes/reports"));
+app.use(["/upload", "/api/upload"], authenticateToken, uploadRoute);
+app.use(["/2fa", "/api/2fa"], authenticateToken, twoFactorRoutes);
+app.use(["/uploads", "/api/uploads"], authenticateToken, express.static(path.join(__dirname, "uploads")));
 
 app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on port ${PORT}`);
