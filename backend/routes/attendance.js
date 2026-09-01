@@ -140,8 +140,8 @@ router.get("/:id", async (req, res) => {
     }
 });
 
-// Create attendance record
-router.post("/", async (req, res) => {
+// Change your existing router.post("/", ...) to this, OR add a router.post("/scan", ...):
+router.post(["/", "/scan"], async (req, res) => {
     try {
         const { qr_token, event_id, additional_services } = req.body;
 
