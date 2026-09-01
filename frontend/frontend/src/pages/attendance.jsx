@@ -294,6 +294,7 @@ function Attendance() {
   }, [location.state]);
 
   // Trigger background sync on mount and whenever the internet reconnects
+  // Trigger background sync and wake up the scanner on reconnection
   useEffect(() => {
     async function triggerSync() {
       if (navigator.onLine) {
@@ -305,20 +306,29 @@ function Attendance() {
     // 1. Sync immediately on load if online
     triggerSync();
 
-    // 2. Listen for network reconnection (e.g. Airplane mode toggled OFF)
+    // 2. Listen for network reconnection (Airplane mode toggled OFF)
     const handleOnline = async () => {
-      console.log("🌐 Internet restored: Syncing offline scans...");
+      console.log("🌐 Internet restored: Syncing offline scans & resetting scanner...");
       await triggerSync();
+      
       setSnackbar({
         open: true,
-        message: "🌐 Reconnected! Synced offline scans to database.",
+        message: "🌐 Reconnected! Synced offline scans.",
         severity: "success"
       });
+
+      // 👇 AUTOMATICALLY WAKE UP THE SCANNER WITHOUT A REFRESH:
+      if (scannerStarted) {
+        setScannerStarted(false);
+        setTimeout(() => {
+          setScannerStarted(true);
+        }, 300); // 300ms pause lets the camera stream release and cleanly re-open
+      }
     };
 
     window.addEventListener("online", handleOnline);
     return () => window.removeEventListener("online", handleOnline);
-  }, [selectedEvent]);
+  }, [scannerStarted, selectedEvent]);
 
   const searchResults = (() => {
     const query = personSearch.trim().toLowerCase();
