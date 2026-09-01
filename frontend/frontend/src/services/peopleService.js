@@ -1,7 +1,13 @@
 import api from "./api";
 
 export async function getPeople() {
+  if (!navigator.onLine) {
+    const cachedData = localStorage.getItem("offline_people");
+    return cachedData ? JSON.parse(cachedData) : [];
+  }
+
   const response = await api.get("/people");
+  localStorage.setItem("offline_people", JSON.stringify(response.data));
   return response.data;
 }
 
