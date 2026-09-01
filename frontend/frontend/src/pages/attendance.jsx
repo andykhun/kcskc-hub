@@ -8,6 +8,10 @@ import { getPeople, getPersonByQR, createPerson } from "../services/peopleServic
 
 import { createAttendance, getAttendanceByEvent, updateAttendance } from "../services/attendanceService";
 
+import { addScanToQueue } from '../services/offlineStorage';
+import { syncOfflineScans } from '../services/syncManager';
+import api from '../services/api';
+
 import CameraswitchIcon from "@mui/icons-material/Cameraswitch";
 
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -56,6 +60,38 @@ const SENIOR_SERVICES_LIST = [
   "Other Food Access", "In Home Support", "Health and Wellness",
   "Education and Personal Growth", "Cultural and Celebratory", "Service Connections", "Received Information"
 ];
+
+function QRScanner({ currentEventId }) {
+  
+  // 1. Listen for the internet coming back
+  useEffect(() => {
+    window.addEventListener('online', syncOfflineScans);
+    return () => window.removeEventListener('online', syncOfflineScans);
+  }, []);
+
+  async function handleScan(qrToken) {
+    if (navigator.onLine) {
+      try {
+        await api.post('/attendance/scan', { 
+          qr_token: qrToken, 
+          event_id: currentEventId 
+        });
+        alert("Checked in live!");
+      } catch (err) {
+        alert("Error checking in.");
+      }
+    } else {
+      // 2. Wi-Fi is down: Save locally
+      await addScanToQueue(qrToken, currentEventId);
+      alert("Offline: Scan saved to queue!");
+    }
+  }
+
+  return (
+    // Your QR Reader UI here
+    <button onClick={() => handleScan("QR-12345")}>Simulate Scan</button>
+  );
+}
 
 function personTypeColor(personType) {
   if (personType === "Staff") return palette.ink;
