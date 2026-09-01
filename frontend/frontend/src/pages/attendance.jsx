@@ -293,6 +293,33 @@ function Attendance() {
     }
   }, [location.state]);
 
+  // Trigger background sync on mount and whenever the internet reconnects
+  useEffect(() => {
+    async function triggerSync() {
+      if (navigator.onLine) {
+        await syncOfflineScans();
+        await loadAttendance();
+      }
+    }
+
+    // 1. Sync immediately on load if online
+    triggerSync();
+
+    // 2. Listen for network reconnection (e.g. Airplane mode toggled OFF)
+    const handleOnline = async () => {
+      console.log("🌐 Internet restored: Syncing offline scans...");
+      await triggerSync();
+      setSnackbar({
+        open: true,
+        message: "🌐 Reconnected! Synced offline scans to database.",
+        severity: "success"
+      });
+    };
+
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
+  }, [selectedEvent]);
+
   const searchResults = (() => {
     const query = personSearch.trim().toLowerCase();
     if (!query) return [];
@@ -348,26 +375,21 @@ function Attendance() {
   }
 
  const handleScan = async (detectedCodes) => {
-    if (processingRef.current || detectedCodes.length === 0) return;
+    if (processingRef.current || !detectedCodes || detectedCodes.length === 0) return;
     
     const decodedText = detectedCodes[0].rawValue;
-
-    const handleScan = async (detectedCodes) => {
-    if (processingRef.current || detectedCodes.length === 0) return;
+    if (!decodedText) return;
     
-    const decodedText = detectedCodes[0].rawValue;
-    
-    // Lock the scanner immediately
+    // Lock the scanner immediately to prevent duplicate reads
     processingRef.current = true;
     setScanLock(true);
 
     if (navigator.vibrate) navigator.vibrate(200);
 
     try {
-      // 1. Try to check in live first
+      // 1. Attempt live check-in
       await api.post('/attendance/scan', { qr_token: decodedText, event_id: selectedEvent });
       
-      // If successful, get the person details for the green success box
       const person = await getPersonByQR(decodedText);
       setScannedPerson(person);
       setScanMessage("✅ Checked in successfully");
@@ -376,11 +398,11 @@ function Attendance() {
 
     } catch (error) {
       if (!error.response) {
-        // 2. NETWORK ERROR (Airplane Mode) -> Queue Offline!
+        // 2. Network offline (Airplane Mode) -> Queue locally
         console.warn("Network unreachable. Queuing scan offline.");
         await addScanToQueue(decodedText, selectedEvent);
         setScanMessage("📶 Offline: Scan saved to phone");
-        setScanError(false); // Show as green/success, not an error!
+        setScanError(false);
       } else if (error.response?.status === 409) {
         setScanMessage("⚠️ Already checked in");
         setScanError(true);
@@ -389,45 +411,6 @@ function Attendance() {
         setScanError(true);
       }
     } finally {
-      // Clear messages and unlock scanner
-      setTimeout(() => { setScannedPerson(null); setScanMessage(""); }, 3000);
-      setTimeout(() => { processingRef.current = false; setScanLock(false); }, 2000); 
-    }
-  };
-    
-    // Lock the scanner immediately
-    processingRef.current = true;
-    setScanLock(true);
-
-    if (navigator.vibrate) navigator.vibrate(200);
-
-    try {
-      // 1. Try to check in live first
-      await api.post('/attendance/scan', { qr_token: decodedText, event_id: selectedEvent });
-      
-      // If successful, get the person details for the green success box
-      const person = await getPersonByQR(decodedText);
-      setScannedPerson(person);
-      setScanMessage("✅ Checked in successfully");
-      setScanError(false);
-      await loadAttendance();
-
-    } catch (error) {
-      if (!error.response) {
-        // 2. NETWORK ERROR (Airplane Mode) -> Queue Offline!
-        console.warn("Network unreachable. Queuing scan offline.");
-        await addScanToQueue(decodedText, selectedEvent);
-        setScanMessage("📶 Offline: Scan saved to phone");
-        setScanError(false); // Show as green/success, not an error!
-      } else if (error.response?.status === 409) {
-        setScanMessage("⚠️ Already checked in");
-        setScanError(true);
-      } else {
-        setScanMessage("❌ Unable to check in");
-        setScanError(true);
-      }
-    } finally {
-      // Clear messages and unlock scanner
       setTimeout(() => { setScannedPerson(null); setScanMessage(""); }, 3000);
       setTimeout(() => { processingRef.current = false; setScanLock(false); }, 2000); 
     }
