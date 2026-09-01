@@ -572,12 +572,18 @@ function Attendance() {
             {scannerStarted && (
               <Box sx={{ mt: 3, position: "relative", overflow: "hidden", borderRadius: 2, height: { xs: 400, sm: 500 } }}>
                 <Scanner
-                    onScan={handleScan}
-                    onError={handleError}
-                    formats={["qr_code", "code_128"]} 
-                    components={{ audio: false, finder: false }} 
-                    constraints={{ facingMode: isRearCamera ? "environment" : "user" }} 
-                    styles={{ container: { height: "100%", width: "100%" }, video: { objectFit: "cover" } }} 
+                    onScan={(detectedCodes) => {
+                    if (detectedCodes && detectedCodes.length > 0) {
+                        handleScan(detectedCodes);
+                    }
+                    }}
+                    onError={(error) => {
+                    console.error(error);
+                    setScanMessage("Camera Error: " + (error?.message || "Scanner unavailable"));
+                    setScanError(true);
+                    }}
+                    formats={["qr_code"]}
+                    constraints={{ facingMode: "environment" }}
                 />
 
                 {/* Custom Target Overlay */}
