@@ -61,38 +61,6 @@ const SENIOR_SERVICES_LIST = [
   "Education and Personal Growth", "Cultural and Celebratory", "Service Connections", "Received Information"
 ];
 
-function QRScanner({ currentEventId }) {
-  
-  // 1. Listen for the internet coming back
-  useEffect(() => {
-    window.addEventListener('online', syncOfflineScans);
-    return () => window.removeEventListener('online', syncOfflineScans);
-  }, []);
-
-  async function handleScan(qrToken) {
-    if (navigator.onLine) {
-      try {
-        await api.post('/attendance/scan', { 
-          qr_token: qrToken, 
-          event_id: currentEventId 
-        });
-        alert("Checked in live!");
-      } catch (err) {
-        alert("Error checking in.");
-      }
-    } else {
-      // 2. Wi-Fi is down: Save locally
-      await addScanToQueue(qrToken, currentEventId);
-      alert("Offline: Scan saved to queue!");
-    }
-  }
-
-  return (
-    // Your QR Reader UI here
-    <button onClick={() => handleScan("QR-12345")}>Simulate Scan</button>
-  );
-}
-
 function personTypeColor(personType) {
   if (personType === "Staff") return palette.ink;
   if (personType === "Volunteer") return palette.sage;
@@ -134,6 +102,7 @@ function Attendance() {
   
   // 2. ADDED UI STATE FOR THE SCANNER OVERLAY
   const [scanLock, setScanLock] = useState(false); 
+  const [isRearCamera, setIsRearCamera] = useState(true);
 
   const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "error" });
 
@@ -378,8 +347,7 @@ function Attendance() {
     }
   }
 
-  // 3. THE NEW CAMERA HANDLER FUNCTION
-  const handleScan = async (detectedCodes) => {
+ const handleScan = async (detectedCodes) => {
     if (processingRef.current || detectedCodes.length === 0) return;
     
     const decodedText = detectedCodes[0].rawValue;
@@ -388,34 +356,37 @@ function Attendance() {
     processingRef.current = true;
     setScanLock(true);
 
-    // Provide haptic feedback if the device supports it
-    if (navigator.vibrate) {
-      navigator.vibrate(200);
-    }
+    if (navigator.vibrate) navigator.vibrate(200);
 
     try {
+      // 1. Try to check in live first
+      await api.post('/attendance/scan', { qr_token: decodedText, event_id: selectedEvent });
+      
+      // If successful, get the person details for the green success box
       const person = await getPersonByQR(decodedText);
-      await createAttendance(decodedText, selectedEvent);
       setScannedPerson(person);
       setScanMessage("✅ Checked in successfully");
       setScanError(false);
       await loadAttendance();
-      setTimeout(() => { setScannedPerson(null); setScanMessage(""); }, 3000);
+
     } catch (error) {
-      console.log(error);
-      if (error.response?.status === 409) {
+      if (!error.response) {
+        // 2. NETWORK ERROR (Airplane Mode) -> Queue Offline!
+        console.warn("Network unreachable. Queuing scan offline.");
+        await addScanToQueue(decodedText, selectedEvent);
+        setScanMessage("📶 Offline: Scan saved to phone");
+        setScanError(false); // Show as green/success, not an error!
+      } else if (error.response?.status === 409) {
         setScanMessage("⚠️ Already checked in");
+        setScanError(true);
       } else {
         setScanMessage("❌ Unable to check in");
+        setScanError(true);
       }
-      setScanError(true);
-      setTimeout(() => { setScanMessage(""); setScanError(false); }, 3000);
     } finally {
-      // Keep the scanner locked for 2 seconds so they don't accidentally double-scan
-      setTimeout(() => { 
-        processingRef.current = false; 
-        setScanLock(false);
-      }, 2000); 
+      // Clear messages and unlock scanner
+      setTimeout(() => { setScannedPerson(null); setScanMessage(""); }, 3000);
+      setTimeout(() => { processingRef.current = false; setScanLock(false); }, 2000); 
     }
   };
 
@@ -583,7 +554,7 @@ function Attendance() {
                     onError={handleError}
                     formats={["qr_code", "code_128"]} 
                     components={{ audio: false, finder: false }} 
-                    constraints={{ facingMode: "environment" }} 
+                    constraints={{ facingMode: isRearCamera ? "environment" : "user" }} 
                     styles={{ container: { height: "100%", width: "100%" }, video: { objectFit: "cover" } }} 
                 />
 
