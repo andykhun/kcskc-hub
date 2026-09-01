@@ -140,6 +140,26 @@ function Attendance() {
   const [editingRecord, setEditingRecord] = useState(null);
   const [selectedServices, setSelectedServices] = useState([]);
 
+  const [pendingQueueCount, setPendingQueueCount] = useState(0);
+
+  // Check the offline queue size periodically and when online status changes
+  useEffect(() => {
+    async function updateQueueCount() {
+      try {
+        const count = await getQueueCount();
+        setPendingQueueCount(count);
+      } catch (err) {
+        console.error("Failed to fetch offline queue count:", err);
+      }
+    }
+
+    updateQueueCount();
+    
+    // Check every 3 seconds so it updates immediately when you scan offline
+    const interval = setInterval(updateQueueCount, 3000);
+    return () => clearInterval(interval);
+  }, []);
+
   function audienceColor(audience) {
     if (audience === "Youth") return palette.brass;       
     if (audience === "Staff") return palette.ink;         
@@ -465,6 +485,37 @@ function Attendance() {
             </Typography>
           </CardContent>
         </Card>
+
+        {pendingQueueCount > 0 && (
+            <Card variant="outlined" sx={{ mb: 2.5, borderRadius: 3, bgcolor: "#FFF4E5", borderColor: "#FFB74D", boxShadow: "none" }}>
+                <CardContent sx={{ py: 2, px: 3, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <Stack direction="row" alignItems="center" spacing={1.5}>
+                    <Typography sx={{ fontSize: 20 }}>📶</Typography>
+                    <Box>
+                    <Typography sx={{ fontFamily: fontBody, fontWeight: 700, fontSize: 14, color: "#E65100" }}>
+                        {pendingQueueCount} offline scan{pendingQueueCount === 1 ? "" : "s"} waiting to sync
+                    </Typography>
+                    <Typography sx={{ fontFamily: fontBody, fontSize: 12, color: "#EF6C00" }}>
+                        {navigator.onLine ? "Syncing automatically..." : "Connect to internet to upload to database."}
+                    </Typography>
+                    </Box>
+                </Stack>
+                <Button 
+                    size="small" 
+                    variant="contained" 
+                    onClick={async () => {
+                    await syncOfflineScans();
+                    const count = await getQueueCount();
+                    setPendingQueueCount(count);
+                    await loadAttendance();
+                    }}
+                    sx={{ bgcolor: "#E65100", textTransform: "none", fontFamily: fontBody, fontSize: 12, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#EF6C00", boxShadow: "none" } }}
+                >
+                    Sync Now
+                </Button>
+                </CardContent>
+            </Card>
+            )}
 
         <TextField fullWidth placeholder="Search events..." value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} sx={{ mb: eventSearch.trim() === "" ? 2 : 0, ...textFieldSx }} />
 
