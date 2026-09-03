@@ -540,9 +540,9 @@ function Events() {
       await updateEvent(detailsEvent.event_id, {
         event_name: detailsEvent.event_name,
         location_place: detailsEvent.location_place,
-        event_date: detailsEvent.event_date.split("T")[0],
-        start_time: detailsEvent.start_time.slice(0, 5),
-        end_time: detailsEvent.end_time.slice(0, 5),
+        event_date: detailsEvent.event_date ? detailsEvent.event_date.split("T")[0] : "",
+        start_time: detailsEvent.start_time ? detailsEvent.start_time.slice(0, 5) : "",
+        end_time: detailsEvent.end_time ? detailsEvent.end_time.slice(0, 5) : "",
         event_status: detailsEvent.event_status,
         target_audience: detailsEvent.target_audience || "All",
         service_type: detailsEvent.service_type, 
