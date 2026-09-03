@@ -511,9 +511,9 @@ function Events() {
     setFormData({
       event_name: event.event_name,
       location_place: event.location_place,
-      event_date: event.event_date.split("T")[0],
-      start_time: event.start_time.slice(0, 5),
-      end_time: event.end_time.slice(0, 5),
+      event_date: event.event_date ? event.event_date.split("T")[0] : "",
+      start_time: event.start_time ? event.start_time.slice(0, 5) : "",
+      end_time: event.end_time ? event.end_time.slice(0, 5) : "",
       event_status: event.event_status || "Scheduled",
       target_audience: event.target_audience || "All",
       service_type: safeServiceType, 
