@@ -447,7 +447,7 @@ function Events() {
 
         <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "flex-start", sm: "center" }} justifyContent="space-between" sx={{ mb: 2, gap: 2 }}>
           <Stack direction="row" spacing={1.5} flexWrap="wrap" sx={{ width: { xs: "100%", sm: "auto" }, gap: { xs: 1.5, sm: 0 } }}>
-            <FastTextField placeholder="Search events..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} sx={{ minWidth: 200, ...textFieldSx }} InputProps={{ startAdornment: (<InputAdornment position="start"><SearchIcon /></InputAdornment>) }} />
+            <TextField placeholder="Search events..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} sx={{ minWidth: 200, ...textFieldSx }} InputProps={{ startAdornment: (<InputAdornment position="start"><SearchIcon /></InputAdornment>) }} />
             <FormControl size="small" sx={{ minWidth: 120, ...textFieldSx }}>
               <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface, height: '100%' }}>
                 <MenuItem value="All">All Status</MenuItem><MenuItem value="Scheduled">Scheduled</MenuItem><MenuItem value="Completed">Completed</MenuItem><MenuItem value="Cancelled">Cancelled</MenuItem>
