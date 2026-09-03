@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getEvents, createEvent, deleteEvent, updateEvent, bulkDeleteEvents } from "../services/eventService";
 import { getAttendanceByEvent } from "../services/attendanceService";
@@ -244,6 +244,15 @@ function Events() {
   const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
 
+  // NEW: debounce the search box so filtering doesn't run on every
+  // keystroke. The input itself still updates instantly; only the actual
+  // filtering waits 200ms after the person stops typing.
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchTerm), 200);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
   function toggleSelectMode() {
     setSelectMode((prev) => !prev);
     setSelectedIds(new Set());
@@ -267,16 +276,18 @@ function Events() {
     });
   }
 
+  // NEW: bulk delete updates local state directly instead of refetching
+  // the full events list from the server.
   async function handleBulkDelete() {
     if (selectedIds.size === 0) return;
     setIsBulkDeleting(true);
-    const idsToDelete = Array.from(selectedIds);
+    const idsToDelete = selectedIds;
     try {
-      await bulkDeleteEvents(idsToDelete);
-      await loadEvents();
+      await bulkDeleteEvents(Array.from(idsToDelete));
+      setEvents((prev) => prev.filter((e) => !idsToDelete.has(e.event_id)));
       setSelectedIds(new Set());
       setSelectMode(false);
-      setSnackbar({ open: true, message: `Deleted ${idsToDelete.length} events.`, severity: "success" });
+      setSnackbar({ open: true, message: `Deleted ${idsToDelete.size} events.`, severity: "success" });
     } catch (error) {
       console.error(error);
       setSnackbar({ open: true, message: "Failed to delete selected events.", severity: "error" });
@@ -304,28 +315,36 @@ function Events() {
   const [recurringDays, setRecurringDays] = useState([]); // Array of numbers: 0=Sun, 1=Mon, etc.
   const [recurrenceEndDate, setRecurrenceEndDate] = useState("");
 
-  const filteredEvents = events.filter((event) => {
-    const matchesStatus = statusFilter === "All" || event.event_status === statusFilter;
-    const matchesSearch = event.event_name.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesAudience = audienceFilter === "Any" || event.target_audience === audienceFilter;
-    
-    const matchesService = serviceTypeFilter === "All" || 
-      (Array.isArray(event.service_type) && event.service_type.includes(serviceTypeFilter));
-      
-    return matchesStatus && matchesSearch && matchesAudience && matchesService;
-  });
+  // NEW: memoized so this only recomputes when the actual inputs change,
+  // not on every render (e.g. not when the snackbar opens/closes).
+  const filteredEvents = useMemo(() => {
+    return events.filter((event) => {
+      const matchesStatus = statusFilter === "All" || event.event_status === statusFilter;
+      const matchesSearch = event.event_name.toLowerCase().includes(debouncedSearch.toLowerCase());
+      const matchesAudience = audienceFilter === "Any" || event.target_audience === audienceFilter;
 
-  const calendarEvents = filteredEvents.map((event) => {
-    const dateString = event.event_date.split("T")[0];
-    const startDate = new Date(`${dateString}T${event.start_time}`);
-    const endDate = event.end_time ? new Date(`${dateString}T${event.end_time}`) : startDate;
-    return {
-      title: event.event_name,
-      start: startDate,
-      end: endDate,
-      resource: event, 
-    };
-  });
+      const matchesService = serviceTypeFilter === "All" ||
+        (Array.isArray(event.service_type) && event.service_type.includes(serviceTypeFilter));
+
+      return matchesStatus && matchesSearch && matchesAudience && matchesService;
+    });
+  }, [events, statusFilter, debouncedSearch, audienceFilter, serviceTypeFilter]);
+
+  // NEW: memoized — this was rebuilding a brand new array (and new Date
+  // objects) on every single render before.
+  const calendarEvents = useMemo(() => {
+    return filteredEvents.map((event) => {
+      const dateString = event.event_date.split("T")[0];
+      const startDate = new Date(`${dateString}T${event.start_time}`);
+      const endDate = event.end_time ? new Date(`${dateString}T${event.end_time}`) : startDate;
+      return {
+        title: event.event_name,
+        start: startDate,
+        end: endDate,
+        resource: event,
+      };
+    });
+  }, [filteredEvents]);
 
   function validateForm() {
     const newErrors = {};
@@ -419,6 +438,11 @@ function Events() {
         return now > eventEndDateTime;
       };
 
+      // NOTE: recurring and single-event creation both call the API
+      // multiple times or once respectively, and the resulting event(s)
+      // aren't returned in a single predictable shape here, so we still
+      // do a full reload after create/update — but delete paths below
+      // (the common "clicked a button" actions) are instant now.
       if (editingId) {
         await updateEvent(editingId, formData);
       } else {
@@ -475,10 +499,12 @@ function Events() {
     }
   }
 
+  // NEW: single delete updates local state directly instead of
+  // refetching the full events list from the server.
   async function handleDelete(id) {
     try {
       await deleteEvent(id);
-      await loadEvents();
+      setEvents((prev) => prev.filter((e) => e.event_id !== id));
     } catch (error) {
       console.error(error);
     }
@@ -589,7 +615,6 @@ function Events() {
         <Card sx={{ mb: 3, borderRadius: 3, bgcolor: palette.ink, color: "#fff", boxShadow: "none", position: "relative", overflow: "hidden" }}>
           <Box sx={{ position: "absolute", top: 0, left: 0, width: 4, height: "100%", bgcolor: palette.brass }} />
           <CardContent sx={{ py: { xs: 3, md: 4 }, px: { xs: 3, md: 4 } }}>
-            {/* NEW: direction column on extra-small screens, row on larger screens */}
             <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "flex-start", sm: "center" }} justifyContent="space-between" gap={3}>
               
               {/* Title Section (Left Side) */}
@@ -602,7 +627,7 @@ function Events() {
                 </Typography>
               </Box>
 
-              {/* Button Group Container (Right Side) - NEW: gap instead of spacing for safe wrapping */}
+              {/* Button Group Container (Right Side) */}
               <Stack direction="row" gap={2} alignItems="center" flexWrap="wrap" sx={{ width: { xs: "100%", sm: "auto" } }}>
                 <Button
                   variant="outlined"
@@ -752,7 +777,7 @@ function Events() {
                   </FormControl>
                 </Grid>
 
-                {/* ---> NEW RECURRING UI STARTS HERE <--- */}
+                {/* ---> RECURRING UI STARTS HERE <--- */}
                 {!editingId && (
                   <Grid item xs={12}>
                     <FormControlLabel
@@ -795,7 +820,7 @@ function Events() {
                     </Grid>
                   </>
                 )}
-                {/* ---> NEW RECURRING UI ENDS HERE <--- */}
+                {/* ---> RECURRING UI ENDS HERE <--- */}
 
               </Grid>
 
@@ -830,7 +855,7 @@ function Events() {
               </Select>
             </FormControl>
 
-            {/* NEW: Select All button inline with filters */}
+            {/* Select All button inline with filters */}
             {selectMode && (
               <Stack direction="row" alignItems="center" spacing={1} sx={{ pl: { sm: 1 } }}>
                 <Button size="small" onClick={selectAllVisible} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>
@@ -887,7 +912,10 @@ function Events() {
           </Card>
         )}
 
-        {/* Main Content Area */}
+        {/* Main Content Area — this used to appear twice in the file
+            (once with select-mode support, once without); the duplicate
+            was mounting a second Calendar and rendering every event row
+            twice, which was a major source of the lag. Removed. */}
         {isLoading ? (
           <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none", height: 400 }}>
             <CardContent sx={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%" }}>
@@ -982,86 +1010,6 @@ function Events() {
                       </Stack>
                     );
                   })}
-                </Stack>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Main Content Area */}
-        {isLoading ? (
-          <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none", height: 400 }}>
-            <CardContent sx={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%" }}>
-              <CircularProgress sx={{ color: palette.brass, mb: 2 }} />
-              <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14, fontWeight: 500 }}>
-                Loading events...
-              </Typography>
-            </CardContent>
-          </Card>
-        ) : viewMode === "calendar" ? (
-          <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none", height: 600 }}>
-            <CardContent sx={{ p: 2, height: "100%" }}>
-              <Calendar localizer={localizer} events={calendarEvents} startAccessor="start" endAccessor="end" date={currentDate} onNavigate={(newDate) => setCurrentDate(newDate)} view={calendarView} onView={(newView) => setCalendarView(newView)} style={{ height: "100%", fontFamily: fontBody }} onSelectEvent={(calEvent) => handleOpenDetails(calEvent.resource)} eventPropGetter={(event) => { const bgColor = event.resource.target_audience ? audienceColor(event.resource.target_audience) : palette.inkSoft; return { style: { backgroundColor: bgColor, border: "none", borderRadius: "4px", fontSize: "12px", fontWeight: 600, color: "#fff" } }; }} />
-            </CardContent>
-          </Card>
-        ) : (
-          <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
-            <CardContent sx={{ p: 3 }}>
-              <Typography sx={{ ...sectionLabelSx, mb: 1.5 }}>Showing Events ({filteredEvents.length})</Typography>
-              {filteredEvents.length === 0 ? (
-                <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14 }}>No events found.</Typography>
-              ) : (
-                <Stack divider={<Divider sx={{ borderColor: palette.rule }} />}>
-                  {filteredEvents.map((event) => (
-                    <Stack key={event.event_id} direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5} onClick={() => handleOpenDetails(event)} sx={{ py: 2, cursor: "pointer", "&:hover .event-name": { color: palette.brass } }}>
-                      <Box>
-                        <Stack direction="row" alignItems="center" spacing={1.5} flexWrap="wrap" gap={1}>
-                          <Typography className="event-name" sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 18, color: palette.ink, transition: "color 0.15s" }}>{event.event_name}</Typography>
-                          
-                          {event.event_status && <Chip label={event.event_status} size="small" sx={{ bgcolor: statusColor(event.event_status) + "1A", color: statusColor(event.event_status), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} />}
-                          {event.target_audience && <Chip label={event.target_audience} size="small" sx={{ bgcolor: audienceColor(event.target_audience) + "1A", color: audienceColor(event.target_audience), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} />}
-                          
-                          {Array.isArray(event.service_type) && event.service_type.map((type) => (
-                            <Chip 
-                              key={type}
-                              label={type} 
-                              size="small" 
-                              sx={{ 
-                                bgcolor: serviceTypeColor(type) + "1A", 
-                                color: serviceTypeColor(type), 
-                                fontFamily: fontBody, 
-                                fontWeight: 600, 
-                                fontSize: 12 
-                              }} 
-                            />
-                          ))}
-                        </Stack>
-
-                        <Stack direction="row" alignItems="center" spacing={2} sx={{ mt: 1 }}>
-                          <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{new Date(event.event_date).toLocaleDateString()}</Typography>
-                          <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{formatTime(event.start_time)}{event.end_time && ` – ${formatTime(event.end_time)}`}</Typography>
-                          {event.location_place && (
-                            <Stack direction="row" alignItems="center" spacing={0.5}>
-                              <PlaceIcon sx={{ fontSize: 15, color: palette.inkSoft }} />
-                              <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft }}>{event.location_place}</Typography>
-                            </Stack>
-                          )}
-                        </Stack>
-                      </Box>
-                      
-                      <Stack direction="row" spacing={0.5} onClick={(e) => e.stopPropagation()}>
-                        <IconButton href={generateGoogleCalendarLink(event)} target="_blank" rel="noopener noreferrer" title="Add to Google Calendar" sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}>
-                          <CalendarMonthIcon fontSize="small" />
-                        </IconButton>
-                        <IconButton onClick={() => handleEdit(event)} sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}>
-                          <EditIcon fontSize="small" />
-                        </IconButton>
-                        <IconButton onClick={() => setDeleteTarget(event)} sx={{ color: palette.inkSoft, "&:hover": { color: "#B3423A", bgcolor: "#F5E3E1" } }}>
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                      </Stack>
-                    </Stack>
-                  ))}
                 </Stack>
               )}
             </CardContent>
