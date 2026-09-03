@@ -447,7 +447,7 @@ function Events() {
 
         <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "flex-start", sm: "center" }} justifyContent="space-between" sx={{ mb: 2, gap: 2 }}>
           <Stack direction="row" spacing={1.5} flexWrap="wrap" sx={{ width: { xs: "100%", sm: "auto" }, gap: { xs: 1.5, sm: 0 } }}>
-            <TextField placeholder="Search events..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} sx={{ minWidth: 200, ...textFieldSx }} InputProps={{ startAdornment: (<InputAdornment position="start"><SearchIcon /></InputAdornment>) }} />
+            <FastTextField placeholder="Search events..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} sx={{ minWidth: 200, ...textFieldSx }} InputProps={{ startAdornment: (<InputAdornment position="start"><SearchIcon /></InputAdornment>) }} />
             <FormControl size="small" sx={{ minWidth: 120, ...textFieldSx }}>
               <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface, height: '100%' }}>
                 <MenuItem value="All">All Status</MenuItem><MenuItem value="Scheduled">Scheduled</MenuItem><MenuItem value="Completed">Completed</MenuItem><MenuItem value="Cancelled">Cancelled</MenuItem>
@@ -573,7 +573,7 @@ function Events() {
                   <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{formatTime(detailsEvent.start_time)}{detailsEvent.end_time && ` – ${formatTime(detailsEvent.end_time)}`}</Typography>
                 </Stack>
                 <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 1 }}>Notes / Details</Typography>
-                <TextField fullWidth multiline minRows={3} placeholder="Add notes about this event…" value={detailsDraft} onChange={(e) => setDetailsDraft(e.target.value)} sx={textFieldSx} />
+                <FastTextField fullWidth multiline minRows={3} placeholder="Add notes about this event…" value={detailsDraft} onChange={(e) => setDetailsDraft(e.target.value)} sx={textFieldSx} />
                 <Stack direction="row" justifyContent="flex-end" sx={{ mt: 1, mb: 3 }}>
                   <Button size="small" variant="contained" disabled={isSavingDetails} onClick={handleSaveDetails} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>{isSavingDetails ? "Saving…" : "Save Notes"}</Button>
                 </Stack>
@@ -604,6 +604,28 @@ function Events() {
 
       </Box>
     </Box>
+  );
+}
+
+// ==========================================
+// FAST TEXT FIELD (Prevents MUI form lag)
+// ==========================================
+function FastTextField({ value, onChange, name, ...props }) {
+  const [localValue, setLocalValue] = useState(value || "");
+
+  // Sync if the parent form resets or edits an existing event
+  useEffect(() => {
+    setLocalValue(value || "");
+  }, [value]);
+
+  return (
+    <TextField
+      {...props}
+      name={name}
+      value={localValue}
+      onChange={(e) => setLocalValue(e.target.value)} // Updates instantly locally
+      onBlur={(e) => onChange({ target: { name, value: localValue } })} // Sends to parent ONLY when you click away
+    />
   );
 }
 
@@ -727,23 +749,23 @@ function EventFormDialog({
           <Grid container spacing={3}>
             <Grid item xs={12} sm={6}>
               <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Event Name *</Typography>
-              <TextField required fullWidth placeholder="e.g., Senior Dinner" name="event_name" value={formData.event_name} onChange={handleChange} error={!!errors.event_name} helperText={errors.event_name} sx={textFieldSx} />
+              <FastTextField required fullWidth placeholder="e.g., Senior Dinner" name="event_name" value={formData.event_name} onChange={handleChange} error={!!errors.event_name} helperText={errors.event_name} sx={textFieldSx} />
             </Grid>
             <Grid item xs={12} sm={6}>
               <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Location *</Typography>
-              <TextField required fullWidth placeholder="e.g., Community Hall" name="location_place" value={formData.location_place} onChange={handleChange} error={!!errors.location_place} helperText={errors.location_place} sx={textFieldSx} />
+              <FastTextField required fullWidth placeholder="e.g., Community Hall" name="location_place" value={formData.location_place} onChange={handleChange} error={!!errors.location_place} helperText={errors.location_place} sx={textFieldSx} />
             </Grid>
             <Grid item xs={12} sm={4}>
               <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Event Date *</Typography>
-              <TextField required fullWidth type="date" name="event_date" value={formData.event_date} onChange={handleChange} error={!!errors.event_date} helperText={errors.event_date} sx={textFieldSx} />
+              <FastTextField required fullWidth type="date" name="event_date" value={formData.event_date} onChange={handleChange} error={!!errors.event_date} helperText={errors.event_date} sx={textFieldSx} />
             </Grid>
             <Grid item xs={6} sm={4}>
               <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Start Time *</Typography>
-              <TextField required fullWidth type="time" name="start_time" value={formData.start_time} onChange={handleChange} error={!!errors.start_time} helperText={errors.start_time} sx={textFieldSx} />
+              <FastTextField required fullWidth type="time" name="start_time" value={formData.start_time} onChange={handleChange} error={!!errors.start_time} helperText={errors.start_time} sx={textFieldSx} />
             </Grid>
             <Grid item xs={6} sm={4}>
               <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>End Time *</Typography>
-              <TextField required fullWidth type="time" name="end_time" value={formData.end_time} onChange={handleChange} error={!!errors.end_time} helperText={errors.end_time} sx={textFieldSx} />
+              <FastTextField required fullWidth type="time" name="end_time" value={formData.end_time} onChange={handleChange} error={!!errors.end_time} helperText={errors.end_time} sx={textFieldSx} />
             </Grid>
             <Grid item xs={12} sm={6}>
               <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Status *</Typography>
