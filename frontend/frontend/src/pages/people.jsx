@@ -338,7 +338,7 @@ function People() {
         />
 
         {/* Search & Filter Row */}
-        <FastTextField fullWidth placeholder="Search by name..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} sx={{ mb: 3, ...textFieldSx }} InputProps={{ startAdornment: (<InputAdornment position="start"><SearchIcon /></InputAdornment>) }} />
+        <TextField fullWidth placeholder="Search by name..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} sx={{ mb: 3, ...textFieldSx }} InputProps={{ startAdornment: (<InputAdornment position="start"><SearchIcon /></InputAdornment>) }} />
         
         <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3, width: "100%" }} flexWrap="wrap" gap={4}>
           <Stack direction="row" alignItems="center" spacing={2} flexWrap="wrap">
