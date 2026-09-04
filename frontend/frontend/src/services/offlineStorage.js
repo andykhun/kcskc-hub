@@ -30,7 +30,6 @@ export async function clearQueue(idsToDelete) {
   await tx.done;
 }
 
-// In offlineStorage.js (or directly in Attendance.js if you prefer)
 export async function getQueueCount() {
   const db = await dbPromise;
   const count = await db.count('sync-queue');

@@ -8,7 +8,7 @@ import { getPeople, getPersonByQR, createPerson } from "../services/peopleServic
 
 import { createAttendance, getAttendanceByEvent, updateAttendance } from "../services/attendanceService";
 
-import { addScanToQueue } from '../services/offlineStorage';
+import { addScanToQueue, getQueueCount} from '../services/offlineStorage';
 import { syncOfflineScans } from '../services/syncManager';
 import api from '../services/api';
 
