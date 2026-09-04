@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getPeople, createPerson, updatePerson, deletePerson, bulkImportPeople, bulkDeletePeople } from "../services/peopleService";
+import { 
+  getPeople, createPerson, updatePerson, deletePerson, 
+  bulkImportPeople, bulkDeletePeople, getDeletedPeople, restorePerson 
+} from "../services/peopleService";
 import { FormControlLabel, Switch, Checkbox } from "@mui/material";
 import { uploadDocument, getDocuments, downloadDocument, deleteDocument } from "../services/documentService";
 
@@ -20,11 +23,13 @@ import InputAdornment from "@mui/material/InputAdornment";
 import SearchIcon from "@mui/icons-material/Search";
 import DoneAllIcon from "@mui/icons-material/DoneAll";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
+import RestoreIcon from "@mui/icons-material/Restore";
 
 import {
   Box, Card, CardContent, Typography, Button, IconButton, TextField,
-  Select, MenuItem, FormControl, InputLabel, Stack, Divider, Dialog,
-  DialogContent, Grid, Snackbar, Alert, Chip, CircularProgress
+  Select, MenuItem, FormControl, Stack, Divider, Dialog,
+  DialogContent, Grid, Snackbar, Alert, Chip, CircularProgress,
+  ToggleButton, ToggleButtonGroup
 } from "@mui/material";
 
 const palette = {
@@ -44,8 +49,7 @@ const emptyFormData = {
   emergency_contact_name: "", emergency_contact_phone: "", 
   health_concerns: "", person_type: "", date_of_birth: "", 
   member_id: "", permission_slip: false, gender: "", 
-  address: "", city: "", zip_code: "",
-  enrollment_date: ""
+  address: "", city: "", zip_code: "", enrollment_date: ""
 };
 
 const handleExportCSV = async () => {
@@ -58,12 +62,10 @@ const handleExportCSV = async () => {
         const link = document.createElement("a");
         link.href = url;
         link.setAttribute("download", `people_export_${new Date().toISOString().split('T')[0]}.csv`);
-        
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
     } catch (error) {
-        console.error("Failed to export CSV", error);
         alert("Export failed. Check the console.");
     }
 };
@@ -99,40 +101,38 @@ function DetailRow({ label, value, emphasize }) {
 }
 
 function parseCSV(text) {
-  const rows = [];
-  let row = [];
-  let field = "";
-  let inQuotes = false;
-
+  const rows = []; let row = []; let field = ""; let inQuotes = false;
   for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    const next = text[i + 1];
+    const char = text[i]; const next = text[i + 1];
     if (inQuotes) {
-      if (char === '"' && next === '"') { field += '"'; i++; } 
-      else if (char === '"') { inQuotes = false; } 
-      else { field += char; }
+      if (char === '"' && next === '"') { field += '"'; i++; } else if (char === '"') { inQuotes = false; } else { field += char; }
     } else {
-      if (char === '"') { inQuotes = true; } 
-      else if (char === ",") { row.push(field); field = ""; } 
-      else if (char === "\r") {} 
-      else if (char === "\n") { row.push(field); rows.push(row); row = []; field = ""; } 
-      else { field += char; }
+      if (char === '"') { inQuotes = true; } else if (char === ",") { row.push(field); field = ""; } else if (char === "\r") {} else if (char === "\n") { row.push(field); rows.push(row); row = []; field = ""; } else { field += char; }
     }
   }
   if (field.length > 0 || row.length > 0) { row.push(field); rows.push(row); }
   return rows;
 }
 
+function DebouncedSearchInput({ searchTerm, setSearchTerm, sx }) {
+  const [localSearch, setLocalSearch] = useState(searchTerm);
+  useEffect(() => {
+    const timer = setTimeout(() => { setSearchTerm(localSearch); }, 250); 
+    return () => clearTimeout(timer);
+  }, [localSearch, setSearchTerm]);
 
-// ==========================================
-// MAIN DASHBOARD COMPONENT
-// ==========================================
-function People() {
+  return (
+    <TextField fullWidth placeholder="Search by name..." value={localSearch} onChange={(e) => setLocalSearch(e.target.value)} sx={sx} InputProps={{ startAdornment: (<InputAdornment position="start"><SearchIcon /></InputAdornment>) }} />
+  );
+}
+
+export default function People() {
   const navigate = useNavigate();
   const [people, setPeople] = useState([]);
+  const [deletedPeople, setDeletedPeople] = useState([]); // NEW: Store trash
   const [isLoading, setIsLoading] = useState(true);
+  const [viewMode, setViewMode] = useState("active"); // NEW: Toggle between active and trash
   
-  // UI State ONLY (Form state is extracted)
   const [selectedPerson, setSelectedPerson] = useState(null); 
   const [detailsPerson, setDetailsPerson] = useState(null); 
   const [showForm, setShowForm] = useState(false);
@@ -148,121 +148,69 @@ function People() {
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "success" });
 
-  // Details Dialog Document State
-  const [personDocuments, setPersonDocuments] = useState([]);
-  const [deleteDocTarget, setDeleteDocTarget] = useState(null);
-  const [detailsFile, setDetailsFile] = useState(null);
-  const [detailsDocumentTitle, setDetailsDocumentTitle] = useState("");
-  const [isUploadingDetails, setIsUploadingDetails] = useState(false);
+  useEffect(() => { 
+    loadPeople(); 
+    loadDeletedPeople();
+  }, []);
 
-  // High-Performance Debounced Search
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(searchTerm), 200);
-    return () => clearTimeout(timer);
-  }, [searchTerm]);
+  async function loadPeople() {
+    setIsLoading(true);
+    try { setPeople(await getPeople()); } 
+    catch (error) { console.error(error); } 
+    finally { setIsLoading(false); }
+  }
+
+  async function loadDeletedPeople() {
+    try { setDeletedPeople(await getDeletedPeople()); } 
+    catch (error) { console.error("Failed to load trash", error); }
+  }
+
+  const displayedDataset = viewMode === "active" ? people : deletedPeople;
 
   const filteredPeople = useMemo(() => {
-    return people.filter((person) => {
+    return displayedDataset.filter((person) => {
       const fullName = `${person.first_name} ${person.last_name}`.toLowerCase();
-      return fullName.includes(debouncedSearch.toLowerCase());
+      return fullName.includes(searchTerm.toLowerCase());
     });
-  }, [people, debouncedSearch]);
+  }, [displayedDataset, searchTerm]);
 
-  const handleCloseSnackbar = (event, reason) => {
-    if (reason === "clickaway") return;
-    setSnackbar({ ...snackbar, open: false });
-  };
-
-  useEffect(() => {
-    async function loadPersonDocs() {
-      if (detailsPerson) {
-        const docs = await getDocuments("", "", detailsPerson.person_id);
-        setPersonDocuments(docs);
-      } else {
-        setPersonDocuments([]);
-      }
-    }
-    loadPersonDocs();
-  }, [detailsPerson]);
-
-  async function confirmDeleteDocument() {
-    if (!deleteDocTarget) return;
-    try {
-      await deleteDocument(deleteDocTarget.document_id);
-      if (detailsPerson) {
-        setPersonDocuments(await getDocuments("", "", detailsPerson.person_id));
-      }
-      setSnackbar({ open: true, message: "Document deleted successfully.", severity: "success" });
-    } catch (error) {
-      console.error(error);
-      setSnackbar({ open: true, message: "Failed to delete document.", severity: "error" });
-    } finally {
-      setDeleteDocTarget(null);
-    }
-  }
-
-  function toggleSelectMode() {
-    setSelectMode((prev) => !prev);
-    setSelectedIds(new Set()); 
-  }
-
-  function toggleSelected(personId) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(personId)) next.delete(personId);
-      else next.add(personId);
-      return next;
-    });
-  }
-
-  function selectAllVisible() {
-    setSelectedIds((prev) => {
-      const allVisibleIds = filteredPeople.map((p) => p.person_id);
-      const allAlreadySelected = allVisibleIds.every((id) => prev.has(id)) && allVisibleIds.length > 0;
-      return allAlreadySelected ? new Set() : new Set(allVisibleIds);
-    });
-  }
+  function toggleSelectMode() { setSelectMode((prev) => !prev); setSelectedIds(new Set()); }
+  function toggleSelected(personId) { setSelectedIds((prev) => { const next = new Set(prev); if (next.has(personId)) next.delete(personId); else next.add(personId); return next; }); }
+  function selectAllVisible() { setSelectedIds((prev) => { const allVisibleIds = filteredPeople.map((p) => p.person_id); return allVisibleIds.every((id) => prev.has(id)) && allVisibleIds.length > 0 ? new Set() : new Set(allVisibleIds); }); }
 
   async function handleBulkDelete() {
     if (selectedIds.size === 0) return;
     setIsBulkDeleting(true);
-    const idsToDelete = Array.from(selectedIds);
     try {
-      const result = await bulkDeletePeople(idsToDelete);
+      await bulkDeletePeople(Array.from(selectedIds));
       await loadPeople();
+      await loadDeletedPeople();
       setSelectedIds(new Set());
       setSelectMode(false);
-      const deletedCount = result?.deletedCount ?? idsToDelete.length;
-      setSnackbar({ open: true, message: `Deleted ${deletedCount} ${deletedCount === 1 ? "person" : "people"}.`, severity: "success" });
-    } catch (error) {
-      setSnackbar({ open: true, message: "Failed to delete selected people.", severity: "error" });
-    } finally {
-      setIsBulkDeleting(false);
-      setBulkDeleteConfirmOpen(false);
-    }
+      setSnackbar({ open: true, message: "People moved to trash.", severity: "success" });
+    } catch (error) { setSnackbar({ open: true, message: "Failed to delete selected people.", severity: "error" }); } 
+    finally { setIsBulkDeleting(false); setBulkDeleteConfirmOpen(false); }
   }
 
   async function handleDelete(id) {
     try {
       await deletePerson(id);
       await loadPeople();
+      await loadDeletedPeople();
+      setSnackbar({ open: true, message: "Person moved to trash.", severity: "success" });
     } catch (error) { console.error(error); }
   }
 
-  async function loadPeople() {
-    setIsLoading(true);
+  async function handleRestore(id) {
     try {
-      const data = await getPeople();
-      setPeople(data);
+      await restorePerson(id);
+      await loadPeople();
+      await loadDeletedPeople();
+      setSnackbar({ open: true, message: "Person restored successfully!", severity: "success" });
     } catch (error) {
-      console.error("Failed to load people:", error);
-    } finally {
-      setIsLoading(false);
+      setSnackbar({ open: true, message: "Failed to restore person.", severity: "error" });
     }
   }
-
-  useEffect(() => { loadPeople(); }, []);
 
   return (
     <Box sx={{ background: palette.paper, minHeight: "100vh", p: { xs: 2, md: 4 } }}>
@@ -279,66 +227,52 @@ function People() {
               </Box>
               
               <Stack direction="row" gap={2} alignItems="center" flexWrap="wrap" sx={{ width: { xs: "100%", sm: "auto" } }}>
-                <Button variant="outlined" onClick={toggleSelectMode} startIcon={<DoneAllIcon />} sx={{ borderRadius: 1.5, borderColor: selectMode ? palette.brass : "rgba(255,255,255,0.4)", color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, bgcolor: selectMode ? "rgba(184, 132, 61, 0.2)" : "transparent", "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}>
-                  {selectMode ? "Cancel Select" : "Select"}
-                </Button>
-                <Button variant="outlined" onClick={handleExportCSV} startIcon={<FileDownloadIcon />} sx={{ borderRadius: 1.5, borderColor: palette.brass, color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}>
-                  Export CSV
-                </Button>
-                <Button component="label" variant="outlined" sx={{ borderRadius: 1.5, borderColor: palette.brass, color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}>
-                  Bulk Import CSV
-                  <input type="file" accept=".csv" hidden onChange={async (e) => {
-                      const file = e.target.files[0];
-                      if (!file) return;
-                      const reader = new FileReader();
-                      reader.onload = async (event) => {
-                        const text = event.target.result;
-                        const parsedRows = parseCSV(text);
-                        if (parsedRows.length < 2) return; 
-                        const headers = parsedRows[0].map((h) => h.replace(/^\uFEFF/, "").trim());
-                        const peopleList = [];
-                        for (let i = 1; i < parsedRows.length; i++) {
-                          const rowValues = parsedRows[i];
-                          if (rowValues.length < 2 || rowValues.every((v) => !v || !v.trim())) continue;
-                          const rowObj = {};
-                          headers.forEach((header, idx) => { rowObj[header] = rowValues[idx] !== undefined ? rowValues[idx].trim() : ""; });
-                          rowObj["person_type"] = "Elder";
-                          peopleList.push(rowObj);
-                        }
-                        try {
-                          const result = await bulkImportPeople(peopleList);
-                          alert(`Import complete! Added: ${result.added}, Skipped: ${result.skipped}`);
-                          loadPeople(); 
-                        } catch (err) { alert("Failed to import CSV."); }
-                      };
-                      reader.readAsText(file);
-                    }} 
-                  />
-                </Button>
-                <Button variant="contained" startIcon={<PersonAddIcon />} onClick={() => { setEditingPerson(null); setShowForm(true); }} sx={{ borderRadius: 1.5, bgcolor: palette.brass, color: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#CC934A", boxShadow: "none" } }}>
-                  Add Person
-                </Button>
+                {viewMode === "active" && (
+                  <>
+                    <Button variant="outlined" onClick={toggleSelectMode} startIcon={<DoneAllIcon />} sx={{ borderRadius: 1.5, borderColor: selectMode ? palette.brass : "rgba(255,255,255,0.4)", color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, bgcolor: selectMode ? "rgba(184, 132, 61, 0.2)" : "transparent", "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}>
+                      {selectMode ? "Cancel Select" : "Select"}
+                    </Button>
+                    <Button variant="outlined" onClick={handleExportCSV} startIcon={<FileDownloadIcon />} sx={{ borderRadius: 1.5, borderColor: palette.brass, color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}>
+                      Export CSV
+                    </Button>
+                    <Button component="label" variant="outlined" sx={{ borderRadius: 1.5, borderColor: palette.brass, color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}>
+                      Bulk Import CSV
+                      <input type="file" accept=".csv" hidden onChange={async (e) => {
+                          const file = e.target.files[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = async (event) => {
+                            try {
+                              const result = await bulkImportPeople(parseCSV(event.target.result));
+                              alert(`Import complete! Added: ${result.added}, Skipped: ${result.skipped}`);
+                              loadPeople(); 
+                            } catch (err) { alert("Failed to import CSV."); }
+                          };
+                          reader.readAsText(file);
+                        }} 
+                      />
+                    </Button>
+                    <Button variant="contained" startIcon={<PersonAddIcon />} onClick={() => { setEditingPerson(null); setShowForm(true); }} sx={{ borderRadius: 1.5, bgcolor: palette.brass, color: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#CC934A", boxShadow: "none" } }}>
+                      Add Person
+                    </Button>
+                  </>
+                )}
               </Stack>
             </Stack>
           </CardContent>
         </Card>
 
-        {/* 🚀 THE FULLY ISOLATED FORM COMPONENT */}
+        {/* Create/Edit Form Component */}
         <PersonFormDialog 
-          open={showForm}
-          onClose={() => { setShowForm(false); setEditingPerson(null); }}
+          open={showForm} onClose={() => { setShowForm(false); setEditingPerson(null); }}
           onSuccess={() => { setShowForm(false); setEditingPerson(null); loadPeople(); }}
-          editingPerson={editingPerson}
-          setSnackbar={setSnackbar}
-          palette={palette}
-          fontBody={fontBody}
-          fontDisplay={fontDisplay}
-          sectionLabelSx={sectionLabelSx}
-          textFieldSx={textFieldSx}
+          editingPerson={editingPerson} setSnackbar={setSnackbar} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx}
         />
 
-        {/* Search & Filter Row */}
-        <TextField fullWidth placeholder="Search by name..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} sx={{ mb: 3, ...textFieldSx }} InputProps={{ startAdornment: (<InputAdornment position="start"><SearchIcon /></InputAdornment>) }} />
+        {/* Details Dialog Component */}
+        <PersonDetailsDialog detailsPerson={detailsPerson} onClose={() => setDetailsPerson(null)} setSnackbar={setSnackbar} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} fontMono={fontMono} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx} />
+
+        <DebouncedSearchInput searchTerm={searchTerm} setSearchTerm={setSearchTerm} sx={{ mb: 3, ...textFieldSx }} />
         
         <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3, width: "100%" }} flexWrap="wrap" gap={4}>
           <Stack direction="row" alignItems="center" spacing={2} flexWrap="wrap">
@@ -348,7 +282,13 @@ function People() {
                 <MenuItem value="All">All</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem><MenuItem value="Attendee">Attendee</MenuItem>
               </Select>
             </FormControl>
-            {selectMode && (
+
+            <ToggleButtonGroup value={viewMode} exclusive onChange={(e, newMode) => { if (newMode !== null) setViewMode(newMode); setSelectMode(false); }} sx={{ bgcolor: palette.surface }}>
+              <ToggleButton value="active" sx={{ px: 2, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Active People</ToggleButton>
+              <ToggleButton value="trash" sx={{ px: 2, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Trash</ToggleButton>
+            </ToggleButtonGroup>
+
+            {selectMode && viewMode === "active" && (
               <>
                 <Button size="small" onClick={selectAllVisible} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>
                   {filteredPeople.length > 0 && filteredPeople.every((p) => selectedIds.has(p.person_id)) ? "Deselect All" : "Select All"}
@@ -357,35 +297,30 @@ function People() {
               </>
             )}
           </Stack>
-          <Chip label={`Total People: ${people.length}`} sx={{ bgcolor: "rgba(184, 132, 61, 0.1)", color: palette.brass, fontFamily: fontBody, fontWeight: 600, fontSize: 14, borderRadius: 1.5, px: 1, ml: "auto" }} />
+          <Chip label={`${viewMode === 'active' ? 'Total' : 'Deleted'} People: ${displayedDataset.length}`} sx={{ bgcolor: "rgba(184, 132, 61, 0.1)", color: palette.brass, fontFamily: fontBody, fontWeight: 600, fontSize: 14, borderRadius: 1.5, px: 1, ml: "auto" }} />
         </Stack>
 
-        {/* Bulk Action Bar */}
-        {selectMode && selectedIds.size > 0 && (
+        {selectMode && selectedIds.size > 0 && viewMode === "active" && (
           <Card sx={{ mb: 2, borderRadius: 2, bgcolor: palette.ink, boxShadow: "none" }}>
             <CardContent sx={{ py: 1.5, px: 2.5, "&:last-child": { pb: 1.5 } }}>
               <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5}>
                 <Typography sx={{ fontFamily: fontBody, fontSize: 14, fontWeight: 600, color: "#fff" }}>{selectedIds.size} {selectedIds.size === 1 ? "person" : "people"} selected</Typography>
                 <Stack direction="row" spacing={1.5}>
                   <Button size="small" onClick={() => setSelectedIds(new Set())} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Clear</Button>
-                  <Button size="small" variant="contained" startIcon={<DeleteIcon fontSize="small" />} onClick={() => setBulkDeleteConfirmOpen(true)} sx={{ bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}>Delete Selected</Button>
+                  <Button size="small" variant="contained" startIcon={<DeleteIcon fontSize="small" />} onClick={() => setBulkDeleteConfirmOpen(true)} sx={{ bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}>Move to Trash</Button>
                 </Stack>
               </Stack>
             </CardContent>
           </Card>
         )}
 
-        {/* People List */}
         {isLoading ? (
           <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
-            <CardContent sx={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", py: 8 }}>
-              <CircularProgress sx={{ color: palette.brass, mb: 2 }} />
-              <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14, fontWeight: 500 }}>Loading people...</Typography>
-            </CardContent>
+            <CardContent sx={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", py: 8 }}><CircularProgress sx={{ color: palette.brass, mb: 2 }} /><Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14, fontWeight: 500 }}>Loading people...</Typography></CardContent>
           </Card>
-        ) : people.length === 0 ? (
+        ) : displayedDataset.length === 0 ? (
           <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
-            <CardContent sx={{ p: 3 }}><Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14 }}>No one added yet.</Typography></CardContent>
+            <CardContent sx={{ p: 3 }}><Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14 }}>{viewMode === "active" ? "No one added yet." : "Trash is empty."}</Typography></CardContent>
           </Card>
         ) : (
           (() => {
@@ -399,7 +334,7 @@ function People() {
             return (
               <Stack spacing={2.5}>
                 {orderedGroupNames.map((groupName) => (
-                  <Card key={groupName} variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
+                  <Card key={groupName} variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none", opacity: viewMode === "trash" ? 0.7 : 1 }}>
                     <CardContent sx={{ p: 3 }}>
                       <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 1.5 }}>
                         <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: personTypeColor(groupName === "Other" ? null : groupName) }} />
@@ -412,18 +347,25 @@ function People() {
                           return (
                             <Stack key={person.person_id} direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5} sx={{ py: 2, bgcolor: isSelected ? palette.brassSoft + "80" : "transparent", borderRadius: 1 }}>
                               <Stack direction="row" alignItems="center" spacing={1}>
-                                {selectMode && <Checkbox checked={isSelected} onChange={() => toggleSelected(person.person_id)} sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass } }} />}
-                                <Box onClick={() => selectMode ? toggleSelected(person.person_id) : setDetailsPerson(person)} sx={{ cursor: "pointer", "&:hover .person-name": { color: palette.brass } }}>
+                                {selectMode && viewMode === "active" && <Checkbox checked={isSelected} onChange={() => toggleSelected(person.person_id)} onClick={(e) => e.stopPropagation()} sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass } }} />}
+                                <Box onClick={() => viewMode === "active" ? (selectMode ? toggleSelected(person.person_id) : setDetailsPerson(person)) : null} sx={{ cursor: viewMode === "active" ? "pointer" : "default", "&:hover .person-name": { color: viewMode === "active" ? palette.brass : palette.ink } }}>
                                   <Typography className="person-name" sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 18, color: palette.ink, transition: "color 0.15s" }}>{person.first_name} {person.last_name}</Typography>
                                   <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft, mt: 0.5 }}>{age !== null ? `Age ${age}` : "Date of birth not on file"}</Typography>
                                 </Box>
                               </Stack>
-                              {!selectMode && (
+                              
+                              {viewMode === "active" && !selectMode && (
                                 <Stack direction="row" spacing={0.5}>
                                   <IconButton onClick={() => setSelectedPerson(person)} sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}><QrCode2Icon fontSize="small" /></IconButton>
                                   <IconButton onClick={() => { setEditingPerson(person); setShowForm(true); }} sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}><EditIcon fontSize="small" /></IconButton>
                                   <IconButton onClick={() => setDeleteTarget(person)} sx={{ color: palette.inkSoft, "&:hover": { color: "#B3423A", bgcolor: "#F5E3E1" } }}><DeleteIcon fontSize="small" /></IconButton>
                                 </Stack>
+                              )}
+                              
+                              {viewMode === "trash" && (
+                                <Button size="small" startIcon={<RestoreIcon />} onClick={() => handleRestore(person.person_id)} sx={{ textTransform: "none", color: palette.brass, fontWeight: 600, bgcolor: palette.brassSoft + "50", "&:hover": { bgcolor: palette.brassSoft } }}>
+                                  Restore
+                                </Button>
                               )}
                             </Stack>
                           );
@@ -437,101 +379,6 @@ function People() {
           })()
         )}
 
-        {/* Details Dialog */}
-        <Dialog open={Boolean(detailsPerson)} onClose={() => { setDetailsPerson(null); setDetailsFile(null); setDetailsDocumentTitle(""); }} fullWidth maxWidth="xs" PaperProps={{ sx: { borderRadius: 3 } }}>
-          <DialogContent sx={{ p: 4, position: "relative" }}>
-            <IconButton onClick={() => { setDetailsPerson(null); setDetailsFile(null); setDetailsDocumentTitle(""); }} sx={{ position: "absolute", top: 12, right: 12, color: palette.inkSoft }}><CloseIcon fontSize="small" /></IconButton>
-            {detailsPerson && (
-              <>
-                <Typography sx={{ ...sectionLabelSx, mb: 0.5 }}>Person Details</Typography>
-                <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 22, color: palette.ink, mb: 3 }}>{detailsPerson.first_name} {detailsPerson.last_name}</Typography>
-                <DetailRow label="Enrollment Date" value={detailsPerson.enrollment_date ? detailsPerson.enrollment_date.split("T")[0] : "Not set"} />
-                <DetailRow label="Total Events Attended" value={detailsPerson.attendance_count || "0"} emphasize />
-                <DetailRow label="Member ID" value={detailsPerson.member_id} />
-                <DetailRow label="Gender" value={detailsPerson.gender} />
-                <DetailRow label="Address" value={[detailsPerson.address, detailsPerson.city, detailsPerson.zip_code].filter(Boolean).join(", ")} />
-                {detailsPerson.person_type === "Youth" && (<DetailRow label="Permission Slip" value={detailsPerson.permission_slip ? "Yes — On File" : "No — Missing"} emphasize />)}
-                <DetailRow label="Email" value={detailsPerson.email} />
-                <DetailRow label="Phone" value={detailsPerson.phone_number} emphasize />
-                <Divider sx={{ borderColor: palette.rule, my: 2 }} />
-                <DetailRow label="Emergency Contact Name" value={detailsPerson.emergency_contact_name} />
-                <DetailRow label="Emergency Contact Phone" value={detailsPerson.emergency_contact_phone} emphasize />
-                <Divider sx={{ borderColor: palette.rule, my: 2 }} />
-                <DetailRow label="Other" value={detailsPerson.health_concerns} />
-              </>
-            )}
-
-            <Divider sx={{ borderColor: palette.rule, my: 2 }} />
-
-            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
-              <Typography sx={sectionLabelSx}>Attached Documents</Typography>
-              {!detailsFile && (
-                <Button component="label" size="small" sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600, bgcolor: palette.rule + "40", borderRadius: 1.5, "&:hover": { bgcolor: palette.rule } }}>
-                  + Upload File
-                  <input type="file" hidden onChange={(e) => { 
-                    if (e.target.files[0]) {
-                      setDetailsFile(e.target.files[0]);
-                      setDetailsDocumentTitle(e.target.files[0].name);
-                    }
-                    e.target.value = ""; 
-                  }} />
-                </Button>
-              )}
-            </Stack>
-
-            {detailsFile && (
-              <Box sx={{ p: 2, mb: 2, border: `1px solid ${palette.rule}`, borderRadius: 1.5, bgcolor: palette.surface }}>
-                <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft, mb: 1.5 }}>Ready to attach: <strong>{detailsFile.name}</strong></Typography>
-                <FastTextField fullWidth size="small" placeholder="Document Title" value={detailsDocumentTitle} onChange={(e) => setDetailsDocumentTitle(e.target.value)} sx={{ mb: 2, ...textFieldSx }} />
-                <Stack direction="row" spacing={1} justifyContent="flex-end">
-                  <Button size="small" onClick={() => { setDetailsFile(null); setDetailsDocumentTitle(""); }} sx={{ color: palette.inkSoft, textTransform: "none" }}>Cancel</Button>
-                  <Button variant="contained" size="small" disabled={isUploadingDetails} sx={{ bgcolor: palette.ink, boxShadow: "none", textTransform: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}
-                    onClick={async () => {
-                      if (!detailsPerson || !detailsFile) return;
-                      setIsUploadingDetails(true);
-                      try {
-                        const docData = new FormData();
-                        docData.append("document", detailsFile); 
-                        docData.append("person_id", detailsPerson.person_id);
-                        docData.append("title", detailsDocumentTitle || detailsFile.name); 
-                        docData.append("folderName", `${detailsPerson.first_name}_${detailsPerson.last_name}`); 
-                        docData.append("category", `${detailsPerson.first_name} ${detailsPerson.last_name}`);
-                        
-                        await uploadDocument(docData);
-                        setPersonDocuments(await getDocuments("", "", detailsPerson.person_id));
-                        setDetailsFile(null);
-                        setDetailsDocumentTitle("");
-                      } catch (error) { alert("Upload failed. Please try again."); } 
-                      finally { setIsUploadingDetails(false); }
-                    }}
-                  >
-                    {isUploadingDetails ? "Uploading..." : "Save Document"}
-                  </Button>
-                </Stack>
-              </Box>
-            )}
-
-            {!detailsFile && personDocuments.length === 0 ? (
-              <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, fontStyle: "italic" }}>No documents attached.</Typography>
-            ) : (
-              <Stack spacing={1}>
-                {personDocuments.map((doc) => (
-                  <Stack key={doc.document_id} direction="row" justifyContent="space-between" alignItems="center" sx={{ p: 1.5, border: `1px solid ${palette.rule}`, borderRadius: 1.5 }}>
-                    <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", pr: 2 }}>
-                      {doc.title || doc.file_name} 
-                    </Typography>
-                    <Stack direction="row" spacing={1}>
-                      <Button size="small" onClick={() => downloadDocument(doc.document_id)} sx={{ color: palette.brass, minWidth: "auto", textTransform: "none", fontWeight: 600 }}>Download</Button>
-                      <Button size="small" onClick={() => setDeleteDocTarget(doc)} sx={{ color: "#B3423A", minWidth: "auto", textTransform: "none", fontWeight: 600 }}>Delete</Button>
-                    </Stack>
-                  </Stack>
-                ))}
-              </Stack>
-            )}
-          </DialogContent>
-        </Dialog>
-
-        {/* QR / Badge Modal */}
         <Dialog open={Boolean(selectedPerson)} onClose={() => setSelectedPerson(null)} PaperProps={{ sx: { borderRadius: 3, minWidth: 320 } }}>
           <style>{`@media print { body > :not(.MuiDialog-root) { display: none !important; } .MuiDialog-paper { box-shadow: none !important; margin: 0 !important; padding: 20px !important; max-width: 100% !important; overflow: visible !important; } .no-print { display: none !important; } }`}</style>
           <DialogContent sx={{ p: 4, textAlign: "center", position: "relative" }}>
@@ -544,50 +391,34 @@ function People() {
                 <Box sx={{ display: "inline-block", p: 2, bgcolor: "#fff", border: `2px solid ${palette.rule}`, borderRadius: 2 }}><QRCode value={selectedPerson.qr_token || "NO_TOKEN_FOUND"} size={160} /></Box>
               </Box>
             )}
-            <Button className="no-print" variant="contained" onClick={() => window.print()} sx={{ mt: 4, borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
-              Print Badge
-            </Button>
+            <Button className="no-print" variant="contained" onClick={() => window.print()} sx={{ mt: 4, borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>Print Badge</Button>
           </DialogContent>
         </Dialog>
 
-        {/* Delete Confirmation Modal */}
         <Dialog open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} PaperProps={{ sx: { borderRadius: 3 } }}>
           <DialogContent sx={{ p: 4 }}>
             <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Delete Person</Typography>
-            <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>Are you sure you want to delete <Box component="span" sx={{ fontWeight: 700 }}>{deleteTarget?.first_name} {deleteTarget?.last_name}</Box>? This will also remove their attendance history and can't be undone.</Typography>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>Are you sure you want to delete <Box component="span" sx={{ fontWeight: 700 }}>{deleteTarget?.first_name} {deleteTarget?.last_name}</Box>? They will be moved to the Trash.</Typography>
             <Stack direction="row" spacing={1.5} justifyContent="flex-end">
               <Button onClick={() => setDeleteTarget(null)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
-              <Button variant="contained" onClick={async () => { await handleDelete(deleteTarget.person_id); setDeleteTarget(null); }} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>Delete</Button>
+              <Button variant="contained" onClick={async () => { await handleDelete(deleteTarget.person_id); setDeleteTarget(null); }} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>Move to Trash</Button>
             </Stack>
           </DialogContent>
         </Dialog>
 
-        {/* Bulk Delete Confirmation Modal */}
         <Dialog open={bulkDeleteConfirmOpen} onClose={() => !isBulkDeleting && setBulkDeleteConfirmOpen(false)} PaperProps={{ sx: { borderRadius: 3 } }}>
           <DialogContent sx={{ p: 4 }}>
             <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Delete {selectedIds.size} {selectedIds.size === 1 ? "Person" : "People"}</Typography>
-            <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>Are you sure you want to delete <Box component="span" sx={{ fontWeight: 700 }}>{selectedIds.size}</Box> {selectedIds.size === 1 ? "person" : "people"}? This will also remove their attendance history and can't be undone.</Typography>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>Are you sure you want to delete <Box component="span" sx={{ fontWeight: 700 }}>{selectedIds.size}</Box> {selectedIds.size === 1 ? "person" : "people"}? They will be moved to the Trash.</Typography>
             <Stack direction="row" spacing={1.5} justifyContent="flex-end">
               <Button disabled={isBulkDeleting} onClick={() => setBulkDeleteConfirmOpen(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
-              <Button disabled={isBulkDeleting} variant="contained" onClick={handleBulkDelete} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>{isBulkDeleting ? "Deleting..." : "Delete"}</Button>
+              <Button disabled={isBulkDeleting} variant="contained" onClick={handleBulkDelete} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>{isBulkDeleting ? "Moving..." : "Move to Trash"}</Button>
             </Stack>
           </DialogContent>
         </Dialog>
 
-        {/* Document Delete Confirmation Modal (View Mode) */}
-        <Dialog open={Boolean(deleteDocTarget)} onClose={() => setDeleteDocTarget(null)} PaperProps={{ sx: { borderRadius: 3 } }}>
-          <DialogContent sx={{ p: 4 }}>
-            <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Delete Document</Typography>
-            <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>Are you sure you want to delete <Box component="span" sx={{ fontWeight: 700 }}>{deleteDocTarget?.title || deleteDocTarget?.file_name}</Box>? This can't be undone.</Typography>
-            <Stack direction="row" spacing={1.5} justifyContent="flex-end">
-              <Button onClick={() => setDeleteDocTarget(null)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
-              <Button variant="contained" onClick={confirmDeleteDocument} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>Delete</Button>
-            </Stack>
-          </DialogContent>
-        </Dialog>
-
-        <Snackbar open={snackbar.open} autoHideDuration={5000} onClose={handleCloseSnackbar} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
-          <Alert onClose={handleCloseSnackbar} severity={snackbar.severity} variant="filled" sx={{ width: "100%", fontFamily: fontBody, fontWeight: 600, borderRadius: 2 }}>{snackbar.message}</Alert>
+        <Snackbar open={snackbar.open} autoHideDuration={5000} onClose={() => setSnackbar({ ...snackbar, open: false })} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
+          <Alert onClose={() => setSnackbar({ ...snackbar, open: false })} severity={snackbar.severity} variant="filled" sx={{ width: "100%", fontFamily: fontBody, fontWeight: 600, borderRadius: 2 }}>{snackbar.message}</Alert>
         </Snackbar>
 
       </Box>
@@ -595,54 +426,148 @@ function People() {
   );
 }
 
+// ------------------------------------------
+// ISOLATED DETAILS DIALOG
+// ------------------------------------------
+function PersonDetailsDialog({ detailsPerson, onClose, setSnackbar, palette, fontBody, fontDisplay, fontMono, sectionLabelSx, textFieldSx }) {
+  const [personDocuments, setPersonDocuments] = useState([]);
+  const [detailsFile, setDetailsFile] = useState(null);
+  const [detailsDocumentTitle, setDetailsDocumentTitle] = useState("");
+  const [isUploadingDetails, setIsUploadingDetails] = useState(false);
+  const [deleteDocTarget, setDeleteDocTarget] = useState(null);
 
-// ==========================================
-// FAST TEXT FIELD (Prevents MUI form lag)
-// ==========================================
-function FastTextField({ value, onChange, name, ...props }) {
-  const [localValue, setLocalValue] = useState(value || "");
-  useEffect(() => { setLocalValue(value || ""); }, [value]);
+  useEffect(() => {
+    if (detailsPerson) { getDocuments("", "", detailsPerson.person_id).then(setPersonDocuments).catch(console.error); } 
+    else { setPersonDocuments([]); setDetailsFile(null); setDetailsDocumentTitle(""); }
+  }, [detailsPerson]);
+
+  async function confirmDeleteDocument() {
+    if (!deleteDocTarget) return;
+    try {
+      await deleteDocument(deleteDocTarget.document_id);
+      setPersonDocuments(await getDocuments("", "", detailsPerson.person_id));
+      setSnackbar({ open: true, message: "Document deleted.", severity: "success" });
+    } catch (error) { setSnackbar({ open: true, message: "Failed to delete document.", severity: "error" }); } 
+    finally { setDeleteDocTarget(null); }
+  }
+
   return (
-    <TextField {...props} name={name} value={localValue}
-      onChange={(e) => setLocalValue(e.target.value)}
-      onBlur={(e) => onChange({ target: { name, value: localValue } })}
-    />
+    <>
+    <Dialog open={Boolean(detailsPerson)} onClose={onClose} fullWidth maxWidth="xs" PaperProps={{ sx: { borderRadius: 3 } }}>
+      <DialogContent sx={{ p: 4, position: "relative" }}>
+        <IconButton onClick={onClose} sx={{ position: "absolute", top: 12, right: 12, color: palette.inkSoft }}><CloseIcon fontSize="small" /></IconButton>
+        {detailsPerson && (
+          <>
+            <Typography sx={{ ...sectionLabelSx, mb: 0.5 }}>Person Details</Typography>
+            <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 22, color: palette.ink, mb: 3 }}>{detailsPerson.first_name} {detailsPerson.last_name}</Typography>
+            <DetailRow label="Enrollment Date" value={detailsPerson.enrollment_date ? detailsPerson.enrollment_date.split("T")[0] : "Not set"} emphasize={false} />
+            <DetailRow label="Total Events Attended" value={detailsPerson.attendance_count || "0"} emphasize />
+            <DetailRow label="Member ID" value={detailsPerson.member_id} emphasize={false} />
+            <DetailRow label="Gender" value={detailsPerson.gender} emphasize={false} />
+            <DetailRow label="Address" value={[detailsPerson.address, detailsPerson.city, detailsPerson.zip_code].filter(Boolean).join(", ")} emphasize={false} />
+            {detailsPerson.person_type === "Youth" && (<DetailRow label="Permission Slip" value={detailsPerson.permission_slip ? "Yes — On File" : "No — Missing"} emphasize />)}
+            <DetailRow label="Email" value={detailsPerson.email} emphasize={false} />
+            <DetailRow label="Phone" value={detailsPerson.phone_number} emphasize />
+            <Divider sx={{ borderColor: palette.rule, my: 2 }} />
+            <DetailRow label="Emergency Contact Name" value={detailsPerson.emergency_contact_name} emphasize={false} />
+            <DetailRow label="Emergency Contact Phone" value={detailsPerson.emergency_contact_phone} emphasize />
+            <Divider sx={{ borderColor: palette.rule, my: 2 }} />
+            <DetailRow label="Other" value={detailsPerson.health_concerns} emphasize={false} />
+          </>
+        )}
+
+        <Divider sx={{ borderColor: palette.rule, my: 2 }} />
+
+        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
+          <Typography sx={sectionLabelSx}>Attached Documents</Typography>
+          {!detailsFile && (
+            <Button component="label" size="small" sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600, bgcolor: palette.rule + "40", borderRadius: 1.5, "&:hover": { bgcolor: palette.rule } }}>
+              + Upload File
+              <input type="file" hidden onChange={(e) => { if (e.target.files[0]) { setDetailsFile(e.target.files[0]); setDetailsDocumentTitle(e.target.files[0].name); } e.target.value = ""; }} />
+            </Button>
+          )}
+        </Stack>
+
+        {detailsFile && (
+          <Box sx={{ p: 2, mb: 2, border: `1px solid ${palette.rule}`, borderRadius: 1.5, bgcolor: palette.surface }}>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft, mb: 1.5 }}>Ready to attach: <strong>{detailsFile.name}</strong></Typography>
+            <TextField fullWidth size="small" placeholder="Document Title" value={detailsDocumentTitle} onChange={(e) => setDetailsDocumentTitle(e.target.value)} sx={{ mb: 2, ...textFieldSx }} />
+            <Stack direction="row" spacing={1} justifyContent="flex-end">
+              <Button size="small" onClick={() => { setDetailsFile(null); setDetailsDocumentTitle(""); }} sx={{ color: palette.inkSoft, textTransform: "none" }}>Cancel</Button>
+              <Button variant="contained" size="small" disabled={isUploadingDetails} sx={{ bgcolor: palette.ink, boxShadow: "none", textTransform: "none" }}
+                onClick={async () => {
+                  if (!detailsPerson || !detailsFile) return;
+                  setIsUploadingDetails(true);
+                  try {
+                    const docData = new FormData();
+                    docData.append("document", detailsFile); docData.append("person_id", detailsPerson.person_id);
+                    docData.append("title", detailsDocumentTitle || detailsFile.name); docData.append("folderName", `${detailsPerson.first_name}_${detailsPerson.last_name}`); docData.append("category", `${detailsPerson.first_name} ${detailsPerson.last_name}`);
+                    await uploadDocument(docData);
+                    setPersonDocuments(await getDocuments("", "", detailsPerson.person_id));
+                    setDetailsFile(null); setDetailsDocumentTitle("");
+                  } catch (error) { alert("Upload failed."); } 
+                  finally { setIsUploadingDetails(false); }
+                }}
+              >
+                {isUploadingDetails ? "Uploading..." : "Save Document"}
+              </Button>
+            </Stack>
+          </Box>
+        )}
+
+        {!detailsFile && personDocuments.length === 0 ? (
+          <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, fontStyle: "italic" }}>No documents attached.</Typography>
+        ) : (
+          <Stack spacing={1}>
+            {personDocuments.map((doc) => (
+              <Stack key={doc.document_id} direction="row" justifyContent="space-between" alignItems="center" sx={{ p: 1.5, border: `1px solid ${palette.rule}`, borderRadius: 1.5 }}>
+                <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", pr: 2 }}>{doc.title || doc.file_name}</Typography>
+                <Stack direction="row" spacing={1}>
+                  <Button size="small" onClick={() => downloadDocument(doc.document_id)} sx={{ color: palette.brass, minWidth: "auto", textTransform: "none", fontWeight: 600 }}>Download</Button>
+                  <Button size="small" onClick={() => setDeleteDocTarget(doc)} sx={{ color: "#B3423A", minWidth: "auto", textTransform: "none", fontWeight: 600 }}>Delete</Button>
+                </Stack>
+              </Stack>
+            ))}
+          </Stack>
+        )}
+      </DialogContent>
+    </Dialog>
+    
+    <Dialog open={Boolean(deleteDocTarget)} onClose={() => setDeleteDocTarget(null)} PaperProps={{ sx: { borderRadius: 3 } }}>
+      <DialogContent sx={{ p: 4 }}>
+        <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Delete Document</Typography>
+        <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>Are you sure you want to delete <Box component="span" sx={{ fontWeight: 700 }}>{deleteDocTarget?.title || deleteDocTarget?.file_name}</Box>? This can't be undone.</Typography>
+        <Stack direction="row" spacing={1.5} justifyContent="flex-end">
+          <Button onClick={() => setDeleteDocTarget(null)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+          <Button variant="contained" onClick={confirmDeleteDocument} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>Delete</Button>
+        </Stack>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
 
-
-// ==========================================
-// 🚀 ISOLATED PERSON FORM COMPONENT 🚀
-// ==========================================
+// ------------------------------------------
+// ISOLATED PERSON FORM COMPONENT
+// ------------------------------------------
 function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar, palette, fontBody, fontDisplay, sectionLabelSx, textFieldSx }) {
   const [formData, setFormData] = useState(emptyFormData);
   const [errors, setErrors] = useState({});
-  const [selectedFile, setSelectedFile] = useState(null);
-  const [formDocumentTitle, setFormDocumentTitle] = useState("");
-  const [personDocuments, setPersonDocuments] = useState([]);
-  const [deleteDocTarget, setDeleteDocTarget] = useState(null);
 
   useEffect(() => {
     if (open) {
       if (editingPerson) {
         setFormData({
-          first_name: editingPerson.first_name || "", last_name: editingPerson.last_name || "", email: editingPerson.email || "",
-          phone_number: editingPerson.phone_number || "", emergency_contact_name: editingPerson.emergency_contact_name || "",
-          emergency_contact_phone: editingPerson.emergency_contact_phone || "", health_concerns: editingPerson.health_concerns || "",
-          person_type: editingPerson.person_type || "", member_id: editingPerson.member_id || "",
-          date_of_birth: editingPerson.date_of_birth ? editingPerson.date_of_birth.split("T")[0] : "",
-          permission_slip: editingPerson.permission_slip || false, gender: editingPerson.gender || "", 
-          address: editingPerson.address || "", city: editingPerson.city || "", zip_code: editingPerson.zip_code || "",
+          first_name: editingPerson.first_name || "", last_name: editingPerson.last_name || "", email: editingPerson.email || "", phone_number: editingPerson.phone_number || "",
+          emergency_contact_name: editingPerson.emergency_contact_name || "", emergency_contact_phone: editingPerson.emergency_contact_phone || "", health_concerns: editingPerson.health_concerns || "",
+          person_type: editingPerson.person_type || "", member_id: editingPerson.member_id || "", date_of_birth: editingPerson.date_of_birth ? editingPerson.date_of_birth.split("T")[0] : "",
+          permission_slip: editingPerson.permission_slip || false, gender: editingPerson.gender || "", address: editingPerson.address || "", city: editingPerson.city || "", zip_code: editingPerson.zip_code || "",
           enrollment_date: editingPerson.enrollment_date ? editingPerson.enrollment_date.split("T")[0] : "",
         });
-        getDocuments("", "", editingPerson.person_id).then(setPersonDocuments).catch(console.error);
       } else {
         setFormData(emptyFormData);
-        setPersonDocuments([]);
       }
       setErrors({});
-      setSelectedFile(null);
-      setFormDocumentTitle("");
     }
   }, [open, editingPerson]);
 
@@ -655,12 +580,9 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
   async function handleSubmit(e) {
     e.preventDefault();
     const newErrors = {};
-    if (!formData.first_name.trim()) newErrors.first_name = "First name is required";
-    if (!formData.last_name.trim()) newErrors.last_name = "Last name is required";
-    if (!formData.email.trim()) newErrors.email = "Email is required";
-    if (!formData.person_type) newErrors.person_type = "Person type is required";
-    if (!formData.date_of_birth) newErrors.date_of_birth = "Date of birth is required";
-
+    if (!formData.first_name.trim()) newErrors.first_name = "Required";
+    if (!formData.last_name.trim()) newErrors.last_name = "Required";
+    if (!formData.person_type) newErrors.person_type = "Required";
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
     
     const finalData = { ...formData };
@@ -669,27 +591,8 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
     try {
       if (editingPerson) {
         await updatePerson(editingPerson.person_id, finalData);
-        if (selectedFile) {
-          const docData = new FormData();
-          docData.append("document", selectedFile);
-          docData.append("person_id", editingPerson.person_id);
-          docData.append("title", formDocumentTitle || selectedFile.name); 
-          docData.append("folderName", `${formData.first_name}_${formData.last_name}`); 
-          docData.append("category", `${formData.first_name} ${formData.last_name}`);
-          await uploadDocument(docData);
-        }
       } else {
-        const personToCreate = { ...finalData, qr_token: "QR-" + crypto.randomUUID() };
-        const addedPerson = await createPerson(personToCreate);
-        if (selectedFile && addedPerson?.person_id) {
-          const docData = new FormData();
-          docData.append("document", selectedFile);
-          docData.append("person_id", addedPerson.person_id);
-          docData.append("title", formDocumentTitle || selectedFile.name); 
-          docData.append("folderName", `${addedPerson.first_name}_${addedPerson.last_name}`); 
-          docData.append("category", `${addedPerson.first_name} ${addedPerson.last_name}`);
-          await uploadDocument(docData);
-        }
+        await createPerson({ ...finalData, qr_token: "QR-" + crypto.randomUUID() });
       }
       onSuccess();
       setSnackbar({ open: true, message: editingPerson ? "Person updated!" : "Person added!", severity: "success" });
@@ -698,133 +601,25 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
     }
   }
 
-  async function confirmDeleteDocument() {
-    if (!deleteDocTarget) return;
-    try {
-      await deleteDocument(deleteDocTarget.document_id);
-      setPersonDocuments(await getDocuments("", "", editingPerson.person_id));
-      setSnackbar({ open: true, message: "Document deleted.", severity: "success" });
-    } catch (error) { setSnackbar({ open: true, message: "Failed to delete document.", severity: "error" }); } 
-    finally { setDeleteDocTarget(null); }
-  }
-
   return (
-    <>
-      <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" PaperProps={{ sx: { borderRadius: 3 } }}>
-        <DialogContent sx={{ p: { xs: 3, md: 5 } }}>
-          <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 24, color: palette.ink, mb: 4 }}>
-            {editingPerson ? "Update Person" : "Create Person"}
-          </Typography>
-          
-          <Box component="form" onSubmit={handleSubmit}>
-            <Grid container spacing={3}>
-              <Grid size={{ xs: 12, sm: 6 }}><FastTextField fullWidth placeholder="First Name" name="first_name" value={formData.first_name} onChange={handleChange} error={Boolean(errors.first_name)} helperText={errors.first_name} sx={textFieldSx} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><FastTextField fullWidth placeholder="Last Name" name="last_name" value={formData.last_name} onChange={handleChange} error={Boolean(errors.last_name)} helperText={errors.last_name} sx={textFieldSx} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><FastTextField fullWidth type="email" placeholder="Email Address" name="email" value={formData.email} onChange={handleChange} error={Boolean(errors.email)} helperText={errors.email} sx={textFieldSx} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><FastTextField fullWidth type="tel" placeholder="Phone Number" name="phone_number" value={formData.phone_number} onChange={handleChange} sx={textFieldSx} /></Grid>
-              
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Date of Birth</Typography>
-                <FastTextField fullWidth type="date" name="date_of_birth" value={formData.date_of_birth} onChange={handleChange} error={Boolean(errors.date_of_birth)} helperText={errors.date_of_birth} sx={textFieldSx} />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Enrollment Date (Optional)</Typography>
-                <FastTextField fullWidth type="date" name="enrollment_date" value={formData.enrollment_date} onChange={handleChange} sx={textFieldSx} />
-              </Grid>
-              
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Gender</Typography>
-                <FormControl fullWidth sx={textFieldSx}>
-                  <Select name="gender" value={formData.gender} onChange={handleChange} displayEmpty>
-                    <MenuItem value="" disabled>Select Gender</MenuItem><MenuItem value="Male">Male</MenuItem><MenuItem value="Female">Female</MenuItem><MenuItem value="Non-binary">Non-binary</MenuItem><MenuItem value="Prefer not to say">Prefer not to say</MenuItem><MenuItem value="Other">Other</MenuItem>
-                  </Select>
-                </FormControl>
-              </Grid>
-              
-              <Grid size={{ xs: 12 }} sx={{ mt: 2 }}><Divider sx={{ borderColor: palette.rule, mb: 2 }} /><Typography sx={{ ...sectionLabelSx, mb: 1 }}>Address</Typography></Grid>
-              <Grid size={{ xs: 12 }}><FastTextField fullWidth placeholder="Street Address" name="address" value={formData.address} onChange={handleChange} sx={textFieldSx} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><FastTextField fullWidth placeholder="City" name="city" value={formData.city} onChange={handleChange} sx={textFieldSx} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><FastTextField fullWidth placeholder="Zip Code" name="zip_code" value={formData.zip_code} onChange={handleChange} sx={textFieldSx} /></Grid>
-              
-              <Grid size={{ xs: 12 }} sx={{ mt: 2 }}><Divider sx={{ borderColor: palette.rule, mb: 2 }} /><Typography sx={{ ...sectionLabelSx, mb: 1 }}>Role & Permissions</Typography></Grid>
-
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <FormControl fullWidth error={Boolean(errors.person_type)} sx={textFieldSx}>
-                  <Select name="person_type" value={formData.person_type} onChange={handleChange} displayEmpty>
-                    <MenuItem value="" disabled>Select Person Type</MenuItem><MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem><MenuItem value="Attendee">Attendee</MenuItem>
-                  </Select>
-                  <Typography sx={{ color: "#d32f2f", fontSize: 12, mt: 0.5, ml: 2 }}>{errors.person_type}</Typography>
-                </FormControl>
-              </Grid>
-              
-              <Grid size={{ xs: 12, sm: 6 }} sx={{ display: "flex", alignItems: "center" }}>
-                {formData.person_type === "Youth" && (
-                  <FormControlLabel control={<Switch checked={formData.permission_slip || false} onChange={(e) => setFormData({ ...formData, permission_slip: e.target.checked })} sx={{ "& .MuiSwitch-switchBase.Mui-checked": { color: palette.brass }, "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": { backgroundColor: palette.brass } }} />} label={<Typography sx={{ fontFamily: fontBody, fontWeight: 500, color: palette.ink }}>Permission Slip on File</Typography>} sx={{ ml: 1 }} />
-                )}
-              </Grid>
-
-              <Grid size={{ xs: 12 }} sx={{ mt: 2 }}><Divider sx={{ borderColor: palette.rule, mb: 2 }} /><Typography sx={{ ...sectionLabelSx, mb: 1 }}>Emergency Contact & Details</Typography></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><FastTextField fullWidth placeholder="Emergency Contact Name" name="emergency_contact_name" value={formData.emergency_contact_name} onChange={handleChange} sx={textFieldSx} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><FastTextField fullWidth type="tel" placeholder="Emergency Contact Phone" name="emergency_contact_phone" value={formData.emergency_contact_phone} onChange={handleChange} sx={textFieldSx} /></Grid>
-              <Grid size={{ xs: 12 }}><FastTextField fullWidth multiline minRows={2} placeholder="Other (Health Concerns/Notes)" name="health_concerns" value={formData.health_concerns} onChange={handleChange} sx={textFieldSx} /></Grid>
-
-              <Grid size={{ xs: 12 }} sx={{ mt: 2 }}><Divider sx={{ borderColor: palette.rule, mb: 2 }} /><Typography sx={{ ...sectionLabelSx, mb: 1 }}>Attachments</Typography></Grid>
-
-              {editingPerson && personDocuments.length > 0 && (
-                <Grid size={{ xs: 12 }}>
-                  <Stack spacing={1} sx={{ mb: 2 }}>
-                    {personDocuments.map((doc) => (
-                      <Stack key={doc.document_id} direction="row" justifyContent="space-between" alignItems="center" sx={{ p: 1.5, border: `1px solid ${palette.rule}`, borderRadius: 1.5 }}>
-                        <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", pr: 2 }}>{doc.title || doc.file_name}</Typography>
-                        <Stack direction="row" spacing={1}>
-                          <Button size="small" onClick={() => downloadDocument(doc.document_id)} sx={{ color: palette.brass, minWidth: "auto", textTransform: "none", fontWeight: 600 }}>Download</Button>
-                          <Button size="small" onClick={() => setDeleteDocTarget(doc)} sx={{ color: "#B3423A", minWidth: "auto", textTransform: "none", fontWeight: 600 }}>Delete</Button>
-                        </Stack>
-                      </Stack>
-                    ))}
-                  </Stack>
-                </Grid>
-              )}
-
-              <Grid size={{ xs: 12 }}>
-                {!selectedFile ? (
-                  <Button component="label" variant="outlined" sx={{ color: palette.ink, borderColor: palette.rule, textTransform: "none", fontFamily: fontBody, fontWeight: 600, borderRadius: 1.5, width: "100%", py: 1.5, borderStyle: "dashed", "&:hover": { bgcolor: palette.rule + "40" } }}>
-                    + Select a Document to Upload
-                    <input type="file" hidden onChange={(e) => { if (e.target.files[0]) { setSelectedFile(e.target.files[0]); setFormDocumentTitle(e.target.files[0].name); } }} />
-                  </Button>
-                ) : (
-                  <Box sx={{ p: 2, border: `1px solid ${palette.rule}`, borderRadius: 1.5, bgcolor: palette.surface }}>
-                    <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft, mb: 1.5 }}>Ready to attach: <strong>{selectedFile.name}</strong></Typography>
-                    <FastTextField fullWidth size="small" placeholder="Document Title" value={formDocumentTitle} onChange={(e) => setFormDocumentTitle(e.target.value)} sx={textFieldSx} />
-                    <Button size="small" onClick={() => { setSelectedFile(null); setFormDocumentTitle(""); }} sx={{ color: "#B3423A", mt: 1.5, textTransform: "none", fontWeight: 600 }}>Remove File</Button>
-                  </Box>
-                )}
-              </Grid>
-            </Grid>
-
-            <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 5 }}>
-              <Button onClick={onClose} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600, px: 3 }}>Cancel</Button>
-              <Button type="submit" variant="contained" sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, px: 4, py: 1, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
-                {editingPerson ? "Update Person" : "Create Person"}
-              </Button>
-            </Stack>
-          </Box>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Document Modal inside Form Context */}
-      <Dialog open={Boolean(deleteDocTarget)} onClose={() => setDeleteDocTarget(null)} PaperProps={{ sx: { borderRadius: 3 } }}>
-        <DialogContent sx={{ p: 4 }}>
-          <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Delete Document</Typography>
-          <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>Are you sure you want to delete <Box component="span" sx={{ fontWeight: 700 }}>{deleteDocTarget?.title || deleteDocTarget?.file_name}</Box>?</Typography>
-          <Stack direction="row" spacing={1.5} justifyContent="flex-end">
-            <Button onClick={() => setDeleteDocTarget(null)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
-            <Button variant="contained" onClick={confirmDeleteDocument} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>Delete</Button>
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" PaperProps={{ sx: { borderRadius: 3 } }}>
+      <DialogContent sx={{ p: { xs: 3, md: 5 } }}>
+        <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 24, color: palette.ink, mb: 4 }}>{editingPerson ? "Update Person" : "Create Person"}</Typography>
+        <Box component="form" onSubmit={handleSubmit}>
+          <Grid container spacing={3}>
+            <Grid item xs={12} sm={6}><TextField fullWidth label="First Name" name="first_name" value={formData.first_name} onChange={handleChange} error={Boolean(errors.first_name)} sx={textFieldSx} /></Grid>
+            <Grid item xs={12} sm={6}><TextField fullWidth label="Last Name" name="last_name" value={formData.last_name} onChange={handleChange} error={Boolean(errors.last_name)} sx={textFieldSx} /></Grid>
+            <Grid item xs={12} sm={6}><TextField fullWidth label="Email" type="email" name="email" value={formData.email} onChange={handleChange} sx={textFieldSx} /></Grid>
+            <Grid item xs={12} sm={6}><TextField fullWidth label="Phone" type="tel" name="phone_number" value={formData.phone_number} onChange={handleChange} sx={textFieldSx} /></Grid>
+            <Grid item xs={12} sm={6}><TextField fullWidth label="DOB" type="date" name="date_of_birth" value={formData.date_of_birth} onChange={handleChange} InputLabelProps={{ shrink: true }} sx={textFieldSx} /></Grid>
+            <Grid item xs={12} sm={6}><FormControl fullWidth error={Boolean(errors.person_type)} sx={textFieldSx}><Select name="person_type" value={formData.person_type} onChange={handleChange} displayEmpty><MenuItem value="" disabled>Select Person Type</MenuItem><MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem><MenuItem value="Attendee">Attendee</MenuItem></Select></FormControl></Grid>
+          </Grid>
+          <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 5 }}>
+            <Button onClick={onClose} sx={{ color: palette.inkSoft, textTransform: "none", fontWeight: 600 }}>Cancel</Button>
+            <Button type="submit" variant="contained" sx={{ bgcolor: palette.ink, textTransform: "none", fontWeight: 600 }}>{editingPerson ? "Update" : "Create"}</Button>
           </Stack>
-        </DialogContent>
-      </Dialog>
-    </>
+        </Box>
+      </DialogContent>
+    </Dialog>
   );
 }
-
-export default People;
