@@ -431,7 +431,6 @@ function Events() {
           </CardContent>
         </Card>
 
-        {/* 🚀 THE FIXED, COMPLETELY ISOLATED FORM COMPONENT */}
         <EventFormDialog 
           open={showForm}
           onClose={() => { setShowForm(false); setEditingEvent(null); }}
@@ -528,7 +527,7 @@ function Events() {
                         sx={{ py: 2, px: isSelected ? 1.5 : 0, cursor: "pointer", bgcolor: isSelected ? palette.brassSoft + "80" : "transparent", borderRadius: 1.5, transition: "all 0.2s ease", "&:hover .event-name": { color: palette.brass } }}
                       >
                         <Stack direction="row" alignItems="center" spacing={1.5}>
-                          {selectMode && <Checkbox checked={isSelected} onChange={() => toggleSelected(event.event_id)} sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass }, p: 0 }} />}
+                          {selectMode && <Checkbox checked={isSelected} onChange={() => toggleSelected(event.event_id)} onClick={(e) => e.stopPropagation()} sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass }, p: 0 }} />}
                           <Box>
                             <Stack direction="row" alignItems="center" spacing={1.5} flexWrap="wrap" gap={1}>
                               <Typography className="event-name" sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 18, color: palette.ink, transition: "color 0.15s" }}>{event.event_name}</Typography>
@@ -628,9 +627,6 @@ function Events() {
   );
 }
 
-// ==========================================
-// FAST TEXT FIELD (Prevents MUI form lag)
-// ==========================================
 function FastTextField({ value, onChange, name, ...props }) {
   const [localValue, setLocalValue] = useState(value || "");
 
@@ -650,10 +646,6 @@ function FastTextField({ value, onChange, name, ...props }) {
   );
 }
 
-
-// ==========================================
-// 🚀 THE NEW FULLY ISOLATED FORM COMPONENT 🚀
-// ==========================================
 function EventFormDialog({
   open, onClose, onSuccess, editingEvent, setSnackbar,
   palette, fontBody, sectionLabelSx, textFieldSx, SERVICE_TYPES
@@ -665,7 +657,6 @@ function EventFormDialog({
   const [recurringDays, setRecurringDays] = useState([]);
   const [recurrenceEndDate, setRecurrenceEndDate] = useState("");
 
-  // This block automatically fills the form data when the modal opens
   useEffect(() => {
     if (open) {
       if (editingEvent) {
@@ -694,7 +685,6 @@ function EventFormDialog({
     }
   }, [open, editingEvent]);
 
-  // Handle typing - this now strictly updates only this tiny component!
   function handleChange(e) {
     const { name, value } = e.target;
     const finalValue = name === "service_type" && typeof value === 'string' ? value.split(',') : value;
@@ -714,7 +704,6 @@ function EventFormDialog({
     return Object.keys(newErrors).length === 0;
   }
 
-  // The submit logic was completely moved down here
   async function handleSubmit(e) {
     e.preventDefault();
     if (!validateForm()) return;
