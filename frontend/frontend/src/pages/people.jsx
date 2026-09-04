@@ -547,9 +547,24 @@ function PersonDetailsDialog({ detailsPerson, onClose, setSnackbar, palette, fon
   );
 }
 
-// ------------------------------------------
-// ISOLATED PERSON FORM COMPONENT
-// ------------------------------------------
+function FastTextField({ value, onChange, name, ...props }) {
+  const [localValue, setLocalValue] = useState(value || "");
+
+  useEffect(() => {
+    setLocalValue(value || "");
+  }, [value]);
+
+  return (
+    <TextField
+      {...props}
+      name={name}
+      value={localValue}
+      onChange={(e) => setLocalValue(e.target.value)}
+      onBlur={(e) => onChange({ target: { name, value: localValue } })}
+    />
+  );
+}
+
 function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar, palette, fontBody, fontDisplay, sectionLabelSx, textFieldSx }) {
   const [formData, setFormData] = useState(emptyFormData);
   const [errors, setErrors] = useState({});
@@ -607,11 +622,11 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
         <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 24, color: palette.ink, mb: 4 }}>{editingPerson ? "Update Person" : "Create Person"}</Typography>
         <Box component="form" onSubmit={handleSubmit}>
           <Grid container spacing={3}>
-            <Grid item xs={12} sm={6}><TextField fullWidth label="First Name" name="first_name" value={formData.first_name} onChange={handleChange} error={Boolean(errors.first_name)} sx={textFieldSx} /></Grid>
-            <Grid item xs={12} sm={6}><TextField fullWidth label="Last Name" name="last_name" value={formData.last_name} onChange={handleChange} error={Boolean(errors.last_name)} sx={textFieldSx} /></Grid>
-            <Grid item xs={12} sm={6}><TextField fullWidth label="Email" type="email" name="email" value={formData.email} onChange={handleChange} sx={textFieldSx} /></Grid>
-            <Grid item xs={12} sm={6}><TextField fullWidth label="Phone" type="tel" name="phone_number" value={formData.phone_number} onChange={handleChange} sx={textFieldSx} /></Grid>
-            <Grid item xs={12} sm={6}><TextField fullWidth label="DOB" type="date" name="date_of_birth" value={formData.date_of_birth} onChange={handleChange} InputLabelProps={{ shrink: true }} sx={textFieldSx} /></Grid>
+            <Grid item xs={12} sm={6}><FastTextField fullWidth label="First Name" name="first_name" value={formData.first_name} onChange={handleChange} error={Boolean(errors.first_name)} sx={textFieldSx} /></Grid>
+            <Grid item xs={12} sm={6}><FastTextField fullWidth label="Last Name" name="last_name" value={formData.last_name} onChange={handleChange} error={Boolean(errors.last_name)} sx={textFieldSx} /></Grid>
+            <Grid item xs={12} sm={6}><FastTextField fullWidth label="Email" type="email" name="email" value={formData.email} onChange={handleChange} sx={textFieldSx} /></Grid>
+            <Grid item xs={12} sm={6}><FastTextField fullWidth label="Phone" type="tel" name="phone_number" value={formData.phone_number} onChange={handleChange} sx={textFieldSx} /></Grid>
+            <Grid item xs={12} sm={6}><FastTextField fullWidth label="DOB" type="date" name="date_of_birth" value={formData.date_of_birth} onChange={handleChange} InputLabelProps={{ shrink: true }} sx={textFieldSx} /></Grid>
             <Grid item xs={12} sm={6}><FormControl fullWidth error={Boolean(errors.person_type)} sx={textFieldSx}><Select name="person_type" value={formData.person_type} onChange={handleChange} displayEmpty><MenuItem value="" disabled>Select Person Type</MenuItem><MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem><MenuItem value="Attendee">Attendee</MenuItem></Select></FormControl></Grid>
           </Grid>
           <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 5 }}>
