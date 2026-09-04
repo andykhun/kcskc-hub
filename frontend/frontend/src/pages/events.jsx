@@ -598,6 +598,27 @@ function Events() {
           </DialogContent>
         </Dialog>
 
+        <Dialog open={importDialogOpen} onClose={() => setImportDialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
+          <DialogContent sx={{ p: 4 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Migrate Events & Attendance</Typography>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, mb: 3 }}>
+                Upload a CSV with columns <strong>Subject</strong> (event name), <strong>Activity Date</strong> (e.g. "2023-10-15 10:00"), <strong>Activity Status</strong>, <strong>Service Types</strong>, and <strong>Target Name</strong> (format: Last, First; Last, First). Unrecognized people will be automatically added to your database.
+            </Typography>
+            {importFeedback && ( 
+              <Alert severity={importFeedback.type} sx={{ mb: 3, fontFamily: fontBody }}>
+                {importFeedback.message}
+              </Alert> 
+            )}
+            <Stack direction="row" spacing={2} alignItems="center">
+              <Button variant="contained" component="label" disabled={isImporting} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
+                {isImporting ? "Processing..." : "Select CSV File"}
+                <input type="file" accept=".csv" hidden onChange={handleEventCSVUpload} />
+              </Button>
+              <Button onClick={() => setImportDialogOpen(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Close</Button>
+            </Stack>
+          </DialogContent>
+        </Dialog>
+
         <Snackbar open={snackbar.open} autoHideDuration={5000} onClose={handleCloseSnackbar} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
           <Alert onClose={handleCloseSnackbar} severity={snackbar.severity} variant="filled" sx={{ width: "100%", fontFamily: fontBody, fontWeight: 600, borderRadius: 2 }}>{snackbar.message}</Alert>
         </Snackbar>
