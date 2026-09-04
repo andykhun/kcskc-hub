@@ -37,3 +37,18 @@ export async function bulkDeleteEvents(ids) {
   const response = await api.post("/events/bulk-delete", { ids });
   return response.data;
 }
+
+export const getDeletedEvents = async () => {
+    const response = await api.get("/events/trash");
+    return response.data;
+};
+
+export const restoreEvent = async (id) => {
+    const response = await api.put(`/events/restore/${id}`);
+    return response.data;
+};
+
+export const hardDeleteEvent = async (id) => {
+    const response = await api.delete(`/events/trash/${id}`);
+    return response.data;
+};

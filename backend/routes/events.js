@@ -479,4 +479,30 @@ router.post("/bulk-delete", async (req, res) => {
   }
 });
 
+// GET all soft-deleted events
+router.get("/trash", async (req, res) => {
+    try {
+        const result = await pool.query("SELECT * FROM events WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC");
+        res.json(result.rows);
+    } catch (error) { res.status(500).send("Database error"); }
+});
+
+// RESTORE a soft-deleted event
+router.put("/restore/:id", async (req, res) => {
+    try {
+        const result = await pool.query("UPDATE events SET deleted_at = NULL WHERE event_id = $1 RETURNING *", [req.params.id]);
+        res.json({ message: "Event restored", event: result.rows[0] });
+    } catch (error) { res.status(500).send("Database error"); }
+});
+
+// HARD DELETE an event
+router.delete("/trash/:id", async (req, res) => {
+    try {
+        const { id } = req.params;
+        await pool.query("DELETE FROM attendance WHERE event_id = $1", [id]); // Clear attendance first
+        await pool.query("DELETE FROM events WHERE event_id = $1", [id]);
+        res.json({ message: "Event permanently deleted" });
+    } catch (error) { res.status(500).send("Database error"); }
+});
+
 module.exports = router;
