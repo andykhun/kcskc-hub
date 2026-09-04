@@ -1,457 +1,437 @@
-import { useState, useEffect } from "react";
-import api from "../services/api";
-import { 
-  Box, Card, CardContent, Typography, TextField, Button, Stack, 
-  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper,
-  Dialog, DialogTitle, DialogContent, DialogActions, Select, MenuItem, InputLabel, FormControl, Chip, IconButton
-} from "@mui/material";
-import KeyIcon from '@mui/icons-material/Key'; 
-import DeleteIcon from '@mui/icons-material/Delete'; 
-import EditIcon from '@mui/icons-material/Edit'; 
-import SecurityIcon from '@mui/icons-material/Security'; 
+const express = require("express");
+const router = express.Router();
+const pool = require("../db");
 
-const palette = {
-  ink: "#1E2430",
-  paper: "#F6F4EF",
-  surface: "#FFFFFF",
-  brass: "#B8843D",
-  brassSoft: "#EFE2CC",
-  rule: "#E3DFD5",
-};
+const crypto = require("crypto");
 
-const fontDisplay = "'Source Serif 4', Georgia, serif";
-const fontBody = "'Inter', system-ui, sans-serif";
-
-function Users() {
-  const [users, setUsers] = useState([]);
-  
-  // Create User State
-  const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [role, setRole] = useState("staff");
-  
-  // Feedback State
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-
-  // Password Reset Dialog State
-  const [resetDialogOpen, setResetDialogOpen] = useState(false);
-  const [selectedUser, setSelectedUser] = useState(null);
-  const [newPassword, setNewPassword] = useState("");
-  const [resetFeedback, setResetFeedback] = useState("");
-
-  // Delete Dialog State
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [userToDelete, setUserToDelete] = useState(null);
-
-  // Edit Dialog State
-  const [editDialogOpen, setEditDialogOpen] = useState(false);
-  const [userToEdit, setUserToEdit] = useState(null);
-  const [editUsername, setEditUsername] = useState("");
-  const [editEmail, setEditEmail] = useState("");
-  const [editRole, setEditRole] = useState("staff");
-  const [editFeedback, setEditFeedback] = useState("");
-
-  // --- 2FA Dialog State ---
-  const [twoFADialogOpen, setTwoFADialogOpen] = useState(false);
-  const [userFor2FA, setUserFor2FA] = useState(null);
-  const [qrCodeUrl, setQrCodeUrl] = useState("");
-  const [twoFAFeedback, setTwoFAFeedback] = useState("");
-  const [isGenerating2FA, setIsGenerating2FA] = useState(false);
-  
-  // --- NEW: 2FA Verification State ---
-  const [twoFAToken, setTwoFAToken] = useState("");
-  const [isVerifying2FA, setIsVerifying2FA] = useState(false);
-  const [twoFASuccess, setTwoFASuccess] = useState(false);
-
-  useEffect(() => {
-    loadUsers();
-  }, []);
-
-  async function loadUsers() {
-    try {
-      const response = await api.get("/users");
-      setUsers(response.data);
-    } catch (err) {
-      console.error("Failed to load users", err);
-    }
-  }
-
-  async function handleCreateUser(e) {
-    e.preventDefault();
-    setError("");
-    setSuccess("");
-    setIsLoading(true);
-
-    try {
-      await api.post("/users", { username, email, password, role });
-      
-      setSuccess(`${role === 'admin' ? 'Admin' : 'Staff'} account created for ${username}!`);
-      setUsername("");
-      setEmail("");
-      setPassword("");
-      setRole("staff"); 
-      loadUsers(); 
-    } catch (err) {
-      setError(err.response?.data?.message || "Failed to create user.");
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
-  // --- Password Reset Functions ---
-  function openResetDialog(user) {
-    setSelectedUser(user);
-    setNewPassword("");
-    setResetFeedback("");
-    setResetDialogOpen(true);
-  }
-
-  async function handleResetPassword() {
-    setResetFeedback("");
-    try {
-      await api.patch(`/users/${selectedUser.user_id}/password`, { newPassword });
-      setResetFeedback("Password successfully changed! ✅");
-      setTimeout(() => setResetDialogOpen(false), 1500);
-    } catch (err) {
-      setResetFeedback("❌ Failed to reset password.");
-    }
-  }
-
-  // --- Generate 2FA Functions ---
-  async function handleGenerate2FA(user) {
-    setUserFor2FA(user);
-    setQrCodeUrl("");
-    setTwoFAFeedback("");
-    setTwoFAToken("");
-    setTwoFASuccess(false);
-    setTwoFADialogOpen(true);
-    setIsGenerating2FA(true);
-
-    try {
-      const response = await api.post(`/2fa/generate/${user.user_id}`);
-      setQrCodeUrl(response.data.qrCodeUrl);
-    } catch (err) {
-      setTwoFAFeedback(err.response?.data?.error || "Failed to generate 2FA setup.");
-    } finally {
-      setIsGenerating2FA(false);
-    }
-  }
-
-  // --- NEW: Verify 2FA Setup Function ---
-  async function handleVerify2FASetup() {
-    setIsVerifying2FA(true);
-    setTwoFAFeedback("");
-    
-    try {
-      await api.post(`/2fa/verify-setup/${userFor2FA.user_id}`, { token: twoFAToken });
-      setTwoFASuccess(true);
-      
-      // Auto-close after success
-      setTimeout(() => {
-        setTwoFADialogOpen(false);
-        setTwoFASuccess(false);
-        setTwoFAToken("");
-      }, 2000);
-    } catch (err) {
-      setTwoFAFeedback(err.response?.data?.error || "Invalid code. Please try again.");
-    } finally {
-      setIsVerifying2FA(false);
-    }
-  }
-
-  // --- Delete User Functions ---
-  function openDeleteDialog(user) {
-    setUserToDelete(user);
-    setDeleteDialogOpen(true);
-  }
-
-  async function handleDeleteUser() {
-    try {
-      await api.delete(`/users/${userToDelete.user_id}`);
-      setDeleteDialogOpen(false);
-      setUserToDelete(null);
-      loadUsers(); 
-    } catch (err) {
-      console.error("Failed to delete user", err);
-      alert("Failed to delete user. They may have dependent records.");
-    }
-  }
-
-  // --- Edit User Functions ---
-  function openEditDialog(user) {
-    setUserToEdit(user);
-    setEditUsername(user.username);
-    setEditEmail(user.email);
-    setEditRole(user.role || "staff");
-    setEditFeedback("");
-    setEditDialogOpen(true);
-  }
-
-  async function handleEditUser() {
-    setEditFeedback("");
-    try {
-      await api.put(`/users/${userToEdit.user_id}`, { 
-        username: editUsername, 
-        email: editEmail, 
-        role: editRole 
-      });
-      setEditDialogOpen(false);
-      setUserToEdit(null);
-      loadUsers(); 
-    } catch (err) {
-      console.error("Failed to update user", err);
-      setEditFeedback(err.response?.data?.message || "❌ Failed to update user details.");
-    }
-  }
-
-  return (
-    <Box sx={{ p: 4, maxWidth: 1000, margin: "0 auto" }}>
-      <Typography sx={{ fontFamily: fontDisplay, fontSize: 32, fontWeight: 700, mb: 4, color: palette.ink }}>
-        Staff Management
-      </Typography>
-
-      <Stack direction={{ xs: 'column', md: 'row' }} spacing={4}>
-        {/* LEFT SIDE: Add New Staff Form */}
-        <Box sx={{ flex: 1 }}>
-          <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, bgcolor: palette.surface }}>
-            <CardContent sx={{ p: 3 }}>
-              <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 18, mb: 2, color: palette.ink }}>
-                Add New Staff Account
-              </Typography>
-              {error && <Box sx={{ mb: 2, p: 1.5, borderRadius: 1, bgcolor: "#FDECEC", color: "#C62828", fontSize: 14 }}>⚠️ {error}</Box>}
-              {success && <Box sx={{ mb: 2, p: 1.5, borderRadius: 1, bgcolor: "#E8F5E9", color: "#2E7D32", fontSize: 14 }}>✅ {success}</Box>}
-
-              <Box component="form" onSubmit={handleCreateUser}>
-                <Stack spacing={2}>
-                  <TextField label="Full Name / Username" value={username} onChange={(e) => setUsername(e.target.value)} required size="small" />
-                  <TextField type="email" label="Staff Email" value={email} onChange={(e) => setEmail(e.target.value)} required size="small" />
-                  <TextField type="text" label="Password" value={password} onChange={(e) => setPassword(e.target.value)} required size="small" />
-                  
-                  <FormControl size="small" fullWidth>
-                    <InputLabel>Account Role</InputLabel>
-                    <Select value={role} label="Account Role" onChange={(e) => setRole(e.target.value)}>
-                      <MenuItem value="staff">Staff</MenuItem>
-                      <MenuItem value="admin">Admin</MenuItem>
-                    </Select>
-                  </FormControl>
-
-                  <Button type="submit" variant="contained" disabled={isLoading} sx={{ mt: 1, bgcolor: palette.ink, textTransform: "none", fontWeight: 600, "&:hover": { bgcolor: palette.brass } }}>
-                    {isLoading ? "Creating..." : "Create Account"}
-                  </Button>
-                </Stack>
-              </Box>
-            </CardContent>
-          </Card>
-        </Box>
-
-        {/* RIGHT SIDE: List of Current Staff */}
-        <Box sx={{ flex: 1.5 }}>
-          <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule }}>
-            <TableContainer component={Paper} elevation={0}>
-              <Table>
-                <TableHead sx={{ bgcolor: palette.paper }}>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 600, fontFamily: fontBody }}>Name</TableCell>
-                    <TableCell sx={{ fontWeight: 600, fontFamily: fontBody }}>Email</TableCell>
-                    <TableCell sx={{ fontWeight: 600, fontFamily: fontBody }}>Role</TableCell>
-                    <TableCell sx={{ fontWeight: 600, fontFamily: fontBody, textAlign: "right" }}>Actions</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {users.map((user) => (
-                    <TableRow key={user.user_id}>
-                      <TableCell sx={{ fontFamily: fontBody, fontWeight: 500 }}>
-                        {user.username}
-                      </TableCell>
-                      
-                      <TableCell sx={{ fontFamily: fontBody, color: "#666" }}>
-                        {user.email}
-                      </TableCell>
-                      
-                      <TableCell>
-                        <Chip 
-                          label={user.role === 'admin' ? 'Admin' : 'Staff'} 
-                          size="small"
-                          sx={{ 
-                            fontWeight: 600,
-                            bgcolor: user.role === 'admin' ? palette.brassSoft : palette.rule,
-                            color: user.role === 'admin' ? palette.brass : palette.inkSoft
-                          }} 
-                        />
-                      </TableCell>
-
-                      <TableCell align="right">
-                        <Stack direction="row" spacing={0.5} justifyContent="flex-end">
-                          <Button 
-                            size="small" 
-                            startIcon={<KeyIcon />} 
-                            onClick={() => openResetDialog(user)} 
-                            sx={{ textTransform: "none", color: palette.inkSoft, fontWeight: 600, minWidth: "auto", px: 1 }}
-                          >
-                            Reset
-                          </Button>
-                          
-                          <IconButton 
-                            size="small" 
-                            title="Enable / Reset 2FA"
-                            onClick={() => handleGenerate2FA(user)} 
-                            sx={{ color: palette.inkSoft, "&:hover": { color: "#2E7D32", bgcolor: "#E8F5E9" } }}
-                          >
-                            <SecurityIcon fontSize="small" />
-                          </IconButton>
-
-                          <IconButton 
-                            size="small" 
-                            onClick={() => openEditDialog(user)} 
-                            sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}
-                          >
-                            <EditIcon fontSize="small" />
-                          </IconButton>
-                          <IconButton 
-                            size="small" 
-                            onClick={() => openDeleteDialog(user)} 
-                            sx={{ color: palette.inkSoft, "&:hover": { color: "#B3423A", bgcolor: "#F5E3E1" } }}
-                          >
-                            <DeleteIcon fontSize="small" />
-                          </IconButton>
-                        </Stack>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  {users.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={4} align="center" sx={{ py: 3, color: "#666" }}>
-                        No staff members found.
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          </Card>
-        </Box>
-      </Stack>
-
-      {/* 2FA SETUP DIALOG */}
-      <Dialog open={twoFADialogOpen} onClose={() => setTwoFADialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
-        <DialogTitle sx={{ fontFamily: fontBody, fontWeight: 700, color: palette.ink }}>
-          2FA Setup for {userFor2FA?.username}
-        </DialogTitle>
-        <DialogContent>
-          {twoFAFeedback && <Typography sx={{ mb: 2, color: "#C62828", fontWeight: 600, textAlign: "center" }}>{twoFAFeedback}</Typography>}
-          
-          {isGenerating2FA ? (
-            <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, textAlign: "center", py: 3 }}>
-              Generating secure QR Code...
-            </Typography>
-          ) : qrCodeUrl ? (
-            <Stack spacing={2} alignItems="center" sx={{ mt: 1 }}>
-              <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, textAlign: "center" }}>
-                Scan this QR code with an authenticator app (Google Authenticator, Authy, etc.).
-              </Typography>
-              
-              <Box sx={{ p: 2, bgcolor: "#fff", border: `1px solid ${palette.rule}`, borderRadius: 2 }}>
-                <Box component="img" src={qrCodeUrl} alt="2FA QR Code" sx={{ width: 180, height: 180, display: "block" }} />
-              </Box>
-              
-              {/* NEW VERIFICATION INPUT */}
-              {twoFASuccess ? (
-                <Box sx={{ p: 2, mt: 2, bgcolor: "#E8F5E9", color: "#2E7D32", borderRadius: 2, width: "100%", textAlign: "center" }}>
-                  <Typography sx={{ fontWeight: 700 }}>✅ 2FA successfully locked in!</Typography>
-                </Box>
-              ) : (
-                <Stack spacing={2} sx={{ mt: 2, width: "100%", maxWidth: 300 }}>
-                  <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft, textAlign: "center" }}>
-                    To complete setup, enter the 6-digit code.
-                  </Typography>
-                  <TextField
-                    placeholder="000000"
-                    value={twoFAToken}
-                    onChange={(e) => setTwoFAToken(e.target.value)}
-                    inputProps={{ maxLength: 6, style: { textAlign: "center", letterSpacing: "0.25em", fontSize: "1.3rem", fontWeight: 700 } }}
-                    size="small"
-                  />
-                  <Button 
-                    variant="contained" 
-                    onClick={handleVerify2FASetup} 
-                    disabled={isVerifying2FA || twoFAToken.length !== 6}
-                    sx={{ bgcolor: palette.ink, textTransform: "none", fontWeight: 600, "&:hover": { bgcolor: palette.brass } }}
-                  >
-                    {isVerifying2FA ? "Verifying..." : "Verify & Enable"}
-                  </Button>
-                </Stack>
-              )}
-            </Stack>
-          ) : null}
-        </DialogContent>
-        <DialogActions sx={{ p: 2, pt: 0 }}>
-          <Button onClick={() => setTwoFADialogOpen(false)} sx={{ color: palette.inkSoft, fontWeight: 600, textTransform: "none" }}>Cancel</Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* EDIT USER DIALOG */}
-      <Dialog open={editDialogOpen} onClose={() => setEditDialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
-        <DialogTitle sx={{ fontFamily: fontBody, fontWeight: 700, color: palette.ink }}>
-          Edit Staff Details
-        </DialogTitle>
-        <DialogContent>
-          {editFeedback && <Typography sx={{ mb: 2, color: "red", fontWeight: 600 }}>{editFeedback}</Typography>}
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField label="Full Name / Username" fullWidth value={editUsername} onChange={(e) => setEditUsername(e.target.value)} />
-            <TextField label="Email Address" type="email" fullWidth value={editEmail} onChange={(e) => setEditEmail(e.target.value)} />
-            <FormControl fullWidth>
-              <InputLabel>Account Role</InputLabel>
-              <Select value={editRole} label="Account Role" onChange={(e) => setEditRole(e.target.value)}>
-                <MenuItem value="staff">Staff</MenuItem>
-                <MenuItem value="admin">Admin</MenuItem>
-              </Select>
-            </FormControl>
-          </Stack>
-        </DialogContent>
-        <DialogActions sx={{ p: 2, pt: 0 }}>
-          <Button onClick={() => setEditDialogOpen(false)} sx={{ color: palette.inkSoft, fontWeight: 600, textTransform: "none" }}>Cancel</Button>
-          <Button onClick={handleEditUser} variant="contained" sx={{ bgcolor: palette.ink, textTransform: "none", fontWeight: 600, "&:hover": { bgcolor: palette.brass }, boxShadow: "none" }}>Save Changes</Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* PASSWORD RESET DIALOG */}
-      <Dialog open={resetDialogOpen} onClose={() => setResetDialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
-        <DialogTitle sx={{ fontFamily: fontBody, fontWeight: 700, color: palette.ink }}>
-          Reset Password for {selectedUser?.username}
-        </DialogTitle>
-        <DialogContent>
-          {resetFeedback && <Typography sx={{ mb: 2, color: resetFeedback.includes("✅") ? "green" : "red", fontWeight: 600 }}>{resetFeedback}</Typography>}
-          <TextField autoFocus margin="dense" label="New Password" type="text" fullWidth variant="outlined" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
-        </DialogContent>
-        <DialogActions sx={{ p: 2, pt: 0 }}>
-          <Button onClick={() => setResetDialogOpen(false)} sx={{ color: palette.inkSoft, fontWeight: 600, textTransform: "none" }}>Cancel</Button>
-          <Button onClick={handleResetPassword} variant="contained" sx={{ bgcolor: palette.ink, textTransform: "none", fontWeight: 600, "&:hover": { bgcolor: palette.brass }, boxShadow: "none" }}>Save New Password</Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* DELETE CONFIRMATION DIALOG */}
-      <Dialog open={deleteDialogOpen} onClose={() => setDeleteDialogOpen(false)} PaperProps={{ sx: { borderRadius: 3 } }}>
-        <DialogContent sx={{ p: 4 }}>
-          <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: palette.inkSoft, mb: 1 }}>
-            Delete Staff Member
-          </Typography>
-          <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>
-            Are you sure you want to remove access for <Box component="span" sx={{ fontWeight: 700 }}>{userToDelete?.username}</Box>? They will no longer be able to log in.
-          </Typography>
-          <Stack direction="row" spacing={1.5} justifyContent="flex-end">
-            <Button onClick={() => setDeleteDialogOpen(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
-            <Button variant="contained" onClick={handleDeleteUser} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}>
-              Delete
-            </Button>
-          </Stack>
-        </DialogContent>
-      </Dialog>
-
-    </Box>
-  );
+// Age from a date-of-birth string, or null if it's missing/unparseable.
+function calculateAge(dateOfBirth) {
+    if (!dateOfBirth) return null;
+    const dob = new Date(dateOfBirth);
+    if (isNaN(dob.getTime())) return null;
+    const today = new Date();
+    let age = today.getFullYear() - dob.getFullYear();
+    const hadBirthdayThisYear =
+        today.getMonth() > dob.getMonth() ||
+        (today.getMonth() === dob.getMonth() && today.getDate() >= dob.getDate());
+    if (!hadBirthdayThisYear) age -= 1;
+    return age;
 }
 
-export default Users;
+// ==========================================
+// Chronological, collision-safe member ID
+// ==========================================
+async function getNextAvailableMemberId() {
+    while (true) {
+        const seqResult = await pool.query("SELECT nextval('people_member_id_seq') AS id");
+        const candidate = seqResult.rows[0].id;
+
+        const existing = await pool.query(
+            "SELECT 1 FROM people WHERE member_id = $1",
+            [candidate]
+        );
+
+        if (existing.rows.length === 0) {
+            return candidate;
+        }
+    }
+}
+
+// ==========================================
+// 🗑️ SETTINGS ROUTES (TRASH & RESTORE)
+// ==========================================
+
+// Get all soft-deleted people (for the Settings Trash page)
+router.get("/trash", async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT p.*, COUNT(a.attendance_id)::int AS attendance_count
+            FROM people p
+            LEFT JOIN attendance a ON p.person_id = a.person_id
+            WHERE p.deleted_at IS NOT NULL
+            GROUP BY p.person_id
+            ORDER BY p.deleted_at DESC;
+        `);
+        res.json(result.rows);
+    } catch (error) {
+        console.error(error);
+        res.status(500).send("Database error");
+    }
+});
+
+// Restore a soft-deleted person
+router.put("/restore/:id", async (req, res) => {
+    try {
+        const { id } = req.params;
+        const result = await pool.query(
+            `UPDATE people SET deleted_at = NULL WHERE person_id = $1 RETURNING *;`,
+            [id]
+        );
+        if (result.rows.length === 0) {
+            return res.status(404).json({ message: "Person not found in trash." });
+        }
+        res.json({ message: "Person restored successfully.", person: result.rows[0] });
+    } catch (error) {
+        console.error(error);
+        res.status(500).send("Database error");
+    }
+});
+
+// ==========================================
+// STANDARD ROUTES
+// ==========================================
+
+// Get all ACTIVE people
+router.get("/", async (req, res) => {
+    try {
+        const result = await pool.query(
+            `
+            SELECT p.*, COUNT(a.attendance_id)::int AS attendance_count
+            FROM people p
+            LEFT JOIN attendance a ON p.person_id = a.person_id
+            WHERE p.deleted_at IS NULL
+            GROUP BY p.person_id
+            ORDER BY p.last_name ASC, p.first_name ASC;     
+            `
+        );
+        res.json(result.rows);
+    } catch (error) {
+        console.error(error);
+        res.status(500).send("Database error");
+    }
+});
+
+// Search ACTIVE people
+router.get("/search", async (req, res) => {
+    try {
+        const { q } = req.query;
+        const result = await pool.query(
+            `
+            SELECT p.*, COUNT(a.attendance_id)::int AS attendance_count
+            FROM people p
+            LEFT JOIN attendance a ON p.person_id = a.person_id
+            WHERE
+                p.deleted_at IS NULL AND
+                (LOWER(p.first_name) LIKE LOWER($1)
+                OR LOWER(p.last_name) LIKE LOWER($1)
+                OR CAST(p.member_id AS TEXT) LIKE $2)
+            GROUP BY p.person_id
+            ORDER BY p.last_name, p.first_name;
+            `,
+            [`%${q}%`, `%${q}%`]
+        );
+        res.json(result.rows);
+    } catch (err) {
+        console.error(err);
+        res.status(500).send("Database error");
+    }
+});
+
+// QR token look up (ACTIVE only)
+router.get("/qr/:token", async (req, res) => {
+  try {
+    const { token } = req.params;
+    const result = await pool.query(
+      `SELECT * FROM people WHERE qr_token = $1 AND deleted_at IS NULL;`,
+      [token]
+    );
+
+    if (result.rows.length === 0) return res.status(404).json({ message: "Person not found." });
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Database error");
+  }
+});
+
+// Get one ACTIVE person
+router.get("/:id", async (req, res) => {
+    try {
+        const { id } = req.params;
+        const result = await pool.query(
+            `
+            SELECT p.*, COUNT(a.attendance_id)::int AS attendance_count
+            FROM people p
+            LEFT JOIN attendance a ON p.person_id = a.person_id
+            WHERE p.person_id = $1 AND p.deleted_at IS NULL
+            GROUP BY p.person_id;
+            `,
+            [id]
+        );
+
+        if (result.rows.length === 0) return res.status(404).json({ message: "Person not found." });
+        res.json(result.rows[0]);
+    } catch (error) {
+        console.error(error);
+        res.status(500).send("Database error");
+    }
+});
+
+
+// CREATE A PERSON
+router.post("/", async (req, res) => {
+    try {
+        const data = req.body;
+        const nextMemberId = await getNextAvailableMemberId();
+        const newPerson = await pool.query(
+            `INSERT INTO people 
+            (first_name, last_name, email, phone_number, date_of_birth, person_type, address, gender, emergency_contact_name, emergency_contact_phone, health_concerns, qr_token, permission_slip, member_id, enrollment_date, city, state, zip_code) 
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) 
+            RETURNING *`,
+            [
+                data.first_name, data.last_name, data.email, data.phone_number, data.date_of_birth, 
+                data.person_type, data.address, data.gender, data.emergency_contact_name, 
+                data.emergency_contact_phone, data.health_concerns, data.qr_token, data.permission_slip, 
+                nextMemberId, 
+                data.enrollment_date || null, data.city || null, data.state || null, data.zip_code || null
+            ]
+        );
+        res.json(newPerson.rows[0]);
+    } catch (err) {
+        console.error("Error creating person:", err.message);
+        res.status(500).json({ error: "Server error" });
+    }
+});
+
+// UPDATE A PERSON
+router.put("/:id", async (req, res) => {
+    try {
+        const { id } = req.params;
+        const {
+            first_name, last_name, email, phone_number, emergency_contact_name,
+            emergency_contact_phone, health_concerns, person_type, date_of_birth,
+            member_id, permission_slip, gender, address, city, state, zip_code, enrollment_date 
+        } = req.body;
+
+        const updatePerson = await pool.query(
+            `UPDATE people SET 
+                first_name = $1, last_name = $2, email = $3, phone_number = $4, 
+                emergency_contact_name = $5, emergency_contact_phone = $6, 
+                health_concerns = $7, person_type = $8, date_of_birth = $9, 
+                member_id = $10, permission_slip = $11, gender = $12, 
+                address = $13, city = $14, zip_code = $15, state = $16, enrollment_date = $17
+            WHERE person_id = $18 AND deleted_at IS NULL
+            RETURNING *;`,
+            [
+                first_name, last_name, email || null, phone_number || null, 
+                emergency_contact_name || null, emergency_contact_phone || null, 
+                health_concerns || null, person_type, date_of_birth, 
+                member_id || null, permission_slip || false,
+                gender || null, address || null, city || null, zip_code || null, 
+                state || null, enrollment_date || null, id
+            ]
+        );
+
+        res.json(updatePerson.rows[0]);
+    } catch (err) {
+        console.error(err.message);
+        res.status(500).send("Server Error");
+    }
+});
+
+// ==========================================
+// BULK IMPORT CSV
+// ==========================================
+router.post("/bulk", async (req, res) => {
+    try {
+        const { peopleList } = req.body;
+        let addedCount = 0;
+        let skippedCount = 0;
+
+        for (const person of peopleList) {
+            const safePerson = {};
+            for (const key in person) {
+                safePerson[key.toLowerCase().trim()] = person[key];
+            }
+
+            let firstName = "";
+            let lastName = "";
+
+            if (safePerson["participant name"]) {
+                const nameParts = safePerson["participant name"].split(",");
+                if (nameParts.length === 2) {
+                    lastName = nameParts[0].trim();  
+                    firstName = nameParts[1].trim(); 
+                } else {
+                    const spaceSplit = safePerson["participant name"].trim().split(" ");
+                    if (spaceSplit.length > 1) {
+                        lastName = spaceSplit.pop().trim(); 
+                        firstName = spaceSplit.join(" ").trim(); 
+                    } else {
+                        firstName = safePerson["participant name"].trim();
+                    }
+                }
+            }
+
+            firstName = firstName || safePerson["first name"] || safePerson.first_name || "Unknown";
+            lastName = lastName || safePerson["last name"] || safePerson.last_name || "Unknown";
+            
+            const email = safePerson["email"] || null;
+            const phone = safePerson["phone"] || safePerson.phone_number || null;
+
+            let safeDOB = safePerson["birth date"] || safePerson.date_of_birth;
+            if (safeDOB && isNaN(Date.parse(safeDOB))) safeDOB = null;
+
+            let safeEnrollment = safePerson["registration date"] || safePerson.enrollment_date;
+            if (safeEnrollment && isNaN(Date.parse(safeEnrollment))) safeEnrollment = null;
+
+            const rawRole = (safePerson["role"] || safePerson.person_type || "").trim();
+            const normalizedRole = rawRole ? rawRole.charAt(0).toUpperCase() + rawRole.slice(1).toLowerCase() : "";
+
+            let role;
+            if (normalizedRole === "Staff" || normalizedRole === "Volunteer") {
+                role = normalizedRole;
+            } else {
+                const age = calculateAge(safeDOB);
+                if (age !== null && age >= 60) { role = "Elder"; } 
+                else if (age !== null && age <= 18) { role = "Youth"; } 
+                else { role = "Attendee"; }
+            }
+
+            const gender = safePerson["gender"] || "Unknown";
+            const address = safePerson["street address"] || safePerson.address || "";
+            const city = safePerson["city"] || null;
+            const zipCode = safePerson["postal code"] || safePerson.zip_code || null;
+
+            // Duplicate check now explicitly ignores people in the trash
+            const checkExist = await pool.query(
+                `SELECT person_id FROM people WHERE ((first_name ILIKE $1 AND last_name ILIKE $2) OR ($3::text IS NOT NULL AND email = $3)) AND deleted_at IS NULL`,
+                [firstName, lastName, email]
+            );
+
+            if (checkExist.rows.length > 0) {
+                skippedCount++;
+                continue; 
+            }
+
+            const rawCoreId = safePerson["senior village core id"] || safePerson["caregiver core id"] || safePerson.member_id;
+            let finalMemberId = parseInt(rawCoreId, 10);
+
+            if (isNaN(finalMemberId)) {
+                finalMemberId = await getNextAvailableMemberId();
+            } else {
+                const idCheck = await pool.query("SELECT person_id FROM people WHERE member_id = $1", [finalMemberId]);
+                if (idCheck.rows.length > 0) { finalMemberId = await getNextAvailableMemberId(); }
+            }
+
+            const generatedToken = "QR-" + crypto.randomUUID();
+
+            await pool.query(
+                `INSERT INTO people (
+                    first_name, last_name, email, phone_number, date_of_birth, 
+                    person_type, gender, address, city, zip_code, 
+                    enrollment_date, qr_token, member_id
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+                [firstName, lastName, email, phone, safeDOB, role, gender, address, city, zipCode, safeEnrollment, generatedToken, finalMemberId]
+            );
+            addedCount++;
+        }
+        res.status(201).json({ added: addedCount, skipped: skippedCount });
+    } catch (error) {
+        console.error("Bulk import error:", error);
+        res.status(500).send("Database error during bulk import");
+    }
+});
+
+// ==========================================
+// 🗑️ SOFT DELETE A PERSON
+// ==========================================
+router.delete("/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // We no longer delete documents or attendance here! We preserve them.
+    const result = await pool.query(
+      `UPDATE people SET deleted_at = NOW() WHERE person_id = $1 RETURNING *;`,
+      [id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: "Person not found." });
+    }
+
+    res.json({ message: "Person moved to trash.", person: result.rows[0] });
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Database error");
+  }
+});
+
+// ==========================================
+// 🗑️ BULK SOFT DELETE MULTIPLE PEOPLE
+// ==========================================
+router.post("/bulk-delete", async (req, res) => {
+  try {
+    const { ids } = req.body;
+
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ message: "No person IDs provided." });
+    }
+
+    // We no longer delete documents or attendance here! We preserve them.
+    const result = await pool.query(
+      `UPDATE people SET deleted_at = NOW() WHERE person_id = ANY($1::int[]) RETURNING person_id;`,
+      [ids]
+    );
+
+    res.json({
+      message: `${result.rows.length} people moved to trash.`,
+      deletedCount: result.rows.length,
+      deletedIds: result.rows.map((r) => r.person_id),
+    });
+
+  } catch (error) {
+    console.error("Bulk delete error:", error);
+    res.status(500).send("Database error during bulk delete");
+  }
+});
+
+// UPGRADE: Save a document URL to a specific person
+router.patch("/:id/document", async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { documentUrl } = req.body;
+
+        if (!documentUrl) return res.status(400).json({ message: "No document URL provided" });
+
+        const result = await pool.query(
+            `UPDATE people SET document_url = $1 WHERE person_id = $2 RETURNING *;`,
+            [documentUrl, id]
+        );
+
+        if (result.rows.length === 0) return res.status(404).json({ message: "Person not found" });
+        res.json({ message: "Document linked successfully!", person: result.rows[0] });
+    } catch (error) {
+        console.error("Database error linking document:", error);
+        res.status(500).json({ message: "Failed to link document in database" });
+    }
+});
+
+router.get("/export/csv-data", async (req, res) => {
+    try {
+        const result = await pool.query("SELECT * FROM people WHERE deleted_at IS NULL ORDER BY last_name, first_name");
+
+        const csvReadyData = result.rows.map(person => ({
+            "participant name": `${person.last_name}, ${person.first_name}`,
+            "first name": person.first_name,
+            "last name": person.last_name,
+            "gender": person.gender || "",
+            "birth date": person.date_of_birth ? new Date(person.date_of_birth).toISOString().split('T')[0] : "",
+            "job title": person.person_type || "",
+            "email": person.email || "",
+            "street address": person.address || "",
+            "city": person.city || "",
+            "postal code": person.zip_code || "",
+            "registration date": person.enrollment_date ? new Date(person.enrollment_date).toISOString().split('T')[0] : "",
+            "phone": person.phone_number || "",
+            "senior village CORE ID": person.member_id || "" 
+        }));
+
+        res.json(csvReadyData);
+    } catch (error) {
+        console.error("Export error:", error);
+        res.status(500).send("Database error during export");
+    }
+});
+
+module.exports = router;

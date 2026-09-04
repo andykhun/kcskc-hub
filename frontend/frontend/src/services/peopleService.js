@@ -48,3 +48,13 @@ export const bulkDeletePeople = async (ids) => {
     const response = await api.post("/people/bulk-delete", { ids });
     return response.data;
 };
+
+export const getDeletedPeople = async () => {
+    const response = await api.get("/people/trash");
+    return response.data;
+};
+
+export const restorePerson = async (id) => {
+    const response = await api.put(`/people/restore/${id}`);
+    return response.data;
+};
