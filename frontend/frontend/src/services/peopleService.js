@@ -58,3 +58,9 @@ export const restorePerson = async (id) => {
     const response = await api.put(`/people/restore/${id}`);
     return response.data;
 };
+
+// PERMANENTLY DELETE a person from the trash
+export const hardDeletePerson = async (id) => {
+    const response = await api.delete(`/people/trash/${id}`);
+    return response.data;
+};

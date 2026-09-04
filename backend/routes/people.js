@@ -358,6 +358,39 @@ router.delete("/:id", async (req, res) => {
 });
 
 // ==========================================
+// 💥 HARD DELETE A PERSON (From Trash)
+// ==========================================
+router.delete("/trash/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // 1. Permanently delete their documents
+    await pool.query(`DELETE FROM documents WHERE person_id = $1;`, [id]);
+    
+    // 2. Permanently delete their permission slips
+    await pool.query(`DELETE FROM permission_slips WHERE person_id = $1;`, [id]);
+    
+    // 3. Permanently delete their attendance
+    await pool.query(`DELETE FROM attendance WHERE person_id = $1;`, [id]);
+    
+    // 4. Permanently delete the person
+    const result = await pool.query(
+      `DELETE FROM people WHERE person_id = $1 RETURNING *;`,
+      [id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: "Person not found." });
+    }
+
+    res.json({ message: "Person permanently deleted." });
+  } catch (error) {
+    console.error("Hard delete error:", error);
+    res.status(500).send("Database error");
+  }
+});
+
+// ==========================================
 // 🗑️ BULK SOFT DELETE MULTIPLE PEOPLE
 // ==========================================
 router.post("/bulk-delete", async (req, res) => {

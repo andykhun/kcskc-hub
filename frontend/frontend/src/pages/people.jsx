@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { 
   getPeople, createPerson, updatePerson, deletePerson, 
-  bulkImportPeople, bulkDeletePeople, getDeletedPeople, restorePerson 
+  bulkImportPeople, bulkDeletePeople, getDeletedPeople, restorePerson, hardDeletePerson 
 } from "../services/peopleService";
 import { FormControlLabel, Switch, Checkbox } from "@mui/material";
 import { uploadDocument, getDocuments, downloadDocument, deleteDocument } from "../services/documentService";
@@ -147,6 +147,18 @@ export default function People() {
   const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "success" });
+
+  const [hardDeleteTarget, setHardDeleteTarget] = useState(null); 
+
+  async function handleHardDelete(id) {
+    try {
+        await hardDeletePerson(id);
+        await loadDeletedPeople();
+        setSnackbar({ open: true, message: "Person permanently deleted.", severity: "success" });
+    } catch (error) {
+        setSnackbar({ open: true, message: "Failed to permanently delete person.", severity: "error" });
+    }
+  }
 
   useEffect(() => { 
     loadPeople(); 
@@ -363,9 +375,14 @@ export default function People() {
                               )}
                               
                               {viewMode === "trash" && (
-                                <Button size="small" startIcon={<RestoreIcon />} onClick={() => handleRestore(person.person_id)} sx={{ textTransform: "none", color: palette.brass, fontWeight: 600, bgcolor: palette.brassSoft + "50", "&:hover": { bgcolor: palette.brassSoft } }}>
-                                  Restore
-                                </Button>
+                                <Stack direction="row" spacing={1}>
+                                    <Button size="small" startIcon={<RestoreIcon />} onClick={() => handleRestore(person.person_id)} sx={{ textTransform: "none", color: palette.brass, fontWeight: 600, bgcolor: palette.brassSoft + "50", "&:hover": { bgcolor: palette.brassSoft } }}>
+                                    Restore
+                                    </Button>
+                                    <IconButton size="small" onClick={() => setHardDeleteTarget(person)} sx={{ color: palette.inkSoft, "&:hover": { color: "#B3423A", bgcolor: "#F5E3E1" } }}>
+                                    <DeleteIcon fontSize="small" />
+                                    </IconButton>
+                                </Stack>
                               )}
                             </Stack>
                           );
@@ -413,6 +430,19 @@ export default function People() {
             <Stack direction="row" spacing={1.5} justifyContent="flex-end">
               <Button disabled={isBulkDeleting} onClick={() => setBulkDeleteConfirmOpen(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
               <Button disabled={isBulkDeleting} variant="contained" onClick={handleBulkDelete} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>{isBulkDeleting ? "Moving..." : "Move to Trash"}</Button>
+            </Stack>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={Boolean(hardDeleteTarget)} onClose={() => setHardDeleteTarget(null)} PaperProps={{ sx: { borderRadius: 3 } }}>
+          <DialogContent sx={{ p: 4 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 1, color: "#B3423A" }}>Permanent Delete</Typography>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>
+              Are you sure you want to <strong>permanently delete</strong> {hardDeleteTarget?.first_name} {hardDeleteTarget?.last_name}? This will wipe their documents and attendance history entirely and <strong>cannot be undone</strong>.
+            </Typography>
+            <Stack direction="row" spacing={1.5} justifyContent="flex-end">
+              <Button onClick={() => setHardDeleteTarget(null)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+              <Button variant="contained" onClick={async () => { await handleHardDelete(hardDeleteTarget.person_id); setHardDeleteTarget(null); }} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>Delete Permanently</Button>
             </Stack>
           </DialogContent>
         </Dialog>
