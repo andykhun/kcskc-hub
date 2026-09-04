@@ -663,7 +663,12 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
             <Grid item xs={12} sm={6}><FastTextField fullWidth label="Last Name *" name="last_name" value={formData.last_name} onChange={handleChange} error={Boolean(errors.last_name)} sx={textFieldSx} /></Grid>
             <Grid item xs={12} sm={6}><FastTextField fullWidth label="Email" type="email" name="email" value={formData.email} onChange={handleChange} sx={textFieldSx} /></Grid>
             <Grid item xs={12} sm={6}><FastTextField fullWidth label="Phone" type="tel" name="phone_number" value={formData.phone_number} onChange={handleChange} sx={textFieldSx} /></Grid>
-            <Grid item xs={12} sm={4}><FastTextField fullWidth label="DOB" type="date" name="date_of_birth" value={formData.date_of_birth} onChange={handleChange} InputLabelProps={{ shrink: true }} sx={textFieldSx} /></Grid>
+            
+            {/* FIXED DOB FIELD */}
+            <Grid item xs={12} sm={4}>
+              <TextField fullWidth label="DOB" type="date" name="date_of_birth" value={formData.date_of_birth} onChange={handleChange} InputLabelProps={{ shrink: true }} sx={textFieldSx} />
+            </Grid>
+            
             <Grid item xs={12} sm={4}>
               <FormControl fullWidth sx={textFieldSx}>
                 <Select name="gender" value={formData.gender} onChange={handleChange} displayEmpty>
@@ -706,9 +711,12 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
           <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Organization Details</Typography>
           <Grid container spacing={2}>
             <Grid item xs={12} sm={6}><FastTextField fullWidth label="Member ID" name="member_id" value={formData.member_id} onChange={handleChange} sx={textFieldSx} /></Grid>
-            <Grid item xs={12} sm={6}><FastTextField fullWidth label="Enrollment Date" type="date" name="enrollment_date" value={formData.enrollment_date} onChange={handleChange} InputLabelProps={{ shrink: true }} sx={textFieldSx} /></Grid>
             
-            {/* Permission Slip Checkbox - Only shows if Youth is selected */}
+            {/* FIXED ENROLLMENT DATE FIELD */}
+            <Grid item xs={12} sm={6}>
+              <TextField fullWidth label="Enrollment Date" type="date" name="enrollment_date" value={formData.enrollment_date} onChange={handleChange} InputLabelProps={{ shrink: true }} sx={textFieldSx} />
+            </Grid>
+            
             {formData.person_type === "Youth" && (
               <Grid item xs={12}>
                 <FormControlLabel 
