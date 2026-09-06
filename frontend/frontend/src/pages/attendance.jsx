@@ -169,6 +169,15 @@ function Attendance() {
     return () => clearInterval(interval);
   }, []);
 
+  // Safely format DB dates without triggering JavaScript timezone shifts
+  function formatLocalDisplayDate(dbDateString) {
+  if (!dbDateString) return "";
+    // Isolate the YYYY-MM-DD part, ignoring the UTC 'Z' timezone data
+    const [year, month, day] = dbDateString.split("T")[0].split("-");
+    // Format as M/D/YYYY
+    return `${parseInt(month)}/${parseInt(day)}/${year}`;
+  }
+
   function audienceColor(audience) {
     if (audience === "Youth") return palette.brass;       
     if (audience === "Staff") return palette.ink;         
@@ -539,7 +548,7 @@ function Attendance() {
                     <Stack key={event.event_id} direction="row" alignItems="center" justifyContent="space-between" onClick={() => { setSelectedEvent(event.event_id); setEventSearch(""); }} sx={{ py: 1, px: 1.5, borderRadius: 1.5, cursor: "pointer", "&:hover": { bgcolor: palette.brassSoft } }}>
                       <Stack direction="row" alignItems="center" spacing={1.5}>
                         <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 14, color: palette.ink }}>{event.event_name}</Typography>
-                        <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>{new Date(event.event_date).toLocaleDateString()}</Typography>
+                        <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>{formatLocalDisplayDate(event.event_date)}</Typography>
                         {event.target_audience && (
                           <Chip label={event.target_audience} size="small" sx={{ bgcolor: audienceColor(event.target_audience) + "1A", color: audienceColor(event.target_audience), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
                         )}
@@ -587,7 +596,7 @@ function Attendance() {
                 {filteredEvents.map((event) => (
                   <MenuItem key={event.event_id} value={event.event_id} sx={{ fontFamily: fontBody }}>
                     <Stack direction="row" alignItems="center" spacing={1.5}>
-                      <Box>{event.event_name} — <Box component="span" sx={{ fontFamily: fontMono, ml: 0.5 }}>{new Date(event.event_date).toLocaleDateString()}</Box></Box>
+                      <Box>{event.event_name} — <Box component="span" sx={{ fontFamily: fontMono, ml: 0.5 }}>{formatLocalDisplayDate(event.event_date)}</Box></Box>
                       {event.target_audience && (
                         <Chip label={event.target_audience} size="small" sx={{ bgcolor: audienceColor(event.target_audience) + "1A", color: audienceColor(event.target_audience), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
                       )}
