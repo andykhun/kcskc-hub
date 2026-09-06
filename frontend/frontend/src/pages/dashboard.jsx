@@ -541,7 +541,6 @@ function Dashboard() {
                   <QuickAction icon={<PersonAddIcon />} label="People" onClick={() => navigate("/people")} />
                   <QuickAction icon={<CalendarMonthIcon />} label="Events" onClick={() => navigate("/events")} />
                   <QuickAction icon={<QrCodeScannerIcon />} label="Attendance" onClick={() => navigate("/attendance")} />
-                  <QuickAction icon={<FolderIcon />} label="Documents" onClick={() => navigate("/documents")} />
                 </Stack>
               </CardContent>
             </Card>

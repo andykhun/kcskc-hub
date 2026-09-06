@@ -16,7 +16,6 @@ const attendanceRoutes = require("./routes/attendance");
 const permissionRoutes = require("./routes/permissionSlips");
 const usersRoutes = require("./routes/users");
 const activityRoutes = require("./routes/activityRoutes");
-const documentsRoutes = require("./routes/documents");
 const uploadRoute = require("./routes/upload");
 const twoFactorRoutes = require("./routes/2fa"); 
 
@@ -74,7 +73,6 @@ app.use(["/attendance", "/api/attendance"], authenticateToken, attendanceRoutes)
 app.use(["/permissionSlips", "/api/permissionSlips"], authenticateToken, permissionRoutes);
 app.use(["/users", "/api/users"], authenticateToken, usersRoutes);
 app.use(["/activity", "/api/activity"], authenticateToken, activityRoutes);
-app.use(["/documents", "/api/documents"], authenticateToken, documentsRoutes);
 app.use(["/reports", "/api/reports"], authenticateToken, require("./routes/reports"));
 app.use(["/upload", "/api/upload"], authenticateToken, uploadRoute);
 app.use(["/2fa", "/api/2fa"], authenticateToken, twoFactorRoutes);

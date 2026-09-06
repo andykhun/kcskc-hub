@@ -10,7 +10,6 @@ import Attendance from "./pages/attendance";
 import PermissionSlips from "./pages/permissionSlips";
 import Login from "./pages/Login";
 import Users from "./pages/users";
-import Documents from "./pages/Documents";
 import Reports from './pages/Reports';
 
 // 1. Create a Layout that includes the NavigationBar and the ProtectedRoute logic
@@ -45,7 +44,6 @@ function App() {
           <Route path="/attendance" element={<Attendance />} />
           <Route path="/permissionSlips" element={<PermissionSlips />} />
           <Route path="/users" element={<Users />} />
-          <Route path="/documents" element={<Documents />} />
           <Route path="/Reports" element={<Reports/>} />
         </Route>
 

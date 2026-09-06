@@ -41,7 +41,6 @@ function NavigationBar() {
     { label: "Events", path: "/events", icon: <CalendarMonthIcon /> },
     { label: "People", path: "/people", icon: <PeopleIcon /> },
     { label: "Attendance", path: "/attendance", icon: <QrCodeScannerIcon /> },
-    { label: "Documents", path: "/documents", icon: <FolderIcon /> },
     { label: "Reports", path: "/reports", icon: <AssessmentIcon /> },
   ];
 
