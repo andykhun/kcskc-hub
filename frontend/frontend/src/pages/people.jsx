@@ -5,7 +5,6 @@ import {
   bulkImportPeople, bulkDeletePeople, getDeletedPeople, restorePerson, hardDeletePerson 
 } from "../services/peopleService";
 import { FormControlLabel, Switch, Checkbox } from "@mui/material";
-import { uploadDocument, getDocuments, downloadDocument, deleteDocument } from "../services/documentService";
 
 import api from "../services/api";
 import Papa from "papaparse";
@@ -129,9 +128,9 @@ function DebouncedSearchInput({ searchTerm, setSearchTerm, sx }) {
 export default function People() {
   const navigate = useNavigate();
   const [people, setPeople] = useState([]);
-  const [deletedPeople, setDeletedPeople] = useState([]); // NEW: Store trash
+  const [deletedPeople, setDeletedPeople] = useState([]); 
   const [isLoading, setIsLoading] = useState(true);
-  const [viewMode, setViewMode] = useState("active"); // NEW: Toggle between active and trash
+  const [viewMode, setViewMode] = useState("active"); 
   
   const [selectedPerson, setSelectedPerson] = useState(null); 
   const [detailsPerson, setDetailsPerson] = useState(null); 
@@ -280,7 +279,7 @@ export default function People() {
           editingPerson={editingPerson} setSnackbar={setSnackbar} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx}
         />
 
-        <PersonDetailsDialog detailsPerson={detailsPerson} onClose={() => setDetailsPerson(null)} setSnackbar={setSnackbar} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} fontMono={fontMono} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx} />
+        <PersonDetailsDialog detailsPerson={detailsPerson} onClose={() => setDetailsPerson(null)} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} fontMono={fontMono} sectionLabelSx={sectionLabelSx} />
 
         <DebouncedSearchInput searchTerm={searchTerm} setSearchTerm={setSearchTerm} sx={{ mb: 3, ...textFieldSx }} />
         
@@ -436,7 +435,7 @@ export default function People() {
           <DialogContent sx={{ p: 4 }}>
             <Typography sx={{ ...sectionLabelSx, mb: 1, color: "#B3423A" }}>Permanent Delete</Typography>
             <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>
-              Are you sure you want to <strong>permanently delete</strong> {hardDeleteTarget?.first_name} {hardDeleteTarget?.last_name}? This will wipe their documents and attendance history entirely and <strong>cannot be undone</strong>.
+              Are you sure you want to <strong>permanently delete</strong> {hardDeleteTarget?.first_name} {hardDeleteTarget?.last_name}? This will wipe their attendance history entirely and <strong>cannot be undone</strong>.
             </Typography>
             <Stack direction="row" spacing={1.5} justifyContent="flex-end">
               <Button onClick={() => setHardDeleteTarget(null)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
@@ -454,30 +453,8 @@ export default function People() {
   );
 }
 
-function PersonDetailsDialog({ detailsPerson, onClose, setSnackbar, palette, fontBody, fontDisplay, fontMono, sectionLabelSx, textFieldSx }) {
-  const [personDocuments, setPersonDocuments] = useState([]);
-  const [detailsFile, setDetailsFile] = useState(null);
-  const [detailsDocumentTitle, setDetailsDocumentTitle] = useState("");
-  const [isUploadingDetails, setIsUploadingDetails] = useState(false);
-  const [deleteDocTarget, setDeleteDocTarget] = useState(null);
-
-  useEffect(() => {
-    if (detailsPerson) { getDocuments("", "", detailsPerson.person_id).then(setPersonDocuments).catch(console.error); } 
-    else { setPersonDocuments([]); setDetailsFile(null); setDetailsDocumentTitle(""); }
-  }, [detailsPerson]);
-
-  async function confirmDeleteDocument() {
-    if (!deleteDocTarget) return;
-    try {
-      await deleteDocument(deleteDocTarget.document_id);
-      setPersonDocuments(await getDocuments("", "", detailsPerson.person_id));
-      setSnackbar({ open: true, message: "Document deleted.", severity: "success" });
-    } catch (error) { setSnackbar({ open: true, message: "Failed to delete document.", severity: "error" }); } 
-    finally { setDeleteDocTarget(null); }
-  }
-
+function PersonDetailsDialog({ detailsPerson, onClose, palette, fontBody, fontDisplay, fontMono, sectionLabelSx }) {
   return (
-    <>
     <Dialog open={Boolean(detailsPerson)} onClose={onClose} fullWidth maxWidth="xs" PaperProps={{ sx: { borderRadius: 3 } }}>
       <DialogContent sx={{ p: 4, position: "relative" }}>
         <IconButton onClick={onClose} sx={{ position: "absolute", top: 12, right: 12, color: palette.inkSoft }}><CloseIcon fontSize="small" /></IconButton>
@@ -500,75 +477,8 @@ function PersonDetailsDialog({ detailsPerson, onClose, setSnackbar, palette, fon
             <DetailRow label="Other" value={detailsPerson.health_concerns} emphasize={false} />
           </>
         )}
-
-        <Divider sx={{ borderColor: palette.rule, my: 2 }} />
-
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
-          <Typography sx={sectionLabelSx}>Attached Documents</Typography>
-          {!detailsFile && (
-            <Button component="label" size="small" sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600, bgcolor: palette.rule + "40", borderRadius: 1.5, "&:hover": { bgcolor: palette.rule } }}>
-              + Upload File
-              <input type="file" hidden onChange={(e) => { if (e.target.files[0]) { setDetailsFile(e.target.files[0]); setDetailsDocumentTitle(e.target.files[0].name); } e.target.value = ""; }} />
-            </Button>
-          )}
-        </Stack>
-
-        {detailsFile && (
-          <Box sx={{ p: 2, mb: 2, border: `1px solid ${palette.rule}`, borderRadius: 1.5, bgcolor: palette.surface }}>
-            <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft, mb: 1.5 }}>Ready to attach: <strong>{detailsFile.name}</strong></Typography>
-            <TextField fullWidth size="small" placeholder="Document Title" value={detailsDocumentTitle} onChange={(e) => setDetailsDocumentTitle(e.target.value)} sx={{ mb: 2, ...textFieldSx }} />
-            <Stack direction="row" spacing={1} justifyContent="flex-end">
-              <Button size="small" onClick={() => { setDetailsFile(null); setDetailsDocumentTitle(""); }} sx={{ color: palette.inkSoft, textTransform: "none" }}>Cancel</Button>
-              <Button variant="contained" size="small" disabled={isUploadingDetails} sx={{ bgcolor: palette.ink, boxShadow: "none", textTransform: "none" }}
-                onClick={async () => {
-                  if (!detailsPerson || !detailsFile) return;
-                  setIsUploadingDetails(true);
-                  try {
-                    const docData = new FormData();
-                    docData.append("document", detailsFile); docData.append("person_id", detailsPerson.person_id);
-                    docData.append("title", detailsDocumentTitle || detailsFile.name); docData.append("folderName", `${detailsPerson.first_name}_${detailsPerson.last_name}`); docData.append("category", `${detailsPerson.first_name} ${detailsPerson.last_name}`);
-                    await uploadDocument(docData);
-                    setPersonDocuments(await getDocuments("", "", detailsPerson.person_id));
-                    setDetailsFile(null); setDetailsDocumentTitle("");
-                  } catch (error) { alert("Upload failed."); } 
-                  finally { setIsUploadingDetails(false); }
-                }}
-              >
-                {isUploadingDetails ? "Uploading..." : "Save Document"}
-              </Button>
-            </Stack>
-          </Box>
-        )}
-
-        {!detailsFile && personDocuments.length === 0 ? (
-          <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, fontStyle: "italic" }}>No documents attached.</Typography>
-        ) : (
-          <Stack spacing={1}>
-            {personDocuments.map((doc) => (
-              <Stack key={doc.document_id} direction="row" justifyContent="space-between" alignItems="center" sx={{ p: 1.5, border: `1px solid ${palette.rule}`, borderRadius: 1.5 }}>
-                <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", pr: 2 }}>{doc.title || doc.file_name}</Typography>
-                <Stack direction="row" spacing={1}>
-                  <Button size="small" onClick={() => downloadDocument(doc.document_id)} sx={{ color: palette.brass, minWidth: "auto", textTransform: "none", fontWeight: 600 }}>Download</Button>
-                  <Button size="small" onClick={() => setDeleteDocTarget(doc)} sx={{ color: "#B3423A", minWidth: "auto", textTransform: "none", fontWeight: 600 }}>Delete</Button>
-                </Stack>
-              </Stack>
-            ))}
-          </Stack>
-        )}
       </DialogContent>
     </Dialog>
-    
-    <Dialog open={Boolean(deleteDocTarget)} onClose={() => setDeleteDocTarget(null)} PaperProps={{ sx: { borderRadius: 3 } }}>
-      <DialogContent sx={{ p: 4 }}>
-        <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Delete Document</Typography>
-        <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>Are you sure you want to delete <Box component="span" sx={{ fontWeight: 700 }}>{deleteDocTarget?.title || deleteDocTarget?.file_name}</Box>? This can't be undone.</Typography>
-        <Stack direction="row" spacing={1.5} justifyContent="flex-end">
-          <Button onClick={() => setDeleteDocTarget(null)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
-          <Button variant="contained" onClick={confirmDeleteDocument} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>Delete</Button>
-        </Stack>
-      </DialogContent>
-    </Dialog>
-    </>
   );
 }
 
