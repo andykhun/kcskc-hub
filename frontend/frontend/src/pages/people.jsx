@@ -707,7 +707,7 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
           <Grid container spacing={2} sx={{ mb: 4 }}>
             <Grid item xs={12} sm={6}><FastTextField fullWidth label="Emergency Contact Name" name="emergency_contact_name" value={formData.emergency_contact_name} onChange={handleChange} sx={textFieldSx} /></Grid>
             <Grid item xs={12} sm={6}><FastTextField fullWidth label="Emergency Contact Phone" name="emergency_contact_phone" value={formData.emergency_contact_phone} onChange={handleChange} sx={textFieldSx} /></Grid>
-            <Grid item xs={12}><FastTextField fullWidth multiline rows={2} label="Health Concerns / Allergies" name="health_concerns" value={formData.health_concerns} onChange={handleChange} sx={textFieldSx} /></Grid>
+            <Grid item xs={12}><FastTextField fullWidth multiline rows={2} label="Notes" name="health_concerns" value={formData.health_concerns} onChange={handleChange} sx={textFieldSx} /></Grid>
           </Grid>
 
           <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Organization Details</Typography>
