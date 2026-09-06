@@ -123,8 +123,17 @@ function Attendance() {
   const [audienceFilter, setAudienceFilter] = useState("Any");
 
   const [showQuickCreate, setShowQuickCreate] = useState(false);
+  
+  const getLocalDateString = () => {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
   const [quickEventData, setQuickEventData] = useState({
-    event_name: "", location_place: "TBD", event_date: new Date().toISOString().split("T")[0], 
+    event_name: "", location_place: "TBD", event_date: getLocalDateString(), 
     start_time: "", end_time: "", event_type: "Practice", event_status: "Scheduled", target_audience: "All",
     service_type: []
   });
