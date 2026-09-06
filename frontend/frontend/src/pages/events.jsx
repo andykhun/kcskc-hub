@@ -518,6 +518,9 @@ function FastTextField({ value, onChange, name, ...props }) {
   return <TextField {...props} name={name} value={localValue} onChange={(e) => setLocalValue(e.target.value)} onBlur={(e) => onChange({ target: { name, value: localValue } })} />;
 }
 
+// ------------------------------------------
+// EVENT FORM DIALOG
+// ------------------------------------------
 function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, palette, fontBody, sectionLabelSx, textFieldSx, SERVICE_TYPES }) {
   const [formData, setFormData] = useState(emptyFormData);
   const [errors, setErrors] = useState({});
@@ -570,31 +573,115 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
     finally { setIsSaving(false); }
   }
 
+  // Consistent label style for the form
+  const formLabelSx = { fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 };
+
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" PaperProps={{ sx: { borderRadius: 3 } }}>
-      <DialogContent sx={{ p: { xs: 3, md: 4 } }}>
-        <Typography sx={{ ...sectionLabelSx, mb: 3, fontSize: 14 }}>{editingEvent ? "Update Event" : "Create Event"}</Typography>
+      <DialogContent sx={{ p: { xs: 3, md: 5 } }}>
+        <Typography sx={{ ...sectionLabelSx, mb: 3, fontSize: 14 }}>{editingEvent ? "Update Event Details" : "Create New Event"}</Typography>
         <Box component="form" onSubmit={handleSubmit}>
           <Grid container spacing={3}>
-            <Grid item xs={12} sm={6}><FastTextField required fullWidth placeholder="Event Name" name="event_name" value={formData.event_name} onChange={handleChange} error={!!errors.event_name} sx={textFieldSx} /></Grid>
-            <Grid item xs={12} sm={6}><FastTextField required fullWidth placeholder="Location" name="location_place" value={formData.location_place} onChange={handleChange} error={!!errors.location_place} sx={textFieldSx} /></Grid>
-            <Grid item xs={12} sm={4}><FastTextField required fullWidth type="date" name="event_date" value={formData.event_date} onChange={handleChange} error={!!errors.event_date} sx={textFieldSx} /></Grid>
-            <Grid item xs={6} sm={4}><FastTextField required fullWidth type="time" name="start_time" value={formData.start_time} onChange={handleChange} error={!!errors.start_time} sx={textFieldSx} /></Grid>
-            <Grid item xs={6} sm={4}><FastTextField required fullWidth type="time" name="end_time" value={formData.end_time} onChange={handleChange} error={!!errors.end_time} sx={textFieldSx} /></Grid>
-            <Grid item xs={12} sm={6}><FormControl required fullWidth sx={textFieldSx}><Select name="event_status" value={formData.event_status} onChange={handleChange}><MenuItem value="" disabled>Select Status</MenuItem><MenuItem value="Scheduled">Scheduled</MenuItem><MenuItem value="Completed">Completed</MenuItem><MenuItem value="Cancelled">Cancelled</MenuItem></Select></FormControl></Grid>
-            <Grid item xs={12} sm={6}><FormControl fullWidth sx={textFieldSx}><Select name="target_audience" value={formData.target_audience || "All"} onChange={handleChange}><MenuItem value="All">All</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Elders">Elders</MenuItem><MenuItem value="Volunteers">Volunteers</MenuItem></Select></FormControl></Grid>
-            <Grid item xs={12}><FormControl fullWidth sx={textFieldSx}><Select multiple name="service_type" value={formData.service_type || []} onChange={handleChange} renderValue={(sel) => <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>{sel.map((v) => <Chip key={v} label={v} size="small" sx={{ bgcolor: palette.brassSoft, color: palette.brass, fontWeight: 600 }} />)}</Box>}>{SERVICE_TYPES.map((type) => (<MenuItem key={type} value={type}><Checkbox checked={formData.service_type.indexOf(type) > -1} sx={{ color: palette.brass }} /><ListItemText primary={type} primaryTypographyProps={{ fontFamily: fontBody }} /></MenuItem>))}</Select></FormControl></Grid>
-            {!editingEvent && ( <Grid item xs={12}><FormControlLabel control={<Switch checked={isRecurring} onChange={(e) => setIsRecurring(e.target.checked)} sx={{ "& .MuiSwitch-switchBase.Mui-checked": { color: palette.brass }, "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": { backgroundColor: palette.brass } }} />} label={<Typography sx={{ fontFamily: fontBody, fontWeight: 600, color: palette.ink }}>Repeat Weekly</Typography>} /></Grid> )}
+            
+            <Grid item xs={12} sm={6}>
+              <Typography sx={formLabelSx}>Event Name *</Typography>
+              <FastTextField required fullWidth name="event_name" value={formData.event_name} onChange={handleChange} error={!!errors.event_name} sx={textFieldSx} />
+            </Grid>
+            
+            <Grid item xs={12} sm={6}>
+              <Typography sx={formLabelSx}>Location *</Typography>
+              <FastTextField required fullWidth name="location_place" value={formData.location_place} onChange={handleChange} error={!!errors.location_place} sx={textFieldSx} />
+            </Grid>
+            
+            {/* Changed from FastTextField to TextField so dates/times save instantly */}
+            <Grid item xs={12} sm={4}>
+              <Typography sx={formLabelSx}>Event Date *</Typography>
+              <TextField required fullWidth type="date" name="event_date" value={formData.event_date} onChange={handleChange} error={!!errors.event_date} sx={textFieldSx} />
+            </Grid>
+            
+            {/* Increased mobile size from xs={6} to xs={12} so time dials aren't squished */}
+            <Grid item xs={12} sm={4}>
+              <Typography sx={formLabelSx}>Start Time *</Typography>
+              <TextField required fullWidth type="time" name="start_time" value={formData.start_time} onChange={handleChange} error={!!errors.start_time} sx={textFieldSx} />
+            </Grid>
+            
+            <Grid item xs={12} sm={4}>
+              <Typography sx={formLabelSx}>End Time *</Typography>
+              <TextField required fullWidth type="time" name="end_time" value={formData.end_time} onChange={handleChange} error={!!errors.end_time} sx={textFieldSx} />
+            </Grid>
+            
+            <Grid item xs={12} sm={6}>
+              <Typography sx={formLabelSx}>Event Status *</Typography>
+              <FormControl required fullWidth sx={textFieldSx}>
+                <Select name="event_status" value={formData.event_status} onChange={handleChange} displayEmpty>
+                  <MenuItem value="" disabled>Select Status</MenuItem>
+                  <MenuItem value="Scheduled">Scheduled</MenuItem>
+                  <MenuItem value="Completed">Completed</MenuItem>
+                  <MenuItem value="Cancelled">Cancelled</MenuItem>
+                </Select>
+              </FormControl>
+            </Grid>
+            
+            <Grid item xs={12} sm={6}>
+              <Typography sx={formLabelSx}>Target Audience</Typography>
+              <FormControl fullWidth sx={textFieldSx}>
+                <Select name="target_audience" value={formData.target_audience || "All"} onChange={handleChange}>
+                  <MenuItem value="All">All</MenuItem>
+                  <MenuItem value="Youth">Youth</MenuItem>
+                  <MenuItem value="Staff">Staff</MenuItem>
+                  <MenuItem value="Elders">Elders</MenuItem>
+                  <MenuItem value="Volunteers">Volunteers</MenuItem>
+                </Select>
+              </FormControl>
+            </Grid>
+            
+            <Grid item xs={12}>
+              <Typography sx={formLabelSx}>Service Types Provided</Typography>
+              <FormControl fullWidth sx={textFieldSx}>
+                <Select multiple name="service_type" value={formData.service_type || []} onChange={handleChange} renderValue={(sel) => <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>{sel.map((v) => <Chip key={v} label={v} size="small" sx={{ bgcolor: palette.brassSoft, color: palette.brass, fontWeight: 600 }} />)}</Box>}>
+                  {SERVICE_TYPES.map((type) => (
+                    <MenuItem key={type} value={type}>
+                      <Checkbox checked={formData.service_type.indexOf(type) > -1} sx={{ color: palette.brass }} />
+                      <ListItemText primary={type} primaryTypographyProps={{ fontFamily: fontBody }} />
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Grid>
+
+            {!editingEvent && (
+              <Grid item xs={12}>
+                <FormControlLabel control={<Switch checked={isRecurring} onChange={(e) => setIsRecurring(e.target.checked)} sx={{ "& .MuiSwitch-switchBase.Mui-checked": { color: palette.brass }, "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": { backgroundColor: palette.brass } }} />} label={<Typography sx={{ fontFamily: fontBody, fontWeight: 600, color: palette.ink }}>Repeat Weekly</Typography>} />
+              </Grid>
+            )}
+
             {isRecurring && !editingEvent && (
               <>
-                <Grid item xs={12} sm={6}><ToggleButtonGroup value={recurringDays} onChange={(e, newDays) => setRecurringDays(newDays)} size="small" sx={{ flexWrap: 'wrap', '& .MuiToggleButton-root': { fontFamily: fontBody, fontWeight: 600, px: 1.5, borderColor: palette.rule, '&.Mui-selected': { bgcolor: palette.brassSoft, color: palette.brass } } }}><ToggleButton value={0}>S</ToggleButton><ToggleButton value={1}>M</ToggleButton><ToggleButton value={2}>T</ToggleButton><ToggleButton value={3}>W</ToggleButton><ToggleButton value={4}>T</ToggleButton><ToggleButton value={5}>F</ToggleButton><ToggleButton value={6}>S</ToggleButton></ToggleButtonGroup></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth type="date" value={recurrenceEndDate} onChange={(e) => setRecurrenceEndDate(e.target.value)} sx={textFieldSx} /></Grid>
+                <Grid item xs={12} sm={6}>
+                  <Typography sx={formLabelSx}>Repeat On</Typography>
+                  <ToggleButtonGroup value={recurringDays} onChange={(e, newDays) => setRecurringDays(newDays)} size="small" sx={{ flexWrap: 'wrap', '& .MuiToggleButton-root': { fontFamily: fontBody, fontWeight: 600, px: 2, py: 1, borderColor: palette.rule, '&.Mui-selected': { bgcolor: palette.brassSoft, color: palette.brass } } }}>
+                    <ToggleButton value={0}>S</ToggleButton>
+                    <ToggleButton value={1}>M</ToggleButton>
+                    <ToggleButton value={2}>T</ToggleButton>
+                    <ToggleButton value={3}>W</ToggleButton>
+                    <ToggleButton value={4}>T</ToggleButton>
+                    <ToggleButton value={5}>F</ToggleButton>
+                    <ToggleButton value={6}>S</ToggleButton>
+                  </ToggleButtonGroup>
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <Typography sx={formLabelSx}>End Recurrence By *</Typography>
+                  <TextField fullWidth type="date" value={recurrenceEndDate} onChange={(e) => setRecurrenceEndDate(e.target.value)} sx={textFieldSx} />
+                </Grid>
               </>
             )}
           </Grid>
-          <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 4 }}>
+          
+          <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 5 }}>
             <Button onClick={onClose} disabled={isSaving} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
-            <Button type="submit" variant="contained" disabled={isSaving} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>{isSaving ? "Saving..." : (editingEvent ? "Update Event" : "Save Event")}</Button>
+            <Button type="submit" variant="contained" disabled={isSaving} sx={{ borderRadius: 1.5, px: 3, py: 1, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
+              {isSaving ? "Saving..." : (editingEvent ? "Update Event" : "Save Event")}
+            </Button>
           </Stack>
         </Box>
       </DialogContent>
