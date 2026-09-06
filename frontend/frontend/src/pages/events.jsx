@@ -101,6 +101,12 @@ function personTypeColor(type) { const colors = { "Staff": palette.ink, "Volunte
 function audienceColor(audience) { const colors = { "Youth": palette.brass, "Staff": palette.ink, "Elders": "#7A5C8F", "Volunteers": palette.sage, "All": "#4A90E2" }; return colors[audience] || palette.inkSoft; }
 function formatTime(timeStr) { return timeStr ? new Date(`1970-01-01T${timeStr}`).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : ""; }
 
+function formatLocalDisplayDate(dbDateString) {
+  if (!dbDateString) return "";
+  const [year, month, day] = dbDateString.split("T")[0].split("-");
+  return `${parseInt(month)}/${parseInt(day)}/${year}`;
+}
+
 function DebouncedSearchInput({ searchTerm, setSearchTerm, sx }) {
   const [localSearch, setLocalSearch] = useState(searchTerm);
   useEffect(() => { const timer = setTimeout(() => { setSearchTerm(localSearch); }, 250); return () => clearTimeout(timer); }, [localSearch, setSearchTerm]);
@@ -358,7 +364,7 @@ export default function Events() {
                               {Array.isArray(event.service_type) && event.service_type.map((type) => ( <Chip key={type} label={type} size="small" sx={{ bgcolor: serviceTypeColor(type) + "1A", color: serviceTypeColor(type), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} /> ))}
                             </Stack>
                             <Stack direction="row" alignItems="center" spacing={2} sx={{ mt: 1 }}>
-                              <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{new Date(event.event_date).toLocaleDateString()}</Typography>
+                              <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{formatLocalDisplayDate(event.event_date)}</Typography>
                               <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{formatTime(event.start_time)}{event.end_time && ` – ${formatTime(event.end_time)}`}</Typography>
                               {event.location_place && ( <Stack direction="row" alignItems="center" spacing={0.5}><PlaceIcon sx={{ fontSize: 15, color: palette.inkSoft }} /><Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft }}>{event.location_place}</Typography></Stack> )}
                             </Stack>
@@ -484,7 +490,7 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, palette, fontBod
             <Typography sx={{ ...sectionLabelSx, mb: 0.5 }}>Event Details</Typography>
             <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 24, color: palette.ink, mb: 2 }}>{detailsEvent.event_name}</Typography>
             <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
-              <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{new Date(detailsEvent.event_date).toLocaleDateString()}</Typography>
+              <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{formatLocalDisplayDate(detailsEvent.event_date)}</Typography>
               <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{formatTime(detailsEvent.start_time)}{detailsEvent.end_time && ` – ${formatTime(detailsEvent.end_time)}`}</Typography>
             </Stack>
             <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 1 }}>Notes / Details</Typography>
