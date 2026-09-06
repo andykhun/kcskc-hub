@@ -363,9 +363,6 @@ router.delete("/:id", async (req, res) => {
 router.delete("/trash/:id", async (req, res) => {
   try {
     const { id } = req.params;
-
-    // 1. Permanently delete their documents
-    await pool.query(`DELETE FROM documents WHERE person_id = $1;`, [id]);
     
     // 2. Permanently delete their permission slips
     await pool.query(`DELETE FROM permission_slips WHERE person_id = $1;`, [id]);
