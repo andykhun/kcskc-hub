@@ -3,7 +3,6 @@ import { useNavigate, useLocation } from "react-router-dom";
 // 1. REPLACED HTML5 SCANNER WITH THE MODERN YUDIEL SCANNER
 import { Scanner } from "@yudiel/react-qr-scanner";
 import { createEvent, getEvents } from "../services/eventService";
-import { uploadDocument } from "../services/documentService";
 import { getPeople, getPersonByQR, createPerson } from "../services/peopleService";
 
 import { createAttendance, getAttendanceByEvent, updateAttendance } from "../services/attendanceService";
@@ -217,14 +216,6 @@ function Attendance() {
 
       const personToCreate = { ...sanitizedData, qr_token: generatedToken };
       const addedPerson = await createPerson(personToCreate);
-      
-      if (selectedFile && addedPerson && addedPerson.person_id) {
-        const docData = new FormData();
-        docData.append("file", selectedFile);
-        docData.append("person_id", addedPerson.person_id);
-        docData.append("category", `${addedPerson.first_name} ${addedPerson.last_name}`);
-        await uploadDocument(docData);
-      }
 
       await createAttendance(addedPerson.qr_token, selectedEvent);
       
@@ -980,14 +971,6 @@ function Attendance() {
               <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label="Emergency Contact Name" name="emergency_contact_name" value={newPersonData.emergency_contact_name} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
               <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth type="tel" label="Emergency Contact Phone" name="emergency_contact_phone" value={newPersonData.emergency_contact_phone} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
               <Grid size={{ xs: 12 }}><TextField fullWidth multiline minRows={2} label="Notes" name="health_concerns" value={newPersonData.health_concerns} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
-            </Grid>
-            <Grid size={{ xs: 12 }}><Divider sx={{ borderColor: palette.rule, my: 1 }} /><Typography sx={{ ...sectionLabelSx, mb: 1 }}>Attachments</Typography></Grid>
-            <Grid size={{ xs: 12 }}>
-              <Button component="label" variant="outlined" sx={{ color: palette.ink, borderColor: palette.rule, textTransform: "none", fontFamily: fontBody, fontWeight: 600, borderRadius: 1.5, width: "100%", py: 1.5, borderStyle: "dashed", "&:hover": { bgcolor: palette.rule + "40" } }}>
-                {selectedFile ? `📎 ${selectedFile.name}` : "+ Upload Document (Optional)"}
-                <input type="file" hidden onChange={(e) => { if (e.target.files[0]) { setSelectedFile(e.target.files[0]); } }} />
-              </Button>
-              {selectedFile && ( <Button size="small" onClick={() => setSelectedFile(null)} sx={{ color: "#B3423A", textTransform: "none", mt: 1, fontFamily: fontBody, fontWeight: 500 }}>Remove File</Button> )}
             </Grid>
             <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 4 }}>
               <Button onClick={() => { setShowAddPerson(false); setAddPersonError(""); setSelectedFile(null); setNewPersonData({ first_name: "", last_name: "", email: "", phone_number: "", emergency_contact_name: "", emergency_contact_phone: "", health_concerns: "", person_type: "Youth", date_of_birth: "", member_id: "", permission_slip: false, gender: "", address: "", city: "", zip_code: "" }); }} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
