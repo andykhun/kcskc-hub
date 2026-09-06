@@ -274,14 +274,12 @@ export default function People() {
           </CardContent>
         </Card>
 
-        {/* Create/Edit Form Component */}
         <PersonFormDialog 
           open={showForm} onClose={() => { setShowForm(false); setEditingPerson(null); }}
           onSuccess={() => { setShowForm(false); setEditingPerson(null); loadPeople(); }}
           editingPerson={editingPerson} setSnackbar={setSnackbar} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx}
         />
 
-        {/* Details Dialog Component */}
         <PersonDetailsDialog detailsPerson={detailsPerson} onClose={() => setDetailsPerson(null)} setSnackbar={setSnackbar} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} fontMono={fontMono} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx} />
 
         <DebouncedSearchInput searchTerm={searchTerm} setSearchTerm={setSearchTerm} sx={{ mb: 3, ...textFieldSx }} />
@@ -456,9 +454,6 @@ export default function People() {
   );
 }
 
-// ------------------------------------------
-// ISOLATED DETAILS DIALOG
-// ------------------------------------------
 function PersonDetailsDialog({ detailsPerson, onClose, setSnackbar, palette, fontBody, fontDisplay, fontMono, sectionLabelSx, textFieldSx }) {
   const [personDocuments, setPersonDocuments] = useState([]);
   const [detailsFile, setDetailsFile] = useState(null);
@@ -595,9 +590,6 @@ function FastTextField({ value, onChange, name, ...props }) {
   );
 }
 
-// ------------------------------------------
-// ISOLATED PERSON FORM COMPONENT
-// ------------------------------------------
 function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar, palette, fontBody, fontDisplay, sectionLabelSx, textFieldSx }) {
   const [formData, setFormData] = useState(emptyFormData);
   const [errors, setErrors] = useState({});

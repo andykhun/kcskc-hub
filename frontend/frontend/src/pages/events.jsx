@@ -410,6 +410,21 @@ export default function Events() {
           </DialogContent>
         </Dialog>
 
+        <Dialog open={bulkDeleteConfirmOpen} onClose={() => !isBulkDeleting && setBulkDeleteConfirmOpen(false)} PaperProps={{ sx: { borderRadius: 3 } }}>
+          <DialogContent sx={{ p: 4 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Delete {selectedIds.size} {selectedIds.size === 1 ? "Event" : "Events"}</Typography>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>
+              Are you sure you want to move <Box component="span" sx={{ fontWeight: 700 }}>{selectedIds.size}</Box> {selectedIds.size === 1 ? "event" : "events"} to the Trash?
+            </Typography>
+            <Stack direction="row" spacing={1.5} justifyContent="flex-end">
+              <Button disabled={isBulkDeleting} onClick={() => setBulkDeleteConfirmOpen(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+              <Button disabled={isBulkDeleting} variant="contained" onClick={handleBulkDelete} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>
+                {isBulkDeleting ? "Moving..." : "Move to Trash"}
+              </Button>
+            </Stack>
+          </DialogContent>
+        </Dialog>
+
         <Dialog open={importDialogOpen} onClose={() => setImportDialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
           <DialogContent sx={{ p: 4 }}>
             <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Migrate Events</Typography>
@@ -432,9 +447,6 @@ export default function Events() {
   );
 }
 
-// ------------------------------------------
-// EVENT DETAILS DIALOG & FORM COMPONENTS
-// ------------------------------------------
 function EventDetailsDialog({ detailsEvent, onClose, onSuccess, palette, fontBody, fontDisplay, fontMono, sectionLabelSx, textFieldSx }) {
   const [detailsDraft, setDetailsDraft] = useState("");
   const [detailsAttendance, setDetailsAttendance] = useState([]);
