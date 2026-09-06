@@ -28,7 +28,7 @@ import {
   Box, Card, CardContent, Typography, Button, IconButton, TextField,
   Select, MenuItem, FormControl, Stack, Divider, Dialog,
   DialogContent, Grid, Snackbar, Alert, Chip, CircularProgress,
-  ToggleButton, ToggleButtonGroup
+  ToggleButton, ToggleButtonGroup, Pagination
 } from "@mui/material";
 
 const palette = {
@@ -149,6 +149,9 @@ export default function People() {
 
   const [hardDeleteTarget, setHardDeleteTarget] = useState(null); 
 
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+
   async function handleHardDelete(id) {
     try {
         await hardDeletePerson(id);
@@ -160,16 +163,31 @@ export default function People() {
   }
 
   useEffect(() => { 
-    loadPeople(); 
-    loadDeletedPeople();
-  }, []);
+    if (viewMode === "active") {
+      loadPeople(); 
+    } else {
+      loadDeletedPeople(); // Currently loads all trash at once
+    }
+  }, [page, searchTerm, personTypeFilter, viewMode]);
+
+  // Hook B: Automatically jump back to Page 1 if they type a new search or change filters
+  useEffect(() => {
+    setPage(1);
+  }, [searchTerm, personTypeFilter, viewMode]);
 
   async function loadPeople() {
-    setIsLoading(true);
-    try { setPeople(await getPeople()); } 
-    catch (error) { console.error(error); } 
-    finally { setIsLoading(false); }
-  }
+  setIsLoading(true);
+  try { 
+    // Fetch using the new parameters
+    const result = await getPeople(page, 50, searchTerm, personTypeFilter); 
+    
+    // IMPORTANT: Set the people to result.data, not just result!
+    setPeople(result.data); 
+    setTotalPages(result.totalPages); 
+  } 
+  catch (error) { console.error(error); } 
+  finally { setIsLoading(false); }
+}
 
   async function loadDeletedPeople() {
     try { setDeletedPeople(await getDeletedPeople()); } 
@@ -391,6 +409,20 @@ export default function People() {
               </Stack>
             );
           })()
+        )}
+
+        {totalPages > 1 && (
+          <Stack alignItems="center" sx={{ mt: 4, mb: 2 }}>
+            <Pagination 
+              count={totalPages} 
+              page={page} 
+              onChange={(event, value) => setPage(value)} 
+              sx={{
+                "& .MuiPaginationItem-root": { fontFamily: fontBody, fontWeight: 600 },
+                "& .Mui-selected": { bgcolor: palette.brass + " !important", color: palette.surface }
+              }}
+            />
+          </Stack>
         )}
 
         <Dialog open={Boolean(selectedPerson)} onClose={() => setSelectedPerson(null)} PaperProps={{ sx: { borderRadius: 3, minWidth: 320 } }}>

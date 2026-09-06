@@ -81,24 +81,52 @@ router.put("/restore/:id", async (req, res) => {
 // STANDARD ROUTES
 // ==========================================
 
-// Get all ACTIVE people
 router.get("/", async (req, res) => {
-    try {
-        const result = await pool.query(
-            `
-            SELECT p.*, COUNT(a.attendance_id)::int AS attendance_count
-            FROM people p
-            LEFT JOIN attendance a ON p.person_id = a.person_id
-            WHERE p.deleted_at IS NULL
-            GROUP BY p.person_id
-            ORDER BY p.last_name ASC, p.first_name ASC;     
-            `
-        );
-        res.json(result.rows);
-    } catch (error) {
-        console.error(error);
-        res.status(500).send("Database error");
+  try {
+    // 1. Grab parameters from the URL (or set defaults)
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 50;
+    const offset = (page - 1) * limit;
+    const search = req.query.search || "";
+    const typeFilter = req.query.type || "All";
+
+    // 2. Build the dynamic WHERE clause
+    let baseQuery = "FROM people WHERE deleted_at IS NULL";
+    const queryParams = [];
+    let paramIndex = 1;
+
+    if (search) {
+      baseQuery += ` AND (first_name ILIKE $${paramIndex} OR last_name ILIKE $${paramIndex})`;
+      queryParams.push(`%${search}%`);
+      paramIndex++;
     }
+
+    if (typeFilter !== "All") {
+      baseQuery += ` AND person_type = $${paramIndex}`;
+      queryParams.push(typeFilter);
+      paramIndex++;
+    }
+
+    // 3. Count the total matching records (so React knows how many pages there are)
+    const countResult = await pool.query(`SELECT COUNT(*) ${baseQuery}`, queryParams);
+    const totalRecords = parseInt(countResult.rows[0].count);
+
+    // 4. Fetch the actual 50 records for this specific page
+    const dataQuery = `SELECT * ${baseQuery} ORDER BY last_name ASC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+    queryParams.push(limit, offset);
+    const dataResult = await pool.query(dataQuery, queryParams);
+
+    // 5. Send it all back
+    res.json({
+      data: dataResult.rows,
+      total: totalRecords,
+      page: page,
+      totalPages: Math.ceil(totalRecords / limit)
+    });
+  } catch (error) {
+    console.error("Error fetching people:", error);
+    res.status(500).send("Database error");
+  }
 });
 
 // Search ACTIVE people
