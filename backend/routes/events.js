@@ -251,18 +251,12 @@ router.post("/bulk-delete", async (req, res) => {
   }
 });
 
-
-// ==========================================
-// GENERIC ROUTES (MUST BE AT THE BOTTOM)
-// ==========================================
-
 router.get("/", async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 50;
     const offset = (page - 1) * limit;
     
-    // Extract filters
     const search = req.query.search || "";
     const status = req.query.status || "All";
     const audience = req.query.audience || "Any";
@@ -288,7 +282,7 @@ router.get("/", async (req, res) => {
       paramIndex++;
     }
     if (service !== "All") {
-      // Casts the array to text to safely search inside it
+      
       baseQuery += ` AND service_type::text ILIKE $${paramIndex}`;
       queryParams.push(`%${service}%`);
       paramIndex++;
@@ -314,7 +308,7 @@ router.get("/", async (req, res) => {
   }
 });
 
-// Get one ACTIVE event
+// Get one event
 router.get("/:id", async (req, res) => {
     try {
         const result = await pool.query(`SELECT * FROM events WHERE event_id = $1 AND deleted_at IS NULL;`, [req.params.id]);
@@ -326,7 +320,7 @@ router.get("/:id", async (req, res) => {
     }
 });
 
-// CREATE AN EVENT
+// Create one event
 router.post("/", async (req, res) => {
     try {
         const { location_place, event_name, event_date, start_time, end_time, event_status, target_audience, service_type, details } = req.body;
@@ -342,7 +336,7 @@ router.post("/", async (req, res) => {
     }
 });
 
-// UPDATE AN EXISTING EVENT
+// Update an existing event
 router.put("/:id", async (req, res) => {
   try {
     const { event_name, location_place, event_date, start_time, end_time, event_status, target_audience, service_type, details } = req.body;
@@ -358,7 +352,7 @@ router.put("/:id", async (req, res) => {
     }
 });
 
-// 🗑️ SOFT DELETE AN EVENT
+// Soft delete an event
 router.delete("/:id", async (req, res) => {
   try {
     const result = await pool.query(`UPDATE events SET deleted_at = NOW() WHERE event_id = $1 RETURNING *;`, [req.params.id]);

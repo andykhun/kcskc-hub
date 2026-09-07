@@ -4,16 +4,14 @@ const pool = require("../db");
 const speakeasy = require("speakeasy");
 const qrcode = require("qrcode");
 
-// 1. Generate a secret and QR code for setup
 router.post("/generate", async (req, res) => {
   try {
-    // req.user comes from your authentication middleware
+    
     const userId = req.user.userId; 
 
     // Generate a secret key
-    const secret = speakeasy.generateSecret({ name: "Staff Archive Portal" });
+    const secret = speakeasy.generateSecret({ name: "KCSKC Staff Portal" });
 
-    // Save the secret temporarily (or permanently, but keep is_2fa_enabled = false until verified)
     await pool.query(
       "UPDATE users SET two_factor_secret = $1 WHERE user_id = $2",
       [secret.base32, userId]
@@ -30,7 +28,7 @@ router.post("/generate", async (req, res) => {
   }
 });
 
-// 2. Verify the first code to lock 2FA in
+//Verify the first code to lock 2FA in
 router.post("/verify-setup", async (req, res) => {
   try {
     const { token } = req.body; // The 6-digit code from user's app
@@ -63,7 +61,7 @@ router.post("/verify-setup", async (req, res) => {
   }
 });
 
-// ADMIN ROUTE: Generate a 2FA QR code for ANY specific user
+// Generate a 2FA QR code for ANY specific user
 router.post("/generate/:userId", async (req, res) => {
   try {
     // Only admins should be able to do this for other users
@@ -91,7 +89,7 @@ router.post("/generate/:userId", async (req, res) => {
   }
 });
 
-// ADMIN ROUTE: Verify the first code and lock in 2FA for a specific user
+// Verify the first code and lock in 2FA for a specific user
 router.post("/verify-setup/:userId", async (req, res) => {
   try {
     if (req.user.role !== "admin") {

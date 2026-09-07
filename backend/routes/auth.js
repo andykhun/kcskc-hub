@@ -3,7 +3,7 @@ const router = express.Router();
 const pool = require("../db");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
-const speakeasy = require("speakeasy"); // Required for verifying 2FA codes
+const speakeasy = require("speakeasy"); 
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
@@ -30,9 +30,6 @@ router.post("/login", async (req, res) => {
       return res.status(401).json({ error: "Invalid email or password" });
     }
 
-    // =========================================================
-    // 👇 NEW 2FA CHECK: PAUSE LOGIN IF 2FA IS ENABLED 👇
-    // =========================================================
     if (user.is_2fa_enabled) {
       return res.json({ 
         require2FA: true, 
@@ -40,7 +37,6 @@ router.post("/login", async (req, res) => {
         message: "Please enter your 2FA code." 
       });
     }
-    // =========================================================
 
     const token = jwt.sign(
       { userId: user.user_id, username: user.username, email: user.email, role: user.role }, 
@@ -66,9 +62,6 @@ router.post("/login", async (req, res) => {
   }
 });
 
-// =========================================================
-// NEW ROUTE: VERIFY 2FA CODE TO COMPLETE LOGIN
-// =========================================================
 router.post("/verify-login-2fa", async (req, res) => {
   try {
     const { userId, token } = req.body;
@@ -96,7 +89,6 @@ router.post("/verify-login-2fa", async (req, res) => {
       return res.status(401).json({ error: "Invalid 2FA code." });
     }
 
-    // Code is valid! Now issue the secure cookie.
     const jwtToken = jwt.sign(
       { userId: user.user_id, username: user.username, email: user.email, role: user.role }, 
       JWT_SECRET, 

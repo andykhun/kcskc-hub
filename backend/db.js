@@ -1,10 +1,10 @@
 const { Pool } = require("pg");
-require("dotenv").config(); // This tells the file to look inside your .env file
+require("dotenv").config(); 
 
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL, // Grabs the Neon link you just added
+  connectionString: process.env.DATABASE_URL, 
   ssl: {
-    rejectUnauthorized: false // This is strictly required for cloud databases!
+    rejectUnauthorized: false 
   }
 });
 

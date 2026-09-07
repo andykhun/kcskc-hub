@@ -18,9 +18,7 @@ function calculateAge(dateOfBirth) {
     return age;
 }
 
-// ==========================================
-// Chronological, collision-safe member ID
-// ==========================================
+// Chronological next member ID
 async function getNextAvailableMemberId() {
     while (true) {
         const seqResult = await pool.query("SELECT nextval('people_member_id_seq') AS id");
@@ -36,10 +34,6 @@ async function getNextAvailableMemberId() {
         }
     }
 }
-
-// ==========================================
-// 🗑️ SETTINGS ROUTES (TRASH & RESTORE)
-// ==========================================
 
 // Get all soft-deleted people (for the Settings Trash page)
 router.get("/trash", async (req, res) => {
@@ -77,20 +71,16 @@ router.put("/restore/:id", async (req, res) => {
     }
 });
 
-// ==========================================
-// STANDARD ROUTES
-// ==========================================
-
 router.get("/", async (req, res) => {
   try {
-    // 1. Grab parameters from the URL (or set defaults)
+    
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 50;
     const offset = (page - 1) * limit;
     const search = req.query.search || "";
     const typeFilter = req.query.type || "All";
 
-    // 2. Build the dynamic WHERE clause
+   
     let baseQuery = "FROM people WHERE deleted_at IS NULL";
     const queryParams = [];
     let paramIndex = 1;
@@ -107,16 +97,13 @@ router.get("/", async (req, res) => {
       paramIndex++;
     }
 
-    // 3. Count the total matching records (so React knows how many pages there are)
     const countResult = await pool.query(`SELECT COUNT(*) ${baseQuery}`, queryParams);
     const totalRecords = parseInt(countResult.rows[0].count);
 
-    // 4. Fetch the actual 50 records for this specific page
     const dataQuery = `SELECT * ${baseQuery} ORDER BY last_name ASC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
     queryParams.push(limit, offset);
     const dataResult = await pool.query(dataQuery, queryParams);
 
-    // 5. Send it all back
     res.json({
       data: dataResult.rows,
       total: totalRecords,
@@ -129,7 +116,7 @@ router.get("/", async (req, res) => {
   }
 });
 
-// Search ACTIVE people
+// Search people
 router.get("/search", async (req, res) => {
     try {
         const { q } = req.query;
@@ -155,7 +142,7 @@ router.get("/search", async (req, res) => {
     }
 });
 
-// QR token look up (ACTIVE only)
+// QR token look up 
 router.get("/qr/:token", async (req, res) => {
   try {
     const { token } = req.params;
@@ -172,7 +159,7 @@ router.get("/qr/:token", async (req, res) => {
   }
 });
 
-// Get one ACTIVE person
+// Get one person
 router.get("/:id", async (req, res) => {
     try {
         const { id } = req.params;
@@ -196,7 +183,7 @@ router.get("/:id", async (req, res) => {
 });
 
 
-// CREATE A PERSON
+// Create a person
 router.post("/", async (req, res) => {
     try {
         const data = req.body;
@@ -221,7 +208,7 @@ router.post("/", async (req, res) => {
     }
 });
 
-// UPDATE A PERSON
+// Update a person
 router.put("/:id", async (req, res) => {
     try {
         const { id } = req.params;
@@ -257,9 +244,7 @@ router.put("/:id", async (req, res) => {
     }
 });
 
-// ==========================================
-// BULK IMPORT CSV
-// ==========================================
+// Bulk Import CSV
 router.post("/bulk", async (req, res) => {
     try {
         const { peopleList } = req.body;
@@ -321,7 +306,6 @@ router.post("/bulk", async (req, res) => {
             const city = safePerson["city"] || null;
             const zipCode = safePerson["postal code"] || safePerson.zip_code || null;
 
-            // Duplicate check now explicitly ignores people in the trash
             const checkExist = await pool.query(
                 `SELECT person_id FROM people WHERE ((first_name ILIKE $1 AND last_name ILIKE $2) OR ($3::text IS NOT NULL AND email = $3)) AND deleted_at IS NULL`,
                 [firstName, lastName, email]
@@ -361,14 +345,11 @@ router.post("/bulk", async (req, res) => {
     }
 });
 
-// ==========================================
-// 🗑️ SOFT DELETE A PERSON
-// ==========================================
+// Soft delete a person
 router.delete("/:id", async (req, res) => {
   try {
     const { id } = req.params;
 
-    // We no longer delete documents or attendance here! We preserve them.
     const result = await pool.query(
       `UPDATE people SET deleted_at = NOW() WHERE person_id = $1 RETURNING *;`,
       [id]
@@ -385,20 +366,15 @@ router.delete("/:id", async (req, res) => {
   }
 });
 
-// ==========================================
-// 💥 HARD DELETE A PERSON (From Trash)
-// ==========================================
+// Hard delete a person from trash
 router.delete("/trash/:id", async (req, res) => {
   try {
     const { id } = req.params;
     
-    // 2. Permanently delete their permission slips
     await pool.query(`DELETE FROM permission_slips WHERE person_id = $1;`, [id]);
     
-    // 3. Permanently delete their attendance
     await pool.query(`DELETE FROM attendance WHERE person_id = $1;`, [id]);
     
-    // 4. Permanently delete the person
     const result = await pool.query(
       `DELETE FROM people WHERE person_id = $1 RETURNING *;`,
       [id]
@@ -415,9 +391,7 @@ router.delete("/trash/:id", async (req, res) => {
   }
 });
 
-// ==========================================
-// 🗑️ BULK SOFT DELETE MULTIPLE PEOPLE
-// ==========================================
+// Bulk soft delete
 router.post("/bulk-delete", async (req, res) => {
   try {
     const { ids } = req.body;
@@ -426,7 +400,6 @@ router.post("/bulk-delete", async (req, res) => {
       return res.status(400).json({ message: "No person IDs provided." });
     }
 
-    // We no longer delete documents or attendance here! We preserve them.
     const result = await pool.query(
       `UPDATE people SET deleted_at = NOW() WHERE person_id = ANY($1::int[]) RETURNING person_id;`,
       [ids]
@@ -444,30 +417,7 @@ router.post("/bulk-delete", async (req, res) => {
   }
 });
 
-// UPGRADE: Save a document URL to a specific person
-router.patch("/:id/document", async (req, res) => {
-    try {
-        const { id } = req.params;
-        const { documentUrl } = req.body;
-
-        if (!documentUrl) return res.status(400).json({ message: "No document URL provided" });
-
-        const result = await pool.query(
-            `UPDATE people SET document_url = $1 WHERE person_id = $2 RETURNING *;`,
-            [documentUrl, id]
-        );
-
-        if (result.rows.length === 0) return res.status(404).json({ message: "Person not found" });
-        res.json({ message: "Document linked successfully!", person: result.rows[0] });
-    } catch (error) {
-        console.error("Database error linking document:", error);
-        res.status(500).json({ message: "Failed to link document in database" });
-    }
-});
-
-// ==========================================
-// EXPORT ACTIVE PEOPLE TO CSV FORMAT
-// ==========================================
+// Export people to CSV format
 router.get("/export/csv-data", async (req, res) => {
     try {
         const result = await pool.query("SELECT * FROM people WHERE deleted_at IS NULL ORDER BY last_name, first_name");

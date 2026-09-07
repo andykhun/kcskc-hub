@@ -140,7 +140,6 @@ router.get("/:id", async (req, res) => {
     }
 });
 
-// Change your existing router.post("/", ...) to this, OR add a router.post("/scan", ...):
 router.post(["/", "/scan"], async (req, res) => {
     try {
         const { qr_token, event_id, additional_services } = req.body;
@@ -197,7 +196,7 @@ router.post(["/", "/scan"], async (req, res) => {
     }
 });
 
-// NEW: Update an existing attendance record (to add tags after check-in)
+// Update an existing attendance record 
 router.put("/:id", async (req, res) => {
     try {
         const { id } = req.params;

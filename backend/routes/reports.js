@@ -2,9 +2,7 @@ const express = require("express");
 const router = express.Router();
 const pool = require("../db");
 
-// ==========================================
-// REPORT 1: MIDD CORE Data
-// ==========================================
+// Midd Core Data
 router.get("/midd-export", async (req, res) => {
     try {
         const { startDate, endDate } = req.query;
@@ -59,9 +57,7 @@ router.get("/midd-export", async (req, res) => {
     }
 });
 
-// ==========================================
-// REPORT 2: HS 5 - Senior Villages
-// ==========================================
+// Senior Villages
 router.get("/senior-villages-export", async (req, res) => {
     try {
         const { startDate, endDate } = req.query;
@@ -157,9 +153,7 @@ router.get("/senior-villages-export", async (req, res) => {
     }
 });
 
-// ==========================================
-// REPORT 3: Caregiver Support
-// ==========================================
+// Caregiver Support
 router.get("/caregiver-support-export", async (req, res) => {
     try {
         const { startDate, endDate } = req.query;

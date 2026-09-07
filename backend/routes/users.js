@@ -1,13 +1,9 @@
 const express = require("express");
 const router = express.Router();
 const pool = require("../db");
-const bcrypt = require("bcrypt"); // Required for hashing!
+const bcrypt = require("bcrypt"); 
 
-// ==========================================
-// 🗑️ SETTINGS ROUTES (TRASH & RESTORE) - MUST BE AT TOP
-// ==========================================
-
-// GET all soft-deleted users
+// Get all soft-deleted users
 router.get("/trash", async (req, res) => {
     try {
         const result = await pool.query(
@@ -20,7 +16,7 @@ router.get("/trash", async (req, res) => {
     }
 });
 
-// RESTORE a soft-deleted user (ADMIN ONLY)
+// Restore a soft-deleted user (admin only)
 router.put("/restore/:id", async (req, res) => {
     try {
         if (req.user.role !== "admin") {
@@ -38,7 +34,7 @@ router.put("/restore/:id", async (req, res) => {
     }
 });
 
-// HARD DELETE a user (ADMIN ONLY)
+// Hard Delete a user (admin only)
 router.delete("/trash/:id", async (req, res) => {
     try {
         if (req.user.role !== "admin") {
@@ -53,11 +49,7 @@ router.delete("/trash/:id", async (req, res) => {
     }
 });
 
-// ==========================================
-// STANDARD ROUTES
-// ==========================================
-
-// GET all ACTIVE users (Accessible to any logged-in staff member)
+// Get all active users (Accessible to any logged-in staff member)
 router.get("/", async (req, res) => {
     try {
         const allUsers = await pool.query(
@@ -89,7 +81,7 @@ router.get("/:id", async (req, res) => {
     }
 });
 
-// CREATE a new user (ADMIN ONLY)
+// Create a new user (admin only)
 router.post("/", async (req, res) => {
     try {
         if (req.user.role !== "admin") {
@@ -133,7 +125,7 @@ router.post("/", async (req, res) => {
     }
 });
 
-// EDIT a user's details (ADMIN ONLY)
+// Edit a user's details (admin only)
 router.put("/:id", async (req, res) => {
     try {
         if (req.user.role !== "admin") {
@@ -167,7 +159,7 @@ router.put("/:id", async (req, res) => {
     }
 });
 
-// Reset a user's password securely (ADMIN ONLY)
+// Reset a user's password securely (admin only)
 router.patch("/:id/password", async (req, res) => {
     try {
         if (req.user.role !== "admin") {
@@ -200,7 +192,7 @@ router.patch("/:id/password", async (req, res) => {
     }
 });
 
-// SOFT DELETE a user (ADMIN ONLY)
+// Soft Delete a user (admin only)
 router.delete("/:id", async (req, res) => {
     try {
         if (req.user.role !== "admin") {

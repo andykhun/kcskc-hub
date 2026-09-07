@@ -3,7 +3,6 @@ const pool = require("./db");
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
 const path = require("path");
-// 👇 1. IMPORT SECURITY PACKAGES 👇
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 
@@ -25,7 +24,6 @@ const PORT = process.env.PORT || 3000;
 
 app.use(helmet());
 
-// EXISTING CORS CONFIGURATION
 const allowedOrigins = [
     "http://localhost:5173", 
     "http://192.168.68.69:5173",
@@ -45,13 +43,9 @@ app.use(cors({
     credentials: true
 }));
 
-// Raised from Express's 100kb default so large bulk-import payloads
-// (e.g. ~2000 people or activities as JSON) don't get rejected before
-// they even reach the route handlers.
 app.use(express.json({ limit: "20mb" }));
 app.use(cookieParser());
 
-// 👇 3. APPLY RATE LIMITING 👇
 const globalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
     max: 300, // Max requests per IP
@@ -59,14 +53,10 @@ const globalLimiter = rateLimit({
 });
 app.use(globalLimiter); 
 
-// ---------------------------------------------------------
-// PUBLIC ROUTES
-// ---------------------------------------------------------
+// Public Routes
 app.use("/auth", authRoutes); 
 
-// ---------------------------------------------------------
-// PROTECTED ROUTES (Updated to accept both /route and /api/route)
-// ---------------------------------------------------------
+// Protected Routes
 app.use(["/people", "/api/people"], authenticateToken, peopleRoutes);
 app.use(["/events", "/api/events"], authenticateToken, eventRoutes);
 app.use(["/attendance", "/api/attendance"], authenticateToken, attendanceRoutes);
