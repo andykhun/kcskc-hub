@@ -30,7 +30,7 @@ import {
   Box, Card, CardContent, Typography, Button, IconButton, TextField,
   Select, MenuItem, FormControl, InputLabel, Stack, Divider, Chip, Grid,
   Dialog, DialogContent, InputAdornment, ToggleButton, ToggleButtonGroup, Checkbox, ListItemText,
-  FormControlLabel, Switch, Snackbar, Alert, CircularProgress
+  FormControlLabel, Switch, Snackbar, Alert, CircularProgress, Pagination
 } from "@mui/material";
 
 // Calendar
@@ -145,15 +145,32 @@ export default function Events() {
   const [importFeedback, setImportFeedback] = useState(null);
   const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "error" });
 
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);    
+
   useEffect(() => { 
+  if (viewMode === "active") {
     loadEvents(); 
+  } else {
     loadDeletedEvents();
-  }, []);
+  }
+}, [page, searchTerm, statusFilter, audienceFilter, serviceTypeFilter, viewMode]);
+
+// Reset to Page 1 when any filter changes
+useEffect(() => {
+  setPage(1);
+}, [searchTerm, statusFilter, audienceFilter, serviceTypeFilter, viewMode]);
 
   async function loadEvents() {
     setIsLoading(true);
-    try { setEvents(await getEvents()); } catch (error) { console.error(error); } finally { setIsLoading(false); }
-  }
+    try { 
+        const result = await getEvents(page, 50, searchTerm, statusFilter, audienceFilter, serviceTypeFilter); 
+        setEvents(result.data); 
+        setTotalPages(result.totalPages); 
+    } 
+    catch (error) { console.error(error); } 
+    finally { setIsLoading(false); }
+}
 
   async function loadDeletedEvents() {
     try { setDeletedEvents(await getDeletedEvents()); } catch (error) { console.error(error); }
@@ -392,6 +409,20 @@ export default function Events() {
               )}
             </CardContent>
           </Card>
+        )}
+
+        {totalPages > 1 && viewMode === "active" && displayMode === "list" && (
+            <Stack alignItems="center" sx={{ mt: 4 }}>
+                <Pagination 
+                count={totalPages} 
+                page={page} 
+                onChange={(event, value) => setPage(value)} 
+                sx={{
+                    "& .MuiPaginationItem-root": { fontFamily: fontBody, fontWeight: 600 },
+                    "& .Mui-selected": { bgcolor: palette.brass + " !important", color: palette.surface }
+                }}
+                />
+            </Stack>
         )}
 
         <Dialog open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} PaperProps={{ sx: { borderRadius: 3 } }}>

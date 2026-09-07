@@ -1,20 +1,18 @@
 import api from "./api";
 
-export async function getEvents() {
+export async function getEvents(page = 1, limit = 50, search = "", status = "All", audience = "Any", service = "All") {
   try {
-    // 1. Always try to fetch fresh data from the server first
-    const response = await api.get("/events");
+    const response = await api.get(`/events?page=${page}&limit=${limit}&search=${search}&status=${status}&audience=${audience}&service=${service}`);
     
-    // 2. If successful, update the offline backup
-    localStorage.setItem("offline_events", JSON.stringify(response.data));
+    localStorage.setItem("offline_events_paginated", JSON.stringify(response.data));
+    
+    // Return the whole pagination object
     return response.data;
-    
   } catch (error) {
-    // 3. If the network fails (Airplane mode, bad cell service), use the backup
     console.warn("Network unreachable. Loading events from offline cache.");
-    const cachedData = localStorage.getItem("offline_events");
+    const cachedData = localStorage.getItem("offline_events_paginated");
     
-    return cachedData ? JSON.parse(cachedData) : [];
+    return cachedData ? JSON.parse(cachedData) : { data: [], total: 0, page: 1, totalPages: 1 };
   }
 }
 

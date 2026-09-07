@@ -256,18 +256,62 @@ router.post("/bulk-delete", async (req, res) => {
 // GENERIC ROUTES (MUST BE AT THE BOTTOM)
 // ==========================================
 
-// Get all ACTIVE events
 router.get("/", async (req, res) => {
-    try {
-        await pool.query(
-            `UPDATE events SET event_status = 'Completed' WHERE event_status = 'Scheduled' AND (event_date < CURRENT_DATE OR (event_date = CURRENT_DATE AND COALESCE(end_time, start_time) < LOCALTIME)) AND deleted_at IS NULL;`
-        );
-        const allEvents = await pool.query(`SELECT * FROM events WHERE deleted_at IS NULL ORDER BY event_date DESC, start_time DESC;`);
-        res.json(allEvents.rows);
-    } catch (err) {
-        console.error("Error fetching/updating events:", err.message);
-        res.status(500).send("Server Error");
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 50;
+    const offset = (page - 1) * limit;
+    
+    // Extract filters
+    const search = req.query.search || "";
+    const status = req.query.status || "All";
+    const audience = req.query.audience || "Any";
+    const service = req.query.service || "All";
+
+    let baseQuery = "FROM events WHERE deleted_at IS NULL";
+    const queryParams = [];
+    let paramIndex = 1;
+
+    if (search) {
+      baseQuery += ` AND event_name ILIKE $${paramIndex}`;
+      queryParams.push(`%${search}%`);
+      paramIndex++;
     }
+    if (status !== "All") {
+      baseQuery += ` AND event_status = $${paramIndex}`;
+      queryParams.push(status);
+      paramIndex++;
+    }
+    if (audience !== "Any") {
+      baseQuery += ` AND target_audience = $${paramIndex}`;
+      queryParams.push(audience);
+      paramIndex++;
+    }
+    if (service !== "All") {
+      // Casts the array to text to safely search inside it
+      baseQuery += ` AND service_type::text ILIKE $${paramIndex}`;
+      queryParams.push(`%${service}%`);
+      paramIndex++;
+    }
+
+    const countResult = await pool.query(`SELECT COUNT(*) ${baseQuery}`, queryParams);
+    const totalRecords = parseInt(countResult.rows[0].count);
+
+    // Order by newest events first
+    const dataQuery = `SELECT * ${baseQuery} ORDER BY event_date DESC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+    queryParams.push(limit, offset);
+    const dataResult = await pool.query(dataQuery, queryParams);
+
+    res.json({
+      data: dataResult.rows,
+      total: totalRecords,
+      page: page,
+      totalPages: Math.ceil(totalRecords / limit)
+    });
+  } catch (error) {
+    console.error("Error fetching events:", error);
+    res.status(500).send("Database error");
+  }
 });
 
 // Get one ACTIVE event
