@@ -295,14 +295,14 @@ function Attendance() {
   });
 
   async function loadEvents() {
-    const data = await getEvents();
-    setEvents(data);
-  }
+  const data = await getEvents();
+  setEvents(data.data || data.events || data); 
+}
 
   async function loadPeople() {
-    const data = await getPeople();
-    setPeople(data);
-  }
+  const data = await getPeople();
+  setPeople(data.data || data.people || data);
+}
 
   async function loadAttendance() {
     if (!selectedEvent) {
