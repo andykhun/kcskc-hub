@@ -131,6 +131,12 @@ function QuickAction({ icon, label, onClick }) {
   );
 }
 
+function formatLocalDisplayDate(dbDateString) {
+  if (!dbDateString) return "";
+  const [year, month, day] = dbDateString.split("T")[0].split("-");
+  return `${month}/${day}/${year}`;
+}
+
 function Dashboard() {
   const navigate = useNavigate();
 
@@ -340,7 +346,7 @@ function Dashboard() {
 
                         <Stack spacing={0.5} sx={{ mt: 1 }}>
                           <Typography sx={{ fontFamily: fontDisplay, fontSize: 16, color: palette.ink }}>
-                            {new Date(event.event_date).toLocaleDateString()}
+                            {formatLocalDisplayDate(event.event_date)}
                           </Typography>
                           <Typography sx={{ fontFamily: fontDisplay, fontSize: 16, color: palette.brass }}>
                             {new Date(`1970-01-01T${event.start_time}`).toLocaleTimeString([], {
@@ -466,11 +472,7 @@ function Dashboard() {
                             mr: 6,
                           }}
                         >
-                          {new Date(event.event_date).toLocaleDateString("en-US", {
-                            month: "2-digit",
-                            day: "2-digit",
-                            year: "2-digit",
-                          })}
+                          {formatLocalDisplayDate(event.event_date)}
                         </Typography>
 
                         <Typography
