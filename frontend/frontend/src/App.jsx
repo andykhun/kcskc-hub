@@ -1,7 +1,8 @@
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from "react-router-dom";
+import { CssBaseline } from "@mui/material";
 
 import NavigationBar from "./components/NavigationBar";
-import ProtectedRoute from "./components/ProtectedRoute"; // Make sure this path is correct!
+import ProtectedRoute from "./components/ProtectedRoute"; 
 
 import Dashboard from "./pages/dashboard";
 import Events from "./pages/events";
@@ -12,15 +13,12 @@ import Login from "./pages/Login";
 import Users from "./pages/users";
 import Reports from './pages/Reports';
 
-// 1. Create a Layout that includes the NavigationBar and the ProtectedRoute logic
 function ProtectedLayout() {
   return (
     <ProtectedRoute>
-      {/* FIX: Added flexDirection: "column" so the page content goes under the navbar */}
       <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
         <NavigationBar />
         <div style={{ flex: 1, width: "100%" }}>
-          {/* Outlet tells React Router where to render the nested routes (Dashboard, Events, etc.) */}
           <Outlet /> 
         </div>
       </div>
@@ -31,11 +29,10 @@ function ProtectedLayout() {
 function App() {
   return (
     <BrowserRouter>
+    <CssBaseline />
       <Routes>
-        {/* PUBLIC ROUTE: The Login page gets its own full screen, NO Navigation Bar */}
         <Route path="/login" element={<Login />} />
 
-        {/* PROTECTED ROUTES: Everything inside here goes through the ProtectedLayout */}
         <Route element={<ProtectedLayout />}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/dashboard" element={<Dashboard />} />
@@ -47,7 +44,6 @@ function App() {
           <Route path="/Reports" element={<Reports/>} />
         </Route>
 
-        {/* FALLBACK: Any random URL typed by a user will redirect to Login */}
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     </BrowserRouter>

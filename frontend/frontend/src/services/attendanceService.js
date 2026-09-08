@@ -19,7 +19,6 @@ export async function getAttendanceByEvent(eventId) {
   return response.data;
 }
 
-// Updates additional services for a specific attendance record
 export const updateAttendance = async (attendanceId, additionalServices) => {
     const response = await api.put(`/attendance/${attendanceId}`, {
         additional_services: additionalServices

@@ -21,14 +21,13 @@ function Login() {
   const [password, setPassword] = useState("");
   const [twoFactorToken, setTwoFactorToken] = useState("");
   
-  // New 2FA states
   const [needs2FA, setNeeds2FA] = useState(false);
   const [userId, setUserId] = useState(null);
 
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
-  // 1. Handle initial email/password submit
+  // Handle initial email/password submit
   async function handleLogin(e) {
     e.preventDefault();
     setError("");
@@ -56,7 +55,7 @@ function Login() {
     }
   }
 
-  // 2. Handle submitting the 6-digit 2FA code
+  // Handle submitting the 6-digit 2FA code
   async function handleVerify2FA(e) {
     e.preventDefault();
     setError("");
@@ -81,7 +80,7 @@ function Login() {
     <Box sx={{ background: palette.paper, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", p: 2 }}>
       <Box sx={{ maxWidth: 420, width: "100%" }}>
         
-        {/* Header Branding Card */}
+        {/* Header */}
         <Card sx={{ mb: 3, borderRadius: 3, bgcolor: palette.ink, color: "#fff", boxShadow: "none", position: "relative", overflow: "hidden" }}>
           <Box sx={{ position: "absolute", top: 0, left: 0, width: 4, height: "100%", bgcolor: palette.brass }} />
           <CardContent sx={{ py: 3, px: 3.5 }}>

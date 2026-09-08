@@ -28,7 +28,6 @@ export default defineConfig({
       }
     })
   ],
-  // ADD THIS NEW RESOLVE BLOCK:
   resolve: {
     dedupe: ['react', 'react-dom']
   }

@@ -1,4 +1,3 @@
-// File location: frontend/src/services/offlineStorage.js
 import { openDB } from 'idb';
 
 const dbPromise = openDB('qr-scanner-db', 1, {

@@ -166,11 +166,11 @@ export default function People() {
     if (viewMode === "active") {
       loadPeople(); 
     } else {
-      loadDeletedPeople(); // Currently loads all trash at once
+      loadDeletedPeople(); 
     }
   }, [page, searchTerm, personTypeFilter, viewMode]);
 
-  // Hook B: Automatically jump back to Page 1 if they type a new search or change filters
+  // Automatically jump back to Page 1 if they type a new search or change filters
   useEffect(() => {
     setPage(1);
   }, [searchTerm, personTypeFilter, viewMode]);
@@ -178,10 +178,8 @@ export default function People() {
   async function loadPeople() {
   setIsLoading(true);
   try { 
-    // Fetch using the new parameters
     const result = await getPeople(page, 50, searchTerm, personTypeFilter); 
     
-    // IMPORTANT: Set the people to result.data, not just result!
     setPeople(result.data); 
     setTotalPages(result.totalPages); 
   } 

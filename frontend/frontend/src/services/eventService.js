@@ -6,7 +6,6 @@ export async function getEvents(page = 1, limit = 50, search = "", status = "All
     
     localStorage.setItem("offline_events_paginated", JSON.stringify(response.data));
     
-    // Return the whole pagination object
     return response.data;
   } catch (error) {
     console.warn("Network unreachable. Loading events from offline cache.");

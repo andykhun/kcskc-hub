@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Box, Card, CardContent, Typography, Button, TextField, Stack, CircularProgress, Grid } from "@mui/material";
 import DownloadIcon from "@mui/icons-material/Download";
 import AssessmentIcon from "@mui/icons-material/Assessment";
-import ElderlyIcon from "@mui/icons-material/Elderly"; // Added a new icon for the Senior report
+import ElderlyIcon from "@mui/icons-material/Elderly"; 
 import VolunteerActivismIcon from "@mui/icons-material/VolunteerActivism";
 import api from "../services/api";
 
@@ -18,11 +18,11 @@ const sectionLabelSx = { fontFamily: fontBody, fontSize: 11, fontWeight: 600, le
 const textFieldSx = { "& .MuiInputBase-input": { fontFamily: fontBody }, "& .MuiOutlinedInput-notchedOutline": { borderColor: palette.rule }, "& .MuiOutlinedInput-root": { borderRadius: 1.5 } };
 
 function Reports() {
-  const [downloading, setDownloading] = useState(null); // Track which report is downloading
+  const [downloading, setDownloading] = useState(null); 
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
 
-  // Universal download function to keep code clean
+  // Universal download function
   const handleDownload = async (endpoint, filename, reportId) => {
     if (!startDate || !endDate) return alert("Please select a date range.");
     

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-// 1. REPLACED HTML5 SCANNER WITH THE MODERN YUDIEL SCANNER
+
 import { Scanner } from "@yudiel/react-qr-scanner";
 import { createEvent, getEvents } from "../services/eventService";
 import { getPeople, getPersonByQR, createPerson } from "../services/peopleService";
@@ -99,7 +99,6 @@ function Attendance() {
   const [scannerStarted, setScannerStarted] = useState(false);
   const [attendance, setAttendance] = useState([]);
   
-  // 2. ADDED UI STATE FOR THE SCANNER OVERLAY
   const [scanLock, setScanLock] = useState(false); 
   const [isRearCamera, setIsRearCamera] = useState(true);
 
@@ -171,7 +170,7 @@ function Attendance() {
   // Safely format DB dates without triggering JavaScript timezone shifts
   function formatLocalDisplayDate(dbDateString) {
   if (!dbDateString) return "";
-    // Isolate the YYYY-MM-DD part, ignoring the UTC 'Z' timezone data
+
     const [year, month, day] = dbDateString.split("T")[0].split("-");
     // Format as M/D/YYYY
     return `${parseInt(month)}/${parseInt(day)}/${year}`;
@@ -323,7 +322,6 @@ function Attendance() {
   }, [location.state]);
 
   // Trigger background sync on mount and whenever the internet reconnects
-  // Trigger background sync and wake up the scanner on reconnection
   useEffect(() => {
     async function triggerSync() {
       if (navigator.onLine) {
@@ -332,10 +330,9 @@ function Attendance() {
       }
     }
 
-    // 1. Sync immediately on load if online
     triggerSync();
 
-    // 2. Listen for network reconnection (Airplane mode toggled OFF)
+    // Listen for network reconnection (Airplane mode toggled OFF)
     const handleOnline = async () => {
       console.log("🌐 Internet restored: Syncing offline scans & resetting scanner...");
       await triggerSync();
@@ -346,7 +343,6 @@ function Attendance() {
         severity: "success"
       });
 
-      // 👇 AUTOMATICALLY WAKE UP THE SCANNER WITHOUT A REFRESH:
       if (scannerStarted) {
         setScannerStarted(false);
         setTimeout(() => {
@@ -425,7 +421,6 @@ function Attendance() {
 
     if (navigator.vibrate) navigator.vibrate(200);
 
-    // 👇 CHECK OFFLINE STATUS FIRST!
     if (!navigator.onLine) {
       try {
         console.warn("Offline detected. Storing scan locally.");
@@ -470,8 +465,6 @@ function Attendance() {
   const handleError = (error) => {
     console.error("Camera Error:", error);
     
-    // The setTimeout is a React safety trick. It prevents the app from 
-    // crashing if the camera fails while the page is still loading.
     setTimeout(() => {
       setScannerStarted(false); 
       setScanError(true);
@@ -644,7 +637,7 @@ function Attendance() {
           </CardContent>
         </Card>
 
-        {/* 4. THE UPDATED SCANNER UI BLOCK */}
+        {/*Scanner UI*/}
         <Card variant="outlined" sx={{ mb: 2.5, borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
           <CardContent sx={{ p: 3 }}>
             <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Scanner</Typography>
@@ -849,10 +842,7 @@ function Attendance() {
             </Stack>
           </DialogContent>
         </Dialog>
-
-        {/* Removed the old scanMessage dialog as the scanner overlay now handles visual feedback natively */}
-
-      </Box>
+     </Box>
 
       <Dialog open={showQuickCreate} onClose={() => setShowQuickCreate(false)} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
         <DialogContent sx={{ p: 4 }}>

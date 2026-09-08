@@ -31,24 +31,15 @@ import {
   getRecentActivity,
 } from "../services/dashboardService";
 
-// ---------------------------------------------------------------------------
-// Design tokens
-// "Archive ledger": deep ink + warm paper, brass rule accents, serif headers,
-// monospace for anything that reads as a record (numbers, dates, times).
-//
-// Add these once to your index.html <head> (or import via @fontsource):
-// <link rel="preconnect" href="https://fonts.googleapis.com">
-// <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-// ---------------------------------------------------------------------------
 const palette = {
-  ink: "#1E2430",       // primary text, header band
-  inkSoft: "#4A5164",   // secondary text
-  paper: "#F6F4EF",     // page background
-  surface: "#FFFFFF",   // card background
-  brass: "#B8843D",     // primary accent
-  brassSoft: "#EFE2CC", // accent tint
-  sage: "#5C7C5C",      // secondary accent
-  rule: "#E3DFD5",      // borders / dividers
+  ink: "#1E2430",       
+  inkSoft: "#4A5164",   
+  paper: "#F6F4EF",     
+  surface: "#FFFFFF",   
+  brass: "#B8843D",     
+  brassSoft: "#EFE2CC", 
+  sage: "#5C7C5C",      
+  rule: "#E3DFD5",      
 };
 
 const fontDisplay = "'Source Serif 4', Georgia, serif";
@@ -170,7 +161,7 @@ function Dashboard() {
     if (events) {
       const now = new Date();
 
-      // 1. Filter out completed events and past events properly
+      // Filter out completed events and past events properly
       events = events.filter((event) => {
         if (event.event_status === "Completed") return false;
 
@@ -182,7 +173,7 @@ function Dashboard() {
         return eventEnd > now;
       });
 
-      // 2. Sort chronologically
+      // Sort chronologically
       events = events.sort((a, b) => {
         const dateA = a.event_date.split("T")[0];
         const dateB = b.event_date.split("T")[0];
@@ -198,16 +189,15 @@ function Dashboard() {
     setRecentActivity(activity ?? []);
   }
 
-  // Ensure we compare apples to apples by using local YYYY-MM-DD
   const todayDateObj = new Date();
   const todayStr = `${todayDateObj.getFullYear()}-${String(todayDateObj.getMonth() + 1).padStart(2, '0')}-${String(todayDateObj.getDate()).padStart(2, '0')}`;
 
-  // Grab ONLY today's events for the top banner
+  // Grab only today's events for the top banner
   const todaysEvents = upcomingEvents.filter((event) => {
     return event.event_date.split("T")[0] === todayStr;
   });
 
-  // Grab STRICTLY future events for the bottom list (so today's don't duplicate)
+  // Grab strictly future events for the bottom list (so today's don't duplicate)
   const strictlyUpcomingEvents = upcomingEvents.filter((event) => {
     return event.event_date.split("T")[0] > todayStr;
   });
@@ -227,7 +217,7 @@ function Dashboard() {
         }}
       >
         <Box sx={{ position: "absolute", top: 0, left: 0, width: 4, height: "100%", bgcolor: palette.brass }} />
-        {/* Responsive padding: smaller on mobile (py: 3, px: 2), larger on desktop (py: 5, px: 4) */}
+        
         <CardContent sx={{ py: { xs: 3, md: 5 }, px: { xs: 2, md: 4 } }}>
           {/* Responsive spacing between logo and text */}
           <Stack direction="row" alignItems="center" spacing={{ xs: 2, md: 3 }}>
@@ -287,8 +277,6 @@ function Dashboard() {
                 })}
               </Typography>
             </Box>
-
-            {/* Pushes the logout button all the way to the right */}
           </Stack>
         </CardContent>
       </Card>
@@ -313,7 +301,7 @@ function Dashboard() {
         </Grid>
       </Grid>
 
-      {/* Today's event (left) + right sidebar: quick actions, upcoming events, recent activity */}
+      {/* Today's event + right sidebar: quick actions, upcoming events, recent activity */}
       <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, md: 8 }}>
           <Card
@@ -381,7 +369,7 @@ function Dashboard() {
                             })
                           }
                           sx={{
-                            mt: 2, // Added top margin so it doesn't touch the location text
+                            mt: 2, 
                             borderRadius: 1.5,
                             bgcolor: palette.ink,
                             textTransform: "none",
@@ -426,7 +414,6 @@ function Dashboard() {
                 Upcoming Events
               </Typography>
 
-              {/* CHANGE 1: Use strictlyUpcomingEvents here */}
               {strictlyUpcomingEvents.length === 0 ? (
                 <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14 }}>
                   Nothing scheduled.
@@ -434,7 +421,6 @@ function Dashboard() {
               ) : (
                 <Stack divider={<Divider sx={{ borderColor: palette.rule }} />}>
                   
-                  {/* CHANGE 2: Use strictlyUpcomingEvents here as well */}
                   {strictlyUpcomingEvents.map((event) => (
                     <Stack
                       key={event.event_id}
@@ -443,7 +429,6 @@ function Dashboard() {
                       alignItems="center"
                       sx={{ py: 2 }}
                     >
-                      {/* Left side */}
                       <Box>
                         <Typography
                           sx={{
@@ -516,7 +501,6 @@ function Dashboard() {
           </Card>
         </Grid>
 
-        {/* Right sidebar: quick actions + recent activity, stacked to fill the right side */}
         <Grid size={{ xs: 12, md: 4 }}>
           <Stack spacing={2.5} sx={{ height: "100%" }}>
             <Card

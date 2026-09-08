@@ -1,5 +1,5 @@
 import { getQueue, clearQueue } from './offlineStorage';
-import api from './api'; // Your standard Axios setup
+import api from './api'; 
 
 export async function syncOfflineScans() {
   if (!navigator.onLine) return;
@@ -12,7 +12,6 @@ export async function syncOfflineScans() {
 
   for (const scan of queue) {
     try {
-      // Hit your standard attendance route
       await api.post('/attendance/scan', {
         qr_token: scan.token,
         event_id: scan.eventId,
@@ -21,8 +20,6 @@ export async function syncOfflineScans() {
       successfulIds.push(scan.id);
     } catch (error) {
       console.error("Sync failed for token:", scan.token, error);
-      // If it's a 400 (duplicate/invalid), you might want to delete it anyway.
-      // If it's a 500/network error, leave it in IndexedDB for the next retry.
     }
   }
 

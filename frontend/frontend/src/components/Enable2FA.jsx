@@ -22,7 +22,7 @@ function Enable2FA() {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
-  // Step 1: Request QR code and secret from the backend
+  // Request QR code and secret from the backend
   async function handleStartSetup() {
     setError("");
     setIsLoading(true);
@@ -37,7 +37,7 @@ function Enable2FA() {
     }
   }
 
-  // Step 2: Verify the first code to lock 2FA in permanently
+  // Verify the first code to lock 2FA in permanently
   async function handleVerifySetup(e) {
     e.preventDefault();
     setError("");
@@ -46,7 +46,7 @@ function Enable2FA() {
     try {
       await api.post("/2fa/verify-setup", { token });
       setSuccess(true);
-      setQrCodeUrl(""); // Hide QR code after successful setup
+      setQrCodeUrl(""); 
     } catch (err) {
       console.error(err);
       setError(err.response?.data?.error || "Invalid verification code.");

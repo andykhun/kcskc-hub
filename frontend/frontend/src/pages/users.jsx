@@ -27,31 +27,26 @@ const fontBody = "'Inter', system-ui, sans-serif";
 
 function Users() {
   const [users, setUsers] = useState([]);
-  const [deletedUsers, setDeletedUsers] = useState([]); // NEW: State for trash
-  const [viewMode, setViewMode] = useState("active"); // NEW: Toggle between active/trash
+  const [deletedUsers, setDeletedUsers] = useState([]); 
+  const [viewMode, setViewMode] = useState("active"); 
   
-  // Create User State
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("staff");
   
-  // Feedback State
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
-  // Password Reset Dialog State
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
   const [newPassword, setNewPassword] = useState("");
   const [resetFeedback, setResetFeedback] = useState("");
 
-  // Delete Dialog State
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [userToDelete, setUserToDelete] = useState(null);
 
-  // Edit Dialog State
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [userToEdit, setUserToEdit] = useState(null);
   const [editUsername, setEditUsername] = useState("");
@@ -59,14 +54,12 @@ function Users() {
   const [editRole, setEditRole] = useState("staff");
   const [editFeedback, setEditFeedback] = useState("");
 
-  // --- 2FA Dialog State ---
   const [twoFADialogOpen, setTwoFADialogOpen] = useState(false);
   const [userFor2FA, setUserFor2FA] = useState(null);
   const [qrCodeUrl, setQrCodeUrl] = useState("");
   const [twoFAFeedback, setTwoFAFeedback] = useState("");
   const [isGenerating2FA, setIsGenerating2FA] = useState(false);
   
-  // --- 2FA Verification State ---
   const [twoFAToken, setTwoFAToken] = useState("");
   const [isVerifying2FA, setIsVerifying2FA] = useState(false);
   const [twoFASuccess, setTwoFASuccess] = useState(false);
@@ -85,7 +78,6 @@ function Users() {
     }
   }
 
-  // NEW: Load soft-deleted users
   async function loadDeletedUsers() {
     try {
       const response = await api.get("/users/trash");
@@ -117,7 +109,7 @@ function Users() {
     }
   }
 
-  // --- Password Reset Functions ---
+  // Password Reset Functions
   function openResetDialog(user) {
     setSelectedUser(user);
     setNewPassword("");
@@ -136,7 +128,7 @@ function Users() {
     }
   }
 
-  // --- Generate 2FA Functions ---
+  // Generate 2FA Functions 
   async function handleGenerate2FA(user) {
     setUserFor2FA(user);
     setQrCodeUrl("");
@@ -175,7 +167,7 @@ function Users() {
     }
   }
 
-  // --- Delete & Restore Functions ---
+  // Delete & Restore Functions 
   function openDeleteDialog(user) {
     setUserToDelete(user);
     setDeleteDialogOpen(true);
@@ -187,14 +179,14 @@ function Users() {
       setDeleteDialogOpen(false);
       setUserToDelete(null);
       loadUsers(); 
-      loadDeletedUsers(); // Refresh trash list
+      loadDeletedUsers(); 
     } catch (err) {
       console.error("Failed to delete user", err);
       alert("Failed to delete user. They may have dependent records.");
     }
   }
 
-  // NEW: Restore user from trash
+  // Restore user from trash
   async function handleRestoreUser(user) {
     try {
       await api.put(`/users/restore/${user.user_id}`);
@@ -206,7 +198,7 @@ function Users() {
     }
   }
 
-  // --- Edit User Functions ---
+  // Edit User Functions 
   function openEditDialog(user) {
     setUserToEdit(user);
     setEditUsername(user.username);
@@ -242,7 +234,7 @@ function Users() {
       </Typography>
 
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={4}>
-        {/* LEFT SIDE: Add New Staff Form */}
+        {/* Add New Staff Form */}
         <Box sx={{ flex: 1 }}>
           <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, bgcolor: palette.surface }}>
             <CardContent sx={{ p: 3 }}>
@@ -275,10 +267,10 @@ function Users() {
           </Card>
         </Box>
 
-        {/* RIGHT SIDE: List of Current / Deleted Staff */}
+        {/* List of Current / Deleted Staff */}
         <Box sx={{ flex: 1.5 }}>
           
-          {/* NEW: Toggle for Active vs Deleted */}
+          {/* Toggle for Active vs Deleted */}
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
             <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 16, color: palette.inkSoft }}>
               {viewMode === "active" ? "Active Staff" : "Deleted Staff (Trash)"}
@@ -366,7 +358,6 @@ function Users() {
                             </IconButton>
                           </Stack>
                         ) : (
-                          // ACTIONS FOR DELETED USERS
                           <Button 
                             size="small" 
                             startIcon={<RestoreIcon />} 
@@ -393,7 +384,7 @@ function Users() {
         </Box>
       </Stack>
 
-      {/* 2FA SETUP DIALOG */}
+      {/* 2FA Setup Dialog */}
       <Dialog open={twoFADialogOpen} onClose={() => setTwoFADialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
         <DialogTitle sx={{ fontFamily: fontBody, fontWeight: 700, color: palette.ink }}>
           2FA Setup for {userFor2FA?.username}
@@ -449,7 +440,7 @@ function Users() {
         </DialogActions>
       </Dialog>
 
-      {/* EDIT USER DIALOG */}
+      {/* Edit User Dialog */}
       <Dialog open={editDialogOpen} onClose={() => setEditDialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
         <DialogTitle sx={{ fontFamily: fontBody, fontWeight: 700, color: palette.ink }}>
           Edit Staff Details
@@ -474,7 +465,7 @@ function Users() {
         </DialogActions>
       </Dialog>
 
-      {/* PASSWORD RESET DIALOG */}
+      {/* Password Reset */}
       <Dialog open={resetDialogOpen} onClose={() => setResetDialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
         <DialogTitle sx={{ fontFamily: fontBody, fontWeight: 700, color: palette.ink }}>
           Reset Password for {selectedUser?.username}
@@ -489,7 +480,7 @@ function Users() {
         </DialogActions>
       </Dialog>
 
-      {/* DELETE CONFIRMATION DIALOG */}
+      {/* Delete Confirmation */}
       <Dialog open={deleteDialogOpen} onClose={() => setDeleteDialogOpen(false)} PaperProps={{ sx: { borderRadius: 3 } }}>
         <DialogContent sx={{ p: 4 }}>
           <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: palette.inkSoft, mb: 1 }}>

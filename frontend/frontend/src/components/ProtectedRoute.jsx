@@ -1,7 +1,7 @@
 import { Navigate } from "react-router-dom";
 
 export default function ProtectedRoute({ children }) {
-  // Check if the user successfully logged in (we saved this in Login.jsx)
+  // Check if the user successfully logged in, saved in Login.jsx
   const isAuthenticated = localStorage.getItem("username");
 
   // If they aren't logged in, bounce them back to the login screen

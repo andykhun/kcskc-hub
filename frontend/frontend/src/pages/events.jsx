@@ -6,7 +6,6 @@ import {
 } from "../services/eventService";
 import { getAttendanceByEvent } from "../services/attendanceService";
 
-// Icons
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import EventIcon from "@mui/icons-material/Event";
 import EditIcon from "@mui/icons-material/Edit";
@@ -33,7 +32,6 @@ import {
   FormControlLabel, Switch, Snackbar, Alert, CircularProgress, Pagination
 } from "@mui/material";
 
-// Calendar
 import { Calendar, dateFnsLocalizer } from "react-big-calendar";
 import format from "date-fns/format";
 import parse from "date-fns/parse";
@@ -113,13 +111,13 @@ function DebouncedSearchInput({ searchTerm, setSearchTerm, sx }) {
   return <TextField fullWidth placeholder="Search events..." value={localSearch} onChange={(e) => setLocalSearch(e.target.value)} sx={sx} InputProps={{ startAdornment: (<InputAdornment position="start"><SearchIcon /></InputAdornment>) }} />;
 }
 
-export default function Events() {
+function Events() {
   const navigate = useNavigate();
   const [events, setEvents] = useState([]);
-  const [deletedEvents, setDeletedEvents] = useState([]); // NEW
+  const [deletedEvents, setDeletedEvents] = useState([]); 
   const [isLoading, setIsLoading] = useState(true);
-  const [viewMode, setViewMode] = useState("active"); // NEW toggle between active/trash
-  const [displayMode, setDisplayMode] = useState("list"); // Formerly viewMode for list/calendar
+  const [viewMode, setViewMode] = useState("active"); 
+  const [displayMode, setDisplayMode] = useState("list"); 
   
   const [showForm, setShowForm] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
@@ -131,7 +129,7 @@ export default function Events() {
   const [searchTerm, setSearchTerm] = useState("");
   
   const [deleteTarget, setDeleteTarget] = useState(null); 
-  const [hardDeleteTarget, setHardDeleteTarget] = useState(null); // NEW
+  const [hardDeleteTarget, setHardDeleteTarget] = useState(null); 
   const [currentDate, setCurrentDate] = useState(new Date()); 
   const [calendarView, setCalendarView] = useState("month");
 
@@ -555,9 +553,6 @@ function FastTextField({ value, onChange, name, ...props }) {
   return <TextField {...props} name={name} value={localValue} onChange={(e) => setLocalValue(e.target.value)} onBlur={(e) => onChange({ target: { name, value: localValue } })} />;
 }
 
-// ------------------------------------------
-// EVENT FORM DIALOG
-// ------------------------------------------
 function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, palette, fontBody, sectionLabelSx, textFieldSx, SERVICE_TYPES }) {
   const [formData, setFormData] = useState(emptyFormData);
   const [errors, setErrors] = useState({});
@@ -610,7 +605,6 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
     finally { setIsSaving(false); }
   }
 
-  // Consistent label style for the form
   const formLabelSx = { fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 };
 
   return (
@@ -630,13 +624,11 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
               <FastTextField required fullWidth name="location_place" value={formData.location_place} onChange={handleChange} error={!!errors.location_place} sx={textFieldSx} />
             </Grid>
             
-            {/* Changed from FastTextField to TextField so dates/times save instantly */}
             <Grid item xs={12} sm={4}>
               <Typography sx={formLabelSx}>Event Date *</Typography>
               <TextField required fullWidth type="date" name="event_date" value={formData.event_date} onChange={handleChange} error={!!errors.event_date} sx={textFieldSx} />
             </Grid>
             
-            {/* Increased mobile size from xs={6} to xs={12} so time dials aren't squished */}
             <Grid item xs={12} sm={4}>
               <Typography sx={formLabelSx}>Start Time *</Typography>
               <TextField required fullWidth type="time" name="start_time" value={formData.start_time} onChange={handleChange} error={!!errors.start_time} sx={textFieldSx} />
@@ -725,3 +717,5 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
     </Dialog>
   );
 }
+
+export default Events;
