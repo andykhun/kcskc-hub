@@ -8,7 +8,6 @@ import Dashboard from "./pages/dashboard";
 import Events from "./pages/events";
 import People from "./pages/people";
 import Attendance from "./pages/attendance";
-import PermissionSlips from "./pages/permissionSlips";
 import Login from "./pages/Login";
 import Users from "./pages/users";
 import Reports from './pages/Reports';
@@ -39,7 +38,6 @@ function App() {
           <Route path="/events" element={<Events />} />
           <Route path="/people" element={<People />} />
           <Route path="/attendance" element={<Attendance />} />
-          <Route path="/permissionSlips" element={<PermissionSlips />} />
           <Route path="/users" element={<Users />} />
           <Route path="/Reports" element={<Reports/>} />
         </Route>
