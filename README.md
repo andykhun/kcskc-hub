@@ -14,27 +14,35 @@ A full-stack enterprise web application engineered for the Khmer Community of Ki
 Ensure PostgreSQL is running locally, then initialize your tables using the provided schema:
 ```bash
 psql -U postgres -d staffarchive -f schema.sql
+```
 
 ### 2. Environment Variables
+Create a `.env` file in both the `/backend` and `/frontend` directories.
 
-Create a .env file in both the /backend and /frontend directories
-
-Backend(/backend/.env):
+**Backend (`/backend/.env`):**
+```env
 PORT=5000
 DATABASE_URL=postgres://postgres:yourpassword@localhost:5432/staffarchive
+```
 
-Frontend(/frontend/.env):
+**Frontend (`/frontend/.env`):**
+```env
 VITE_API_URL=http://localhost:5000/api
+```
 
 ### 3. Running the Application
-You will need two terminal windows to run the fronend and backend concurrently
+You will need two terminal windows to run the frontend and backend concurrently.
 
-Start the backend:
+**Start the Backend:**
+```bash
 cd backend
-npm install 
+npm install
 npm run dev
+```
 
-Start the frontend
+**Start the Frontend:**
+```bash
 cd frontend
 npm install
 npm run dev
+```
