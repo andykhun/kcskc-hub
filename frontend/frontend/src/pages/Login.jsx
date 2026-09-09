@@ -101,7 +101,7 @@ function Login() {
               />
               <Box>
                 <Typography sx={{ fontFamily: fontBody, fontSize: 11, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: palette.brass }}>
-                  Staff Archive Portal
+                  KCSKS Staff Hub
                 </Typography>
                 <Typography sx={{ fontFamily: fontDisplay, fontSize: 24, fontWeight: 700, mt: 0.5 }}>
                   {needs2FA ? "Security Verification" : "Sign In"}
