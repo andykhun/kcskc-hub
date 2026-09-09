@@ -13,7 +13,7 @@ import Users from "./pages/users";
 import Reports from './pages/Reports';
 
 import { useState, useEffect } from 'react';
-import ServerWakeup from './ServerWakeup';
+import ServerWakeup from './components/ServerWakeup';
 
 function ProtectedLayout() {
   return (
