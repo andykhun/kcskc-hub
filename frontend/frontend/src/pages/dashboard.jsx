@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import axios from "axios";
+import api from "../services/api";
 import LogoutIcon from "@mui/icons-material/Logout";
 
 import {
@@ -146,7 +146,7 @@ function Dashboard() {
 
   const handleLogout = async () => {
     try {
-      await axios.post("http://localhost:3000/auth/logout", {}, { withCredentials: true });
+      await api.post("/auth/logout", {});
       localStorage.removeItem("username");
       navigate("/login");
     } catch (err) {
