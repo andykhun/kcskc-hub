@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
 import { Box, Card, CardContent, Typography, TextField, Button, Stack } from "@mui/material";
+import logo from "../assets/logo.png";
 
 const palette = {
   ink: "#1E2430",
@@ -84,12 +85,29 @@ function Login() {
         <Card sx={{ mb: 3, borderRadius: 3, bgcolor: palette.ink, color: "#fff", boxShadow: "none", position: "relative", overflow: "hidden" }}>
           <Box sx={{ position: "absolute", top: 0, left: 0, width: 4, height: "100%", bgcolor: palette.brass }} />
           <CardContent sx={{ py: 3, px: 3.5 }}>
-            <Typography sx={{ fontFamily: fontBody, fontSize: 11, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: palette.brass }}>
-              Staff Archive Portal
-            </Typography>
-            <Typography sx={{ fontFamily: fontDisplay, fontSize: 24, fontWeight: 700, mt: 0.5 }}>
-              {needs2FA ? "Security Verification" : "Sign In"}
-            </Typography>
+            <Stack direction="row" alignItems="center" spacing={2}>
+              <Box
+                component="img"
+                src={logo}
+                alt="KCSKC Logo"
+                sx={{
+                  width: 56,
+                  height: 56,
+                  borderRadius: "50%",
+                  bgcolor: "#fff",
+                  p: 0.5,
+                  flexShrink: 0,
+                }}
+              />
+              <Box>
+                <Typography sx={{ fontFamily: fontBody, fontSize: 11, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: palette.brass }}>
+                  Staff Archive Portal
+                </Typography>
+                <Typography sx={{ fontFamily: fontDisplay, fontSize: 24, fontWeight: 700, mt: 0.5 }}>
+                  {needs2FA ? "Security Verification" : "Sign In"}
+                </Typography>
+              </Box>
+            </Stack>
           </CardContent>
         </Card>
 
