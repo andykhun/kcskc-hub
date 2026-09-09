@@ -26,7 +26,8 @@ app.use(helmet());
 const allowedOrigins = [
     "http://localhost:5173", 
     "http://192.168.68.69:5173",
-    "https://staff-archive-frontend2.vercel.app"
+    "https://staff-archive-frontend2.vercel.app",
+    "https://staff.kcskc.org"
 ];
 
 app.use(cors({
