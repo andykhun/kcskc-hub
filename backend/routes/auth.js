@@ -6,6 +6,7 @@ const jwt = require("jsonwebtoken");
 const speakeasy = require("speakeasy"); 
 
 const JWT_SECRET = process.env.JWT_SECRET;
+const isProduction = process.env.NODE_ENV === "production";
 
 router.post("/login", async (req, res) => {
   const { email, password } = req.body;
@@ -45,10 +46,11 @@ router.post("/login", async (req, res) => {
     );
 
     res.cookie("token", token, {
-      httpOnly: true, 
-      secure: true,   
-      sameSite: "none", 
-      maxAge: 8 * 60 * 60 * 1000 
+        httpOnly: true,
+        secure: isProduction,
+        sameSite: "lax",
+        domain: isProduction ? ".kcskc.org" : undefined,
+        maxAge: 8 * 60 * 60 * 1000 
     });
 
     res.json({ 
@@ -96,10 +98,11 @@ router.post("/verify-login-2fa", async (req, res) => {
     );
     
     res.cookie("token", jwtToken, {
-      httpOnly: true,
-      secure: true,
-      sameSite: "none",
-      maxAge: 8 * 60 * 60 * 1000 
+        httpOnly: true,
+        secure: isProduction,
+        sameSite: "lax",
+        domain: isProduction ? ".kcskc.org" : undefined,
+        maxAge: 8 * 60 * 60 * 1000 
     });
 
     res.json({ 
@@ -117,9 +120,10 @@ router.post("/verify-login-2fa", async (req, res) => {
 router.post("/logout", (req, res) => {
   res.clearCookie("token", {
     httpOnly: true,
-    secure: true,
-    sameSite: "none"
-  });
+    secure: isProduction,
+    sameSite: "lax",
+    domain: isProduction ? ".kcskc.org" : undefined
+    });
   res.json({ message: "Logged out successfully" });
 });
 

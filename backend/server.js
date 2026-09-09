@@ -18,6 +18,7 @@ const activityRoutes = require("./routes/activityRoutes");
 const twoFactorRoutes = require("./routes/2fa"); 
 
 const app = express();
+app.set("trust proxy", 1);
 const PORT = process.env.PORT || 3000;
 
 
@@ -46,12 +47,14 @@ app.use(cors({
 app.use(express.json({ limit: "20mb" }));
 app.use(cookieParser());
 
-const globalLimiter = rateLimit({
+const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 300, // Max requests per IP
-    message: { error: "Too many requests from this IP, please try again after 15 minutes." }
+    max: 10, // Max 10 login attempts per IP
+    message: { error: "Too many login attempts, please try again later." }
 });
-app.use(globalLimiter); 
+
+// Apply the strict limiter just to auth routes
+app.use("/auth", authLimiter, authRoutes);
 
 // Public Routes
 app.use("/auth", authRoutes); 
