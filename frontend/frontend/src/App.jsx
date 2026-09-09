@@ -12,6 +12,9 @@ import Login from "./pages/Login";
 import Users from "./pages/users";
 import Reports from './pages/Reports';
 
+import { useState, useEffect } from 'react';
+import ServerWakeup from './ServerWakeup';
+
 function ProtectedLayout() {
   return (
     <ProtectedRoute>
@@ -26,6 +29,22 @@ function ProtectedLayout() {
 }
 
 function App() {
+
+  const [isServerWaking, setIsServerWaking] = useState(true);
+
+  useEffect(() => {
+    if (!navigator.onLine) {
+      setIsServerWaking(false);
+      return;
+    }
+
+    fetch(`${import.meta.env.VITE_API_URL}/health`)
+      .then(() => setIsServerWaking(false))
+      .catch(() => setIsServerWaking(false));
+  }, []);
+
+  if (isServerWaking) return <ServerWakeup />;
+
   return (
     <BrowserRouter>
     <CssBaseline />
@@ -39,7 +58,7 @@ function App() {
           <Route path="/people" element={<People />} />
           <Route path="/attendance" element={<Attendance />} />
           <Route path="/users" element={<Users />} />
-          <Route path="/Reports" element={<Reports/>} />
+          <Route path="/reports" element={<Reports/>} />
         </Route>
 
         <Route path="*" element={<Navigate to="/login" replace />} />
