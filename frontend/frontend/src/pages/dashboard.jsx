@@ -253,7 +253,7 @@ function Dashboard() {
                   color: palette.brass,
                 }}
               >
-                Staff Archive Portal
+                KCSKC Staff Hub
               </Typography>
               <Typography
                 sx={{
@@ -297,7 +297,7 @@ function Dashboard() {
             accent={palette.brass}
           />
         </Grid>
-        <Grid size={{ xs: 10, md: 6 }}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <StatCard
             label="Upcoming Events"
             value={upcomingEvents.length}

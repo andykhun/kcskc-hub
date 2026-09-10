@@ -65,7 +65,7 @@ function NavigationBar() {
 
   const BrandLogo = () => (
     <Typography variant="h6" sx={{ fontFamily: fontBody, fontWeight: 800, color: palette.ink, letterSpacing: "-0.5px" }}>
-      Staff<Box component="span" sx={{ color: palette.brass }}>Archive</Box>
+      KCSKC<Box component="span" sx={{ color: palette.brass }}>Hub</Box>
     </Typography>
   );
 

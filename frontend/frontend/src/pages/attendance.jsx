@@ -492,7 +492,7 @@ function Attendance() {
           <Box sx={{ position: "absolute", top: 0, left: 0, width: 4, height: "100%", bgcolor: palette.brass }} />
           <CardContent sx={{ py: 4, px: 4 }}>
             <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: palette.brass }}>
-              Staff Archive Portal
+              KCSKC Staff
             </Typography>
             <Typography sx={{ fontFamily: fontDisplay, fontSize: { xs: 26, md: 32 }, fontWeight: 700, mt: 1 }}>
               Attendance
@@ -863,7 +863,7 @@ function Attendance() {
             <Stack spacing={3}>
               <TextField fullWidth label="Event Name" value={quickEventData.event_name} onChange={(e) => setQuickEventData({ ...quickEventData, event_name: e.target.value })} placeholder="e.g., Last Minute Scrimmage" required />
               <TextField fullWidth label="Location" value={quickEventData.location_place} onChange={(e) => setQuickEventData({ ...quickEventData, location_place: e.target.value })} placeholder="e.g., Field 1, Gym, TBD" required />
-              <Stack direction="row" spacing={2}>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                 <Box sx={{ flex: 1 }}>
                   <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Date *</Typography>
                   <TextField fullWidth type="date" value={quickEventData.event_date} onChange={(e) => setQuickEventData({ ...quickEventData, event_date: e.target.value })} sx={textFieldSx} required />

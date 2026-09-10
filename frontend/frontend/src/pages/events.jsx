@@ -261,7 +261,7 @@ useEffect(() => {
           <CardContent sx={{ py: { xs: 3, md: 4 }, px: { xs: 3, md: 4 } }}>
             <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "flex-start", sm: "center" }} justifyContent="space-between" gap={3}>
               <Box>
-                <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: palette.brass }}>Staff Archive Portal</Typography>
+                <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: palette.brass }}>KCSKC Staff Hub</Typography>
                 <Typography sx={{ fontFamily: fontDisplay, fontSize: { xs: 26, md: 32 }, fontWeight: 700, mt: 1 }}>Events</Typography>
               </Box>
 
@@ -322,7 +322,7 @@ useEffect(() => {
         </Stack>
 
         <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
-          <Stack direction="row" spacing={1} sx={{ overflowX: "auto", pb: 0.5 }}>
+          <Stack direction="row" spacing={1} sx={{ pb: 0.5, flewxWrap : "wrap" }}>
             {["Any", "All", "Youth", "Elders", "Staff"].map((group) => {
               const isSelected = audienceFilter === group;
               const groupColor = group === "Any" ? palette.ink : audienceColor(group);
