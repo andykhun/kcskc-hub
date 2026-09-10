@@ -160,14 +160,17 @@ useEffect(() => {
 }, [searchTerm, statusFilter, audienceFilter, serviceTypeFilter, viewMode]);
 
   async function loadEvents() {
-    setIsLoading(true);
-    try { 
-        const result = await getEvents(page, 50, searchTerm, statusFilter, audienceFilter, serviceTypeFilter); 
-        setEvents(result.data); 
-        setTotalPages(result.totalPages); 
-    } 
-    catch (error) { console.error(error); } 
-    finally { setIsLoading(false); }
+  setIsLoading(true);
+  try { 
+      const result = await getEvents(page, 50, searchTerm, statusFilter, audienceFilter, serviceTypeFilter); 
+      setEvents(Array.isArray(result.data) ? result.data : []); 
+      setTotalPages(result.totalPages || 1); 
+  } 
+  catch (error) { 
+      console.error(error); 
+      setEvents([]); // Fallback to empty array on network failure
+  } 
+  finally { setIsLoading(false); }
 }
 
   async function loadDeletedEvents() {
@@ -177,6 +180,9 @@ useEffect(() => {
   const displayedDataset = viewMode === "active" ? events : deletedEvents;
 
   const filteredEvents = useMemo(() => {
+
+    if (!Array.isArray(displayedDataset)) return [];
+
     return displayedDataset.filter((event) => {
       const matchesStatus = statusFilter === "All" || event.event_status === statusFilter;
       const matchesSearch = event.event_name.toLowerCase().includes(searchTerm.toLowerCase());
@@ -259,7 +265,7 @@ useEffect(() => {
                 <Typography sx={{ fontFamily: fontDisplay, fontSize: { xs: 26, md: 32 }, fontWeight: 700, mt: 1 }}>Events</Typography>
               </Box>
 
-              <Stack direction="row" gap={2} alignItems="center" flexWrap="wrap" sx={{ width: { xs: "100%", sm: "auto" } }}>
+              <Stack direction="row" gap={2} alignItems="center" sx={{ width: { xs: "100%", sm: "auto" }, flexWrap: "wrap" }}>
                 {viewMode === "active" && (
                   <>
                     <Button variant="outlined" onClick={toggleSelectMode} startIcon={<DoneAllIcon />} sx={{ borderRadius: 1.5, borderColor: selectMode ? palette.brass : "rgba(255,255,255,0.4)", color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, bgcolor: selectMode ? "rgba(184, 132, 61, 0.2)" : "transparent", "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}>
@@ -285,7 +291,7 @@ useEffect(() => {
         <EventDetailsDialog detailsEvent={detailsEvent} onClose={() => setDetailsEvent(null)} onSuccess={() => { setDetailsEvent(null); loadEvents(); }} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} fontMono={fontMono} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx} />
 
         <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "flex-start", sm: "center" }} justifyContent="space-between" sx={{ mb: 2, gap: 2 }}>
-          <Stack direction="row" spacing={1.5} flexWrap="wrap" sx={{ width: { xs: "100%", sm: "auto" }, gap: { xs: 1.5, sm: 0 } }}>
+          <Stack direction="row" spacing={1.5}  sx={{ width: { xs: "100%", sm: "auto" }, gap: { xs: 1.5, sm: 0 }, flexWrap: "wrap" }}>
             <DebouncedSearchInput searchTerm={searchTerm} setSearchTerm={setSearchTerm} sx={{ minWidth: 200, ...textFieldSx }} />
             <FormControl size="small" sx={{ minWidth: 120, ...textFieldSx }}>
               <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface, height: '100%' }}>
@@ -368,7 +374,7 @@ useEffect(() => {
                   {filteredEvents.map((event) => {
                     const isSelected = selectedIds.has(event.event_id);
                     return (
-                      <Stack key={event.event_id} direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5} onClick={() => viewMode === "active" ? (selectMode ? toggleSelected(event.event_id) : setDetailsEvent(event)) : null} sx={{ py: 2, px: isSelected ? 1.5 : 0, cursor: viewMode === "active" ? "pointer" : "default", bgcolor: isSelected ? palette.brassSoft + "80" : "transparent", borderRadius: 1.5, transition: "all 0.2s ease", "&:hover .event-name": { color: viewMode === "active" ? palette.brass : palette.ink } }}>
+                      <Stack key={event.event_id} direction="row" alignItems="center" justifyContent="space-between" gap={1.5} onClick={() => viewMode === "active" ? (selectMode ? toggleSelected(event.event_id) : setDetailsEvent(event)) : null} sx={{ py: 2, px: isSelected ? 1.5 : 0, cursor: viewMode === "active" ? "pointer" : "default", bgcolor: isSelected ? palette.brassSoft + "80" : "transparent", borderRadius: 1.5, transition: "all 0.2s ease", "&:hover .event-name": { color: viewMode === "active" ? palette.brass : palette.ink }, flexWrap: "wrap"}}>
                         <Stack direction="row" alignItems="center" spacing={1.5}>
                           {selectMode && viewMode === "active" && <Checkbox checked={isSelected} onChange={() => toggleSelected(event.event_id)} onClick={(e) => e.stopPropagation()} sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass }, p: 0 }} />}
                           <Box sx={{ opacity: viewMode === "trash" ? 0.6 : 1 }}>

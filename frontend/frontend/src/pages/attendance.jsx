@@ -287,21 +287,33 @@ function Attendance() {
     }
   }
 
-  const filteredEvents = events.filter((event) => {
-    const matchesStatus = eventFilter === "All" || event.event_status === eventFilter;
-    const matchesSearch = event.event_name.toLowerCase().includes(eventSearch.toLowerCase());
-    const matchesAudience = audienceFilter === "Any" || event.target_audience === audienceFilter;
-    return matchesStatus && matchesSearch && matchesAudience;
-  });
+  const filteredEvents = Array.isArray(events) ? events.filter((event) => {
+  const matchesStatus = eventFilter === "All" || event.event_status === eventFilter;
+  const matchesSearch = event.event_name.toLowerCase().includes(eventSearch.toLowerCase());
+  const matchesAudience = audienceFilter === "Any" || event.target_audience === audienceFilter;
+  return matchesStatus && matchesSearch && matchesAudience;
+  }) : [];
 
   async function loadEvents() {
-  const data = await getEvents();
-  setEvents(data.data || data.events || data); 
+  try {
+    const data = await getEvents();
+    const fetchedEvents = data.data || data.events || data;
+    setEvents(Array.isArray(fetchedEvents) ? fetchedEvents : []); 
+  } catch (error) {
+    console.error("Failed to load events", error);
+    setEvents([]);
+  }
 }
 
   async function loadPeople() {
-  const data = await getPeople();
-  setPeople(data.data || data.people || data);
+  try {
+    const data = await getPeople();
+    const fetchedPeople = data.data || data.people || data;
+    setPeople(Array.isArray(fetchedPeople) ? fetchedPeople : []);
+  } catch (error) {
+    console.error("Failed to load people", error);
+    setPeople([]);
+  }
 }
 
   async function loadAttendance() {
@@ -554,7 +566,7 @@ function Attendance() {
             ))}
         </Stack>
 
-        <Stack direction="row" spacing={1} sx={{ mb: 2.5, overflowX: "auto", pb: 0.5 }}>
+        <Stack direction="row" useFlexGap spacing={1} sx={{ mb: 2.5, pb: 0.5, flexWrap: "wrap"}}>
           {["Any", "All", "Youth", "Elders", "Staff", "Volunteers"].map((group) => {
             const isSelected = audienceFilter === group;
             const groupColor = group === "Any" ? palette.ink : audienceColor(group);

@@ -180,10 +180,13 @@ export default function People() {
   try { 
     const result = await getPeople(page, 50, searchTerm, personTypeFilter); 
     
-    setPeople(result.data); 
-    setTotalPages(result.totalPages); 
+    setPeople(Array.isArray(result.data) ? result.data : []); 
+    setTotalPages(result.totalPages || 1); 
   } 
-  catch (error) { console.error(error); } 
+  catch (error) { 
+    console.error(error); 
+    setPeople([]); 
+  } 
   finally { setIsLoading(false); }
 }
 
@@ -195,6 +198,9 @@ export default function People() {
   const displayedDataset = viewMode === "active" ? people : deletedPeople;
 
   const filteredPeople = useMemo(() => {
+
+    if (!Array.isArray(displayedDataset)) return [];
+
     return displayedDataset.filter((person) => {
       const fullName = `${person.first_name} ${person.last_name}`.toLowerCase();
       return fullName.includes(searchTerm.toLowerCase());
@@ -253,7 +259,7 @@ export default function People() {
                 <Typography sx={{ fontFamily: fontDisplay, fontSize: { xs: 26, md: 32 }, fontWeight: 700, mt: 1 }}>People</Typography>
               </Box>
               
-              <Stack direction="row" gap={2} alignItems="center" flexWrap="wrap" sx={{ width: { xs: "100%", sm: "auto" } }}>
+              <Stack direction="row" gap={2} alignItems="center" sx={{ width: { xs: "100%", sm: "auto" }, flexWrap: "wrap"}}>
                 {viewMode === "active" && (
                   <>
                     <Button variant="outlined" onClick={toggleSelectMode} startIcon={<DoneAllIcon />} sx={{ borderRadius: 1.5, borderColor: selectMode ? palette.brass : "rgba(255,255,255,0.4)", color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, bgcolor: selectMode ? "rgba(184, 132, 61, 0.2)" : "transparent", "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}>
@@ -299,7 +305,7 @@ export default function People() {
 
         <DebouncedSearchInput searchTerm={searchTerm} setSearchTerm={setSearchTerm} sx={{ mb: 3, ...textFieldSx }} />
         
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3, width: "100%" }} flexWrap="wrap" gap={4}>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3, width: "100%", flexWrap:"wrap" }} gap={4}>
           <Stack direction="row" alignItems="center" spacing={2} flexWrap="wrap">
             <Typography sx={sectionLabelSx}>Show</Typography>
             <FormControl size="small" sx={{ minWidth: 160, ...textFieldSx }}>
@@ -370,7 +376,7 @@ export default function People() {
                           const age = calculateAge(person.date_of_birth);
                           const isSelected = selectedIds.has(person.person_id);
                           return (
-                            <Stack key={person.person_id} direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5} sx={{ py: 2, bgcolor: isSelected ? palette.brassSoft + "80" : "transparent", borderRadius: 1 }}>
+                            <Stack key={person.person_id} direction="row" alignItems="center" justifyContent="space-between" gap={1.5} sx={{ py: 2, bgcolor: isSelected ? palette.brassSoft + "80" : "transparent", borderRadius: 1, flexWrap: "wrap"}}>
                               <Stack direction="row" alignItems="center" spacing={1}>
                                 {selectMode && viewMode === "active" && <Checkbox checked={isSelected} onChange={() => toggleSelected(person.person_id)} onClick={(e) => e.stopPropagation()} sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass } }} />}
                                 <Box onClick={() => viewMode === "active" ? (selectMode ? toggleSelected(person.person_id) : setDetailsPerson(person)) : null} sx={{ cursor: viewMode === "active" ? "pointer" : "default", "&:hover .person-name": { color: viewMode === "active" ? palette.brass : palette.ink } }}>

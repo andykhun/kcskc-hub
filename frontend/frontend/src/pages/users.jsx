@@ -70,22 +70,24 @@ function Users() {
   }, []);
 
   async function loadUsers() {
-    try {
-      const response = await api.get("/users");
-      setUsers(response.data);
-    } catch (err) {
-      console.error("Failed to load users", err);
-    }
+  try {
+    const response = await api.get("/users");
+    setUsers(Array.isArray(response.data) ? response.data : []);
+  } catch (err) {
+    console.error("Failed to load users", err);
+    setUsers([]);
   }
+}
 
   async function loadDeletedUsers() {
-    try {
-      const response = await api.get("/users/trash");
-      setDeletedUsers(response.data);
-    } catch (err) {
-      console.error("Failed to load deleted users", err);
-    }
+  try {
+    const response = await api.get("/users/trash");
+    setDeletedUsers(Array.isArray(response.data) ? response.data : []);
+  } catch (err) {
+    console.error("Failed to load deleted users", err);
+    setDeletedUsers([]);
   }
+}
 
   async function handleCreateUser(e) {
     e.preventDefault();
@@ -299,7 +301,7 @@ function Users() {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {displayedUsers.map((user) => (
+                  {Array.isArray(displayedUsers) && displayedUsers.map((user) => (
                     <TableRow key={user.user_id}>
                       <TableCell sx={{ fontFamily: fontBody, fontWeight: 500, color: viewMode === "trash" ? "#999" : "inherit" }}>
                         {user.username}

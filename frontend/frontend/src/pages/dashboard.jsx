@@ -164,7 +164,7 @@ function Dashboard() {
     const attendance = await getAttendanceToday();
     const activity = await getRecentActivity();
 
-    if (events) {
+    if (Array.isArray(events)) {
       const now = new Date();
 
       // Filter out completed events and past events properly
@@ -190,9 +190,9 @@ function Dashboard() {
       });
     }
 
-    setUpcomingEvents(events ?? []);
-    setTodayAttendance(attendance ?? 0);
-    setRecentActivity(activity ?? []);
+    setUpcomingEvents(Array.isArray(events) ? events : []);
+    setTodayAttendance(typeof attendance === 'number' ? attendance : 0);
+    setRecentActivity(Array.isArray(activity) ? activity : []);
   }
 
   const todayDateObj = new Date();
