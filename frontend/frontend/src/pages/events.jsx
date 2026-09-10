@@ -291,20 +291,22 @@ useEffect(() => {
         <EventDetailsDialog detailsEvent={detailsEvent} onClose={() => setDetailsEvent(null)} onSuccess={() => { setDetailsEvent(null); loadEvents(); }} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} fontMono={fontMono} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx} />
 
         <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "flex-start", sm: "center" }} justifyContent="space-between" sx={{ mb: 2, gap: 2 }}>
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ width: { xs: "100%", sm: "auto" }, flexWrap: "wrap" }}>
-        <DebouncedSearchInput searchTerm={searchTerm} setSearchTerm={setSearchTerm} sx={{ minWidth: { xs: "100%", sm: 240 }, ...textFieldSx }} />
-        <FormControl size="small" sx={{ minWidth: 140, ...textFieldSx }}>
-              <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface, height: '100%' }}>
-                <MenuItem value="All">All Status</MenuItem><MenuItem value="Scheduled">Scheduled</MenuItem><MenuItem value="Completed">Completed</MenuItem><MenuItem value="Cancelled">Cancelled</MenuItem>
-              </Select>
-            </FormControl>
-            <FormControl size="small" sx={{ minWidth: 160, ...textFieldSx }}>
-              <Select value={serviceTypeFilter} onChange={(e) => setServiceTypeFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface, height: '100%' }}>
-                <MenuItem value="All">All Services</MenuItem>
-                {SERVICE_TYPES.map((type) => ( <MenuItem key={type} value={type}>{type}</MenuItem> ))}
-              </Select>
-            </FormControl>
-          </Stack>
+        <Stack direction="row" spacing={2} useFlexGap flexWrap="wrap" sx={{ width: "100%", alignItems: "center" }}>
+          <Box sx={{ flexGrow: 1, minWidth: { xs: "100%", sm: 260 } }}>
+            <DebouncedSearchInput searchTerm={searchTerm} setSearchTerm={setSearchTerm} sx={{ width: "100%", ...textFieldSx }} />
+          </Box>
+          <FormControl size="small" sx={{ minWidth: 150, ...textFieldSx }}>
+            <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface, height: 40 }}>
+              <MenuItem value="All">All Status</MenuItem><MenuItem value="Scheduled">Scheduled</MenuItem><MenuItem value="Completed">Completed</MenuItem><MenuItem value="Cancelled">Cancelled</MenuItem>
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 180, ...textFieldSx }}>
+            <Select value={serviceTypeFilter} onChange={(e) => setServiceTypeFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface, height: 40 }}>
+              <MenuItem value="All">All Services</MenuItem>
+              {SERVICE_TYPES.map((type) => ( <MenuItem key={type} value={type}>{type}</MenuItem> ))}
+            </Select>
+          </FormControl>
+        </Stack>
 
           <Stack direction="row" spacing={1}>
             <ToggleButtonGroup value={viewMode} exclusive onChange={(e, newMode) => { if (newMode !== null) { setViewMode(newMode); setSelectMode(false); if (newMode === 'trash') setDisplayMode('list'); } }} sx={{ bgcolor: palette.surface, flexShrink: 0 }}>
