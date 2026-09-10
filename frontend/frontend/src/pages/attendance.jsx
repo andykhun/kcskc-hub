@@ -431,7 +431,8 @@ function Attendance() {
     processingRef.current = true;
     setScanLock(true);
 
-    if (navigator.vibrate) navigator.vibrate(200);
+    // Double-pulse vibration for a satisfying 'success' feel
+    if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
 
     if (!navigator.onLine) {
       try {
@@ -663,6 +664,7 @@ function Attendance() {
             {scannerStarted && (
               <Box sx={{ mt: 3, position: "relative", overflow: "hidden", borderRadius: 2, height: { xs: 400, sm: 500 } }}>
                 <Scanner
+                    components={{ audio: false }}
                     onScan={(detectedCodes) => {
                     if (detectedCodes && detectedCodes.length > 0) {
                         handleScan(detectedCodes);
