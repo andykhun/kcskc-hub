@@ -144,6 +144,13 @@ function Dashboard() {
   const [todayAttendance, setTodayAttendance] = useState(0);
   const [recentActivity, setRecentActivity] = useState([]);
 
+  const [username, setUsername] = useState("");
+
+  useEffect(() => {
+    const storedUsername = localStorage.getItem("username");
+    if (storedUsername) setUsername(storedUsername);
+  }, []);
+
   const handleLogout = async () => {
     try {
       await api.post("/auth/logout", {});
@@ -255,17 +262,16 @@ function Dashboard() {
               >
                 KCSKC Staff Hub
               </Typography>
-              <Typography
+                <Typography
                 sx={{
                   fontFamily: fontDisplay,
-                  // Responsive header text
                   fontSize: { xs: 24, md: 36 },
                   fontWeight: 700,
                   mt: { xs: 0.5, md: 1 },
                   lineHeight: 1.1,
                 }}
               >
-                Welcome back
+                Welcome back{username ? `, ${username}` : ""}
               </Typography>
               <Typography
                 sx={{
