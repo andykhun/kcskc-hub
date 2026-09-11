@@ -1,4 +1,4 @@
-# Staff Archive & Attendance Portal
+# KCSKC Hub
 
 A full-stack enterprise web application engineered for the Khmer Community of King County to manage staff records, track event attendance, and handle youth permission slips. Designed for high resilience in field environments, the system features offline-capable QR scanning, server-side pagination, and an on-premise Docker deployment architecture.
 
