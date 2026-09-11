@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 
 import { Scanner } from "@yudiel/react-qr-scanner";
 import { createEvent, getEvents } from "../services/eventService";
-import { getPeople, getPersonByQR, createPerson } from "../services/peopleService";
+import { getPeople, getPersonByQR, createPerson, searchPeople } from "../services/peopleService";
 
 import { createAttendance, getAttendanceByEvent, updateAttendance } from "../services/attendanceService";
 
@@ -367,16 +367,34 @@ function Attendance() {
     return () => window.removeEventListener("online", handleOnline);
   }, [scannerStarted, selectedEvent]);
 
-  const searchResults = (() => {
-    const query = personSearch.trim().toLowerCase();
-    if (!query) return [];
-    return people.filter((person) => {
-      const fullName = `${person.first_name} ${person.last_name}`.toLowerCase();
-      const idMatch = String(person.member_id) === query;
-      const nameMatch = fullName.includes(query);
-      return idMatch || nameMatch;
-    }).slice(0, 8); 
-  })();
+    const [searchResults, setSearchResults] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
+
+  // Debounced server-side search so we search the WHOLE database,
+  // not just whatever page of `people` happens to be loaded locally.
+  useEffect(() => {
+    const query = personSearch.trim();
+
+    if (!query) {
+      setSearchResults([]);
+      return;
+    }
+
+    setIsSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchPeople(query);
+        setSearchResults(Array.isArray(results) ? results.slice(0, 8) : []);
+      } catch (error) {
+        console.error("Person search failed:", error);
+        setSearchResults([]);
+      } finally {
+        setIsSearching(false);
+      }
+    }, 300); // wait 300ms after typing stops before hitting the API
+
+    return () => clearTimeout(timer); // cancel if they keep typing
+  }, [personSearch]);
 
   async function handleManualCheckIn(person) {
     if (!selectedEvent) {
