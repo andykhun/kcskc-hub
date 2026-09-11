@@ -422,17 +422,19 @@ function Attendance() {
   }
 
  const handleScan = async (detectedCodes) => {
-    if (processingRef.current || !detectedCodes || detectedCodes.length === 0) return;
-    
-    const decodedText = detectedCodes[0].rawValue;
-    if (!decodedText) return;
-    
-    // Lock the scanner immediately
-    processingRef.current = true;
-    setScanLock(true);
+  if (processingRef.current || !detectedCodes || detectedCodes.length === 0) return;
+  
+  const decodedText = detectedCodes[0].rawValue;
+  if (!decodedText) return;
+  
+  // Lock the scanner immediately
+  processingRef.current = true;
+  setScanLock(true);
+  setScanError(false); 
+  setScanMessage("");  
 
-    // Double-pulse vibration for a satisfying 'success' feel
-    if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+  // Double-pulse vibration for a satisfying 'success' feel
+  if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
 
     if (!navigator.onLine) {
       try {
@@ -715,6 +717,27 @@ function Attendance() {
                       </Box>
                     )}
                   </Box>
+
+                  {scanLock && scanMessage && (
+                    <Typography
+                      sx={{
+                        mt: 2,
+                        px: 2.5,
+                        py: 1,
+                        borderRadius: 2,
+                        bgcolor: scanError ? "rgba(229,115,115,0.95)" : "rgba(92,124,92,0.95)",
+                        color: "#fff",
+                        fontFamily: fontBody,
+                        fontWeight: 600,
+                        fontSize: 14,
+                        textAlign: "center",
+                        maxWidth: 280,
+                      }}
+                    >
+                      {scanMessage}
+                    </Typography>
+                  )}
+
                   <Button variant="contained" onClick={() => setScannerStarted(false)} sx={{ mt: 4, bgcolor: "rgba(0,0,0,0.6)", borderRadius: 5, textTransform: "none", "&:hover": { bgcolor: "rgba(0,0,0,0.8)" } }}>
                     Close Scanner
                   </Button>
