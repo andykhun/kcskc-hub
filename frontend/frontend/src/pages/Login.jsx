@@ -57,7 +57,7 @@ function Login() {
   }
 
   // Handle submitting the 6-digit 2FA code
-  async function handleVerify2FA(e) {
+   async function handleVerify2FA(e) {
     e.preventDefault();
     setError("");
     setIsLoading(true);
@@ -71,7 +71,8 @@ function Login() {
       navigate("/");
     } catch (err) {
       console.error(err);
-      setError(err.response?.data?.error || "Invalid 2FA code.");
+      setError("Incorrect 2FA code. Please try again.");
+      setTwoFactorToken(""); // clear the field so they can retype cleanly
     } finally {
       setIsLoading(false);
     }
