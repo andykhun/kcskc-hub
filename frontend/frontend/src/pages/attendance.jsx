@@ -287,23 +287,19 @@ function Attendance() {
     }
   }
 
-  const filteredEvents = Array.isArray(events) ? events.filter((event) => {
-  const matchesStatus = eventFilter === "All" || event.event_status === eventFilter;
-  const matchesSearch = event.event_name.toLowerCase().includes(eventSearch.toLowerCase());
-  const matchesAudience = audienceFilter === "Any" || event.target_audience === audienceFilter;
-  return matchesStatus && matchesSearch && matchesAudience;
-  }) : [];
+    // Filtering (status, audience, search) now happens server-side in loadEvents().
+  const filteredEvents = Array.isArray(events) ? events : [];
 
-  async function loadEvents() {
-  try {
-    const data = await getEvents();
-    const fetchedEvents = data.data || data.events || data;
-    setEvents(Array.isArray(fetchedEvents) ? fetchedEvents : []); 
-  } catch (error) {
-    console.error("Failed to load events", error);
-    setEvents([]);
-  }
-}
+    async function loadEvents() {
+      try {
+        const data = await getEvents(1, 200, eventSearch, eventFilter, audienceFilter);
+        const fetchedEvents = data.data || data.events || data;
+        setEvents(Array.isArray(fetchedEvents) ? fetchedEvents : []); 
+      } catch (error) {
+        console.error("Failed to load events", error);
+        setEvents([]);
+      }
+    }
 
   async function loadPeople() {
   try {
@@ -325,8 +321,15 @@ function Attendance() {
     setAttendance(data);
   }
 
-  useEffect(() => { loadAttendance(); }, [selectedEvent]);
-  useEffect(() => { loadEvents(); loadPeople(); }, []);
+    useEffect(() => { loadAttendance(); }, [selectedEvent]);
+    useEffect(() => { loadPeople(); }, []);
+
+    useEffect(() => {
+      const timer = setTimeout(() => {
+        loadEvents();
+      }, 300);
+      return () => clearTimeout(timer);
+    }, [eventSearch, eventFilter, audienceFilter]);
   useEffect(() => {
     if (location.state && location.state.preselectedEventId) {
       setSelectedEvent(location.state.preselectedEventId);
