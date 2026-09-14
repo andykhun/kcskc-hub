@@ -10,14 +10,15 @@ const isProduction = process.env.NODE_ENV === "production";
 
 router.post("/login", async (req, res) => {
   const { email, password } = req.body;
-  console.log("Attempting login for email:", email);
+  const normalizedEmail = (email || "").trim().toLowerCase();
+  console.log("Attempting login for email:", normalizedEmail);
 
   try {
     const timeoutPromise = new Promise((_, reject) => 
       setTimeout(() => reject(new Error("Database query timeout")), 4000)
     );
     
-    const queryPromise = pool.query("SELECT * FROM users WHERE email = $1", [email]);
+    const queryPromise = pool.query("SELECT * FROM users WHERE LOWER(email) = $1", [normalizedEmail]);
     const userResult = await Promise.race([queryPromise, timeoutPromise]);
 
     if (userResult.rows.length === 0) {

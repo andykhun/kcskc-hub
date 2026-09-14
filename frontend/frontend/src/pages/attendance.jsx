@@ -288,7 +288,7 @@ function Attendance() {
   }
 
     // Filtering (status, audience, search) now happens server-side in loadEvents().
-  const filteredEvents = Array.isArray(events) ? events : [];
+    const filteredEvents = Array.isArray(events) ? events : [];
 
     async function loadEvents() {
       try {

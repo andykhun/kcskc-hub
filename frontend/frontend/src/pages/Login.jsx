@@ -29,13 +29,14 @@ function Login() {
   const [isLoading, setIsLoading] = useState(false);
 
   // Handle initial email/password submit
-  async function handleLogin(e) {
+    async function handleLogin(e) {
     e.preventDefault();
     setError("");
     setIsLoading(true);
 
     try {
-      const response = await api.post("/auth/login", { email, password });
+      const normalizedEmail = email.trim().toLowerCase();
+      const response = await api.post("/auth/login", { email: normalizedEmail, password });
       
       // Check if backend paused login for 2FA
       if (response.data.require2FA) {
