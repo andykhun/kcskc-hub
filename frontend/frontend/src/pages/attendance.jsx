@@ -57,7 +57,7 @@ const textFieldSx = {
 const SENIOR_SERVICES_LIST = [
   "Phone Call / Text Message", "Interpretation", "Transportation", "Survey",
   "Other Food Access", "In Home Support", "Health and Wellness",
-  "Education and Personal Growth", "Cultural and Celebratory", "Service Connections", "Received Information"
+  "Education and Personal Growth", "Cultural and Celebratory", "Service Connections", "Received Information", "Recreation and Socialization"
 ];
 
 function personTypeColor(personType) {
