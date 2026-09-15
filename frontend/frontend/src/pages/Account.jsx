@@ -23,6 +23,7 @@ function Account() {
   const [email, setEmail] = useState("");
   const [profileFeedback, setProfileFeedback] = useState("");
   const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -54,7 +55,7 @@ function Account() {
     }
   }
 
-  async function handleSaveProfile(e) {
+    async function handleSaveProfile(e) {
     e.preventDefault();
     setProfileFeedback("");
     setIsSavingProfile(true);
@@ -62,11 +63,19 @@ function Account() {
       const updated = await updateMyAccount(username, email);
       setAccount(updated);
       setProfileFeedback("✅ Profile updated.");
+      setIsEditingProfile(false);
     } catch (err) {
       setProfileFeedback(err.response?.data?.error || "❌ Failed to update profile.");
     } finally {
       setIsSavingProfile(false);
     }
+  }
+
+  function handleCancelEditProfile() {
+    setUsername(account.username);
+    setEmail(account.email);
+    setProfileFeedback("");
+    setIsEditingProfile(false);
   }
 
   async function handleChangePassword(e) {
@@ -146,21 +155,49 @@ function Account() {
           My Account
         </Typography>
 
-        {/* Profile */}
+                {/* Profile */}
         <Card variant="outlined" sx={{ mb: 3, borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
           <CardContent sx={{ p: 3 }}>
-            <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 16, mb: 2, color: palette.ink }}>
-              Profile
-            </Typography>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
+              <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 16, color: palette.ink }}>
+                Profile
+              </Typography>
+              {!isEditingProfile && (
+                <Button
+                  size="small"
+                  onClick={() => setIsEditingProfile(true)}
+                  sx={{ textTransform: "none", fontFamily: fontBody, fontWeight: 600, color: palette.brass }}
+                >
+                  Edit
+                </Button>
+              )}
+            </Stack>
+
             {profileFeedback && (
               <Typography sx={{ mb: 2, fontFamily: fontBody, fontWeight: 600, color: profileFeedback.startsWith("✅") ? "#2E7D32" : "#C62828" }}>
                 {profileFeedback}
               </Typography>
             )}
-            <Box component="form" onSubmit={handleSaveProfile}>
+
+            {!isEditingProfile ? (
+              // Display mode: show current values as read-only
               <Stack spacing={2}>
-                <TextField label="Full Name" value={username} onChange={(e) => setUsername(e.target.value)} required sx={textFieldSx} />
-                <TextField label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required sx={textFieldSx} />
+                <Box>
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: palette.inkSoft }}>
+                    Full Name
+                  </Typography>
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mt: 0.25 }}>
+                    {account?.username}
+                  </Typography>
+                </Box>
+                <Box>
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: palette.inkSoft }}>
+                    Email
+                  </Typography>
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mt: 0.25 }}>
+                    {account?.email}
+                  </Typography>
+                </Box>
                 {account && (
                   <Chip
                     label={account.role === "admin" ? "Admin" : "Staff"}
@@ -168,11 +205,24 @@ function Account() {
                     sx={{ alignSelf: "flex-start", bgcolor: palette.brassSoft, color: palette.brass, fontWeight: 600 }}
                   />
                 )}
-                <Button type="submit" variant="contained" disabled={isSavingProfile} sx={{ alignSelf: "flex-start", bgcolor: palette.ink, textTransform: "none", fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass } }}>
-                  {isSavingProfile ? "Saving..." : "Save Profile"}
-                </Button>
               </Stack>
-            </Box>
+            ) : (
+              // Edit mode: show editable fields
+              <Box component="form" onSubmit={handleSaveProfile}>
+                <Stack spacing={2}>
+                  <TextField label="Full Name" value={username} onChange={(e) => setUsername(e.target.value)} required sx={textFieldSx} />
+                  <TextField label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required sx={textFieldSx} />
+                  <Stack direction="row" spacing={1.5}>
+                    <Button type="submit" variant="contained" disabled={isSavingProfile} sx={{ bgcolor: palette.ink, textTransform: "none", fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass } }}>
+                      {isSavingProfile ? "Saving..." : "Save Profile"}
+                    </Button>
+                    <Button onClick={handleCancelEditProfile} disabled={isSavingProfile} sx={{ color: palette.inkSoft, textTransform: "none", fontWeight: 600 }}>
+                      Cancel
+                    </Button>
+                  </Stack>
+                </Stack>
+              </Box>
+            )}
           </CardContent>
         </Card>
 
