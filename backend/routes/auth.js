@@ -118,6 +118,64 @@ router.post("/verify-login-2fa", async (req, res) => {
   }
 });
 
+// Step 1: Check if this email exists in the system
+router.post("/forgot-password", async (req, res) => {
+  try {
+    const { email } = req.body;
+    const normalizedEmail = (email || "").trim().toLowerCase();
+
+    if (!normalizedEmail) {
+      return res.status(400).json({ error: "Please enter your email." });
+    }
+
+    const userResult = await pool.query(
+      "SELECT user_id, username FROM users WHERE LOWER(email) = $1 AND deleted_at IS NULL",
+      [normalizedEmail]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ error: "No account found with that email." });
+    }
+
+    const user = userResult.rows[0];
+    res.json({ userId: user.user_id, username: user.username });
+  } catch (err) {
+    console.error("Forgot password lookup error:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// Step 2: Set a new password directly (no current password required, since they forgot it)
+router.post("/reset-password", async (req, res) => {
+  try {
+    const { userId, newPassword } = req.body;
+
+    if (!userId || !newPassword) {
+      return res.status(400).json({ error: "Missing required information." });
+    }
+
+    if (newPassword.length < 6) {
+      return res.status(400).json({ error: "Password must be at least 6 characters." });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+    const result = await pool.query(
+      "UPDATE users SET password_hash = $1 WHERE user_id = $2 AND deleted_at IS NULL RETURNING user_id",
+      [hashedPassword, userId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Account not found." });
+    }
+
+    res.json({ message: "Password reset successfully." });
+  } catch (err) {
+    console.error("Reset password error:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
 router.post("/logout", (req, res) => {
   res.clearCookie("token", {
     httpOnly: true,

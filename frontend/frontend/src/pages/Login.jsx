@@ -28,6 +28,15 @@ function Login() {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
+  const [mode, setMode] = useState("login"); // "login" | "forgotEmail" | "forgotReset"
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [resetUserId, setResetUserId] = useState(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [forgotError, setForgotError] = useState("");
+  const [forgotSuccess, setForgotSuccess] = useState("");
+  const [isForgotLoading, setIsForgotLoading] = useState(false);
+
   // Handle initial email/password submit
     async function handleLogin(e) {
     e.preventDefault();
@@ -79,6 +88,55 @@ function Login() {
     }
   }
 
+    async function handleForgotEmailSubmit(e) {
+    e.preventDefault();
+    setForgotError("");
+    setIsForgotLoading(true);
+
+    try {
+      const response = await api.post("/auth/forgot-password", { email: forgotEmail.trim().toLowerCase() });
+      setResetUserId(response.data.userId);
+      setMode("forgotReset");
+    } catch (err) {
+      setForgotError(err.response?.data?.error || "No account found with that email.");
+    } finally {
+      setIsForgotLoading(false);
+    }
+  }
+
+  async function handleResetPasswordSubmit(e) {
+    e.preventDefault();
+    setForgotError("");
+
+    if (newPassword !== confirmPassword) {
+      setForgotError("Passwords do not match.");
+      return;
+    }
+
+    setIsForgotLoading(true);
+    try {
+      await api.post("/auth/reset-password", { userId: resetUserId, newPassword });
+      setForgotSuccess("Password reset! You can now sign in with your new password.");
+      setTimeout(() => {
+        resetForgotFlow();
+      }, 2000);
+    } catch (err) {
+      setForgotError(err.response?.data?.error || "Failed to reset password.");
+    } finally {
+      setIsForgotLoading(false);
+    }
+  }
+
+  function resetForgotFlow() {
+    setMode("login");
+    setForgotEmail("");
+    setResetUserId(null);
+    setNewPassword("");
+    setConfirmPassword("");
+    setForgotError("");
+    setForgotSuccess("");
+  }
+
   return (
     <Box sx={{ background: palette.paper, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", p: 2 }}>
       <Box sx={{ maxWidth: 420, width: "100%" }}>
@@ -106,7 +164,7 @@ function Login() {
                   KCSKC Staff Hub
                 </Typography>
                 <Typography sx={{ fontFamily: fontDisplay, fontSize: 24, fontWeight: 700, mt: 0.5 }}>
-                  {needs2FA ? "Security Verification" : "Sign In"}
+                  {needs2FA ? "Security Verification" : mode === "forgotEmail" ? "Reset Password" : mode === "forgotReset" ? "Set New Password" : "Sign In"}
                 </Typography>
               </Box>
             </Stack>
@@ -124,7 +182,7 @@ function Login() {
               </Box>
             )}
 
-            {!needs2FA ? (
+                        {!needs2FA && mode === "login" ? (
               // Standard Login Form
               <Box component="form" onSubmit={handleLogin}>
                 <Stack spacing={2.5}>
@@ -166,6 +224,121 @@ function Login() {
                   >
                     {isLoading ? "Signing in..." : "Sign In"}
                   </Button>
+
+                  <Button
+                    onClick={() => { setMode("forgotEmail"); setError(""); }}
+                    sx={{ textTransform: "none", fontFamily: fontBody, fontWeight: 600, fontSize: 13, color: palette.inkSoft }}
+                  >
+                    Forgot password?
+                  </Button>
+                </Stack>
+              </Box>
+            ) : mode === "forgotEmail" ? (
+              // Forgot Password: Step 1 - enter email
+              <Box component="form" onSubmit={handleForgotEmailSubmit}>
+                <Stack spacing={2.5}>
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft }}>
+                    Enter your staff email to reset your password.
+                  </Typography>
+
+                  {forgotError && (
+                    <Box sx={{ p: 2, borderRadius: 2, bgcolor: "#FDECEC", border: "1px solid #E57373" }}>
+                      <Typography sx={{ fontFamily: fontBody, fontWeight: 600, color: "#C62828", fontSize: 13 }}>
+                        ⚠️ {forgotError}
+                      </Typography>
+                    </Box>
+                  )}
+
+                  <TextField
+                    fullWidth
+                    autoFocus
+                    type="email"
+                    label="Staff Email"
+                    value={forgotEmail}
+                    onChange={(e) => setForgotEmail(e.target.value)}
+                    required
+                    sx={{ "& .MuiOutlinedInput-root": { borderRadius: 1.5 } }}
+                  />
+
+                  <Button
+                    type="submit"
+                    variant="contained"
+                    disabled={isForgotLoading}
+                    sx={{ mt: 1, py: 1.5, borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}
+                  >
+                    {isForgotLoading ? "Checking..." : "Continue"}
+                  </Button>
+
+                  <Button
+                    onClick={resetForgotFlow}
+                    sx={{ textTransform: "none", fontFamily: fontBody, fontWeight: 600, fontSize: 13, color: palette.inkSoft }}
+                  >
+                    ← Back to Sign In
+                  </Button>
+                </Stack>
+              </Box>
+            ) : mode === "forgotReset" ? (
+              // Forgot Password: Step 2 - set new password
+              <Box component="form" onSubmit={handleResetPasswordSubmit}>
+                <Stack spacing={2.5}>
+                  {forgotSuccess ? (
+                    <Box sx={{ p: 2, borderRadius: 2, bgcolor: "#E8F5E9", border: "1px solid #81C784" }}>
+                      <Typography sx={{ fontFamily: fontBody, fontWeight: 600, color: "#2E7D32", fontSize: 14 }}>
+                        ✅ {forgotSuccess}
+                      </Typography>
+                    </Box>
+                  ) : (
+                    <>
+                      <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft }}>
+                        Enter a new password for your account.
+                      </Typography>
+
+                      {forgotError && (
+                        <Box sx={{ p: 2, borderRadius: 2, bgcolor: "#FDECEC", border: "1px solid #E57373" }}>
+                          <Typography sx={{ fontFamily: fontBody, fontWeight: 600, color: "#C62828", fontSize: 13 }}>
+                            ⚠️ {forgotError}
+                          </Typography>
+                        </Box>
+                      )}
+
+                      <TextField
+                        fullWidth
+                        autoFocus
+                        type="password"
+                        label="New Password"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        required
+                        sx={{ "& .MuiOutlinedInput-root": { borderRadius: 1.5 } }}
+                      />
+
+                      <TextField
+                        fullWidth
+                        type="password"
+                        label="Confirm New Password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        required
+                        sx={{ "& .MuiOutlinedInput-root": { borderRadius: 1.5 } }}
+                      />
+
+                      <Button
+                        type="submit"
+                        variant="contained"
+                        disabled={isForgotLoading}
+                        sx={{ mt: 1, py: 1.5, borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}
+                      >
+                        {isForgotLoading ? "Saving..." : "Reset Password"}
+                      </Button>
+
+                      <Button
+                        onClick={resetForgotFlow}
+                        sx={{ textTransform: "none", fontFamily: fontBody, fontWeight: 600, fontSize: 13, color: palette.inkSoft }}
+                      >
+                        ← Back to Sign In
+                      </Button>
+                    </>
+                  )}
                 </Stack>
               </Box>
             ) : (
