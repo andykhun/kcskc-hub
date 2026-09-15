@@ -86,9 +86,9 @@ router.get("/", async (req, res) => {
     let paramIndex = 1;
 
     if (search) {
-      baseQuery += ` AND (first_name ILIKE $${paramIndex} OR last_name ILIKE $${paramIndex})`;
-      queryParams.push(`%${search}%`);
-      paramIndex++;
+        baseQuery += ` AND (first_name ILIKE $${paramIndex} OR last_name ILIKE $${paramIndex} OR (first_name || ' ' || last_name) ILIKE $${paramIndex})`;
+        queryParams.push(`%${search}%`);
+        paramIndex++;
     }
 
     if (typeFilter !== "All") {
@@ -129,6 +129,7 @@ router.get("/search", async (req, res) => {
                 p.deleted_at IS NULL AND
                 (LOWER(p.first_name) LIKE LOWER($1)
                 OR LOWER(p.last_name) LIKE LOWER($1)
+                OR LOWER(p.first_name || ' ' || p.last_name) LIKE LOWER($1)
                 OR CAST(p.member_id AS TEXT) LIKE $2)
             GROUP BY p.person_id
             ORDER BY p.last_name, p.first_name;
