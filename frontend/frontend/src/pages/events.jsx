@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { 
   getEvents, createEvent, deleteEvent, updateEvent, bulkDeleteEvents, 
-  getDeletedEvents, restoreEvent, hardDeleteEvent, getFrequentEventNames, getFrequentEventLocations, updateEventsByName
+  getDeletedEvents, restoreEvent, hardDeleteEvent, getFrequentEventNames, getFrequentEventLocations,
+  getEventsByName, bulkUpdateEvents
 } from "../services/eventService";
 import { getAttendanceByEvent } from "../services/attendanceService";
 
@@ -570,8 +571,11 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
   const [recurrenceEndDate, setRecurrenceEndDate] = useState("");
   const [frequentNames, setFrequentNames] = useState([]);
   const [frequentLocations, setFrequentLocations] = useState([]);
-  const [showScopeChoice, setShowScopeChoice] = useState(false);
+    const [showScopeChoice, setShowScopeChoice] = useState(false);
   const [isBulkSaving, setIsBulkSaving] = useState(false);
+  const [relatedEvents, setRelatedEvents] = useState([]);
+  const [selectedRelatedIds, setSelectedRelatedIds] = useState(new Set());
+  const [isLoadingRelated, setIsLoadingRelated] = useState(false);
 
     useEffect(() => {
     if (open) {
@@ -604,10 +608,26 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
     if (!formData.event_status) newErrors.event_status = "Required";
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
 
-    // If editing an existing event, ask whether to apply changes to just this
-    // event or every event sharing the same name (e.g. a recurring series).
+        // If editing an existing event, check whether other events share this name.
+    // If so, let the user pick which ones (in addition to this one) to update together.
     if (editingEvent) {
-      setShowScopeChoice(true);
+      setIsLoadingRelated(true);
+      try {
+        const matches = await getEventsByName(editingEvent.event_name);
+        const others = matches.filter((e) => e.event_id !== editingEvent.event_id);
+        if (others.length === 0) {
+          // No related events — just save this one directly, no picker needed
+          await handleSaveSelected([editingEvent.event_id]);
+        } else {
+          setRelatedEvents(others);
+          setSelectedRelatedIds(new Set()); // starts empty; "this event" is always included
+          setShowScopeChoice(true);
+        }
+      } catch (err) {
+        setSnackbar({ open: true, message: "Failed to check for related events.", severity: "error" });
+      } finally {
+        setIsLoadingRelated(false);
+      }
       return;
     }
 
@@ -627,32 +647,32 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
     finally { setIsSaving(false); }
   }
 
-  async function handleSaveJustThis() {
-    setShowScopeChoice(false);
-    setIsSaving(true);
-    try {
-      await updateEvent(editingEvent.event_id, formData);
-      onSuccess();
-      setSnackbar({ open: true, message: "Event updated.", severity: "success" });
-    } catch (err) {
-      setSnackbar({ open: true, message: "Failed to save event.", severity: "error" });
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  async function handleSaveAllWithSameName() {
+    async function handleSaveSelected(eventIds) {
     setShowScopeChoice(false);
     setIsBulkSaving(true);
     try {
-      const result = await updateEventsByName(editingEvent.event_name, formData);
+      const result = await bulkUpdateEvents(eventIds, formData);
       onSuccess();
-      setSnackbar({ open: true, message: `Updated ${result.updatedCount} events named "${editingEvent.event_name}".`, severity: "success" });
+      setSnackbar({ open: true, message: eventIds.length === 1 ? "Event updated." : `Updated ${result.updatedCount} events.`, severity: "success" });
     } catch (err) {
       setSnackbar({ open: true, message: err.response?.data?.message || "Failed to update events.", severity: "error" });
     } finally {
       setIsBulkSaving(false);
     }
+  }
+
+  function toggleRelatedSelected(eventId) {
+    setSelectedRelatedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(eventId)) next.delete(eventId);
+      else next.add(eventId);
+      return next;
+    });
+  }
+
+  function handleConfirmScopeChoice() {
+    const idsToUpdate = [editingEvent.event_id, ...Array.from(selectedRelatedIds)];
+    handleSaveSelected(idsToUpdate);
   }
 
   const formLabelSx = { fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 };
@@ -799,32 +819,60 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
         </Box>
       </DialogContent>
 
-      <Dialog open={showScopeChoice} onClose={() => !isSaving && !isBulkSaving && setShowScopeChoice(false)} PaperProps={{ sx: { borderRadius: 3 } }}>
+            <Dialog open={showScopeChoice} onClose={() => !isBulkSaving && setShowScopeChoice(false)} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
         <DialogContent sx={{ p: 4 }}>
           <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Apply Changes To</Typography>
-          <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>
-            This event is named <Box component="span" sx={{ fontWeight: 700 }}>{editingEvent?.event_name}</Box>. Would you like to update just this occurrence, or every event with this name?
+          <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 1 }}>
+            Other events are also named <Box component="span" sx={{ fontWeight: 700 }}>{editingEvent?.event_name}</Box>. This occurrence will always be updated — choose any others to update at the same time.
           </Typography>
-          <Stack spacing={1.5}>
-            <Button
-              variant="outlined"
-              disabled={isSaving || isBulkSaving}
-              onClick={handleSaveJustThis}
-              sx={{ borderRadius: 1.5, borderColor: palette.rule, color: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, justifyContent: "flex-start", py: 1.25 }}
-            >
-              {isSaving ? "Saving..." : "Just this event"}
-            </Button>
-            <Button
-              variant="outlined"
-              disabled={isSaving || isBulkSaving}
-              onClick={handleSaveAllWithSameName}
-              sx={{ borderRadius: 1.5, borderColor: palette.brass, color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600, justifyContent: "flex-start", py: 1.25, "&:hover": { bgcolor: palette.brassSoft, borderColor: palette.brass } }}
-            >
-              {isBulkSaving ? "Updating all..." : `All events named "${editingEvent?.event_name}"`}
-            </Button>
+
+          <Box sx={{ mt: 2, mb: 1, p: 1.5, borderRadius: 1.5, bgcolor: palette.brassSoft }}>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.ink }}>
+              ✓ {formatLocalDisplayDate(editingEvent?.event_date)} (this event — always included)
+            </Typography>
+          </Box>
+
+          <Stack divider={<Divider sx={{ borderColor: palette.rule }} />} sx={{ maxHeight: 280, overflowY: "auto", mb: 2 }}>
+            {relatedEvents.map((event) => (
+              <Stack key={event.event_id} direction="row" alignItems="center" spacing={1} sx={{ py: 1 }}>
+                <Checkbox
+                  checked={selectedRelatedIds.has(event.event_id)}
+                  onChange={() => toggleRelatedSelected(event.event_id)}
+                  sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass } }}
+                />
+                <Box>
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 14, fontWeight: 600, color: palette.ink }}>
+                    {formatLocalDisplayDate(event.event_date)} {event.start_time ? `· ${formatTime(event.start_time)}` : ""}
+                  </Typography>
+                  {event.location_place && (
+                    <Typography sx={{ fontFamily: fontBody, fontSize: 12, color: palette.inkSoft }}>
+                      {event.location_place}
+                    </Typography>
+                  )}
+                </Box>
+              </Stack>
+            ))}
           </Stack>
-          <Stack direction="row" justifyContent="flex-end" sx={{ mt: 3 }}>
-            <Button disabled={isSaving || isBulkSaving} onClick={() => setShowScopeChoice(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+
+          <Stack direction="row" spacing={1.5} justifyContent="space-between" alignItems="center">
+            <Button
+              size="small"
+              onClick={() => setSelectedRelatedIds(relatedEvents.every((e) => selectedRelatedIds.has(e.event_id)) ? new Set() : new Set(relatedEvents.map((e) => e.event_id)))}
+              sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}
+            >
+              {relatedEvents.length > 0 && relatedEvents.every((e) => selectedRelatedIds.has(e.event_id)) ? "Deselect All" : "Select All"}
+            </Button>
+            <Stack direction="row" spacing={1.5}>
+              <Button disabled={isBulkSaving} onClick={() => setShowScopeChoice(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+              <Button
+                variant="contained"
+                disabled={isBulkSaving}
+                onClick={handleConfirmScopeChoice}
+                sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}
+              >
+                {isBulkSaving ? "Saving..." : `Update ${1 + selectedRelatedIds.size} event${1 + selectedRelatedIds.size === 1 ? "" : "s"}`}
+              </Button>
+            </Stack>
           </Stack>
         </DialogContent>
       </Dialog>

@@ -64,3 +64,13 @@ export async function updateEventsByName(originalName, event) {
   const response = await api.put(`/events/update-by-name/${encodeURIComponent(originalName)}`, event);
   return response.data;
 }
+
+export async function getEventsByName(name) {
+  const response = await api.get(`/events/by-name/${encodeURIComponent(name)}`);
+  return response.data;
+}
+
+export async function bulkUpdateEvents(eventIds, event) {
+  const response = await api.put("/events/bulk-update", { eventIds, ...event });
+  return response.data;
+}

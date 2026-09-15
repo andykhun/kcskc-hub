@@ -227,27 +227,30 @@ router.post("/bulk", async (req, res) => {
     }
 });
 
-// Update all events sharing the same event_name (used when editing a recurring series)
-router.put("/update-by-name/:originalName", async (req, res) => {
+// Update a specific set of events (chosen by the user) that share a name
+router.put("/bulk-update", async (req, res) => {
   try {
-    const { originalName } = req.params;
-    const { event_name, location_place, start_time, end_time, event_status, target_audience, service_type, details } = req.body;
+    const { eventIds, event_name, location_place, start_time, end_time, event_status, target_audience, service_type, details } = req.body;
 
-    // Note: intentionally does NOT touch event_date, since each event in the
-    // series has its own date — only the shared fields get updated in bulk.
+    if (!Array.isArray(eventIds) || eventIds.length === 0) {
+      return res.status(400).json({ message: "No event IDs provided." });
+    }
+
+    // Note: intentionally does NOT touch event_date, since each selected event
+    // keeps its own date — only the shared fields get updated in bulk.
     const result = await pool.query(
       `UPDATE events SET
         event_name = $1, location_place = $2, start_time = $3, end_time = $4,
         event_status = $5, target_audience = $6, service_type = $7, details = $8
-      WHERE event_name = $9 AND deleted_at IS NULL
+      WHERE event_id = ANY($9::int[]) AND deleted_at IS NULL
       RETURNING *;`,
-      [event_name, location_place, start_time, end_time, event_status, target_audience, service_type, details, originalName]
+      [event_name, location_place, start_time, end_time, event_status, target_audience, service_type, details, eventIds]
     );
 
     res.json({ message: `${result.rows.length} events updated.`, updatedCount: result.rows.length, events: result.rows });
   } catch (error) {
     if (error.code === '23505') return res.status(409).json({ message: "An event with this name already exists on one of these dates." });
-    console.error("Error bulk-updating events by name:", error);
+    console.error("Error bulk-updating selected events:", error);
     res.status(500).send("Server Error");
   }
 });
@@ -365,6 +368,24 @@ router.get("/frequent-locations", async (req, res) => {
     res.json(result.rows.map(r => r.location_place));
   } catch (error) {
     console.error("Error fetching frequent event locations:", error);
+    res.status(500).send("Database error");
+  }
+});
+
+// Get all events sharing a given name, for the "pick which occurrences to edit" picker
+router.get("/by-name/:name", async (req, res) => {
+  try {
+    const { name } = req.params;
+    const result = await pool.query(
+      `SELECT event_id, event_name, event_date, start_time, location_place, event_status
+       FROM events
+       WHERE event_name = $1 AND deleted_at IS NULL
+       ORDER BY event_date ASC;`,
+      [name]
+    );
+    res.json(result.rows);
+  } catch (error) {
+    console.error("Error fetching events by name:", error);
     res.status(500).send("Database error");
   }
 });
