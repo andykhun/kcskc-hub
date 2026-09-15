@@ -8,7 +8,7 @@ import Dashboard from "./pages/dashboard";
 import Events from "./pages/events";
 import People from "./pages/people";
 import Attendance from "./pages/attendance";
-import Login from "./pages/Login";
+import Login from "./pages/login";
 import Users from "./pages/users";
 import Reports from './pages/Reports';
 
@@ -59,6 +59,7 @@ function App() {
           <Route path="/attendance" element={<Attendance />} />
           <Route path="/users" element={<Users />} />
           <Route path="/reports" element={<Reports/>} />
+          <Route path="/account" element={<Account />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/login" replace />} />

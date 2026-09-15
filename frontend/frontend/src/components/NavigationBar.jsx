@@ -42,6 +42,7 @@ function NavigationBar() {
     { label: "People", path: "/people", icon: <PeopleIcon /> },
     { label: "Attendance", path: "/attendance", icon: <QrCodeScannerIcon /> },
     { label: "Reports", path: "/reports", icon: <AssessmentIcon /> },
+    { label: "Account", path: "/Account"}
   ];
 
   if (userRole === "admin") {
