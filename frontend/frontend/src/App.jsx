@@ -11,6 +11,7 @@ import Attendance from "./pages/attendance";
 import Login from "./pages/Login";
 import Users from "./pages/users";
 import Reports from './pages/Reports';
+import Account from "./pages/Account";
 
 import { useState, useEffect } from 'react';
 import ServerWakeup from './components/ServerWakeup';
