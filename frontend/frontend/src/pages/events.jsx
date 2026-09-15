@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { 
   getEvents, createEvent, deleteEvent, updateEvent, bulkDeleteEvents, 
-  getDeletedEvents, restoreEvent, hardDeleteEvent 
+  getDeletedEvents, restoreEvent, hardDeleteEvent, getFrequentEventNames
 } from "../services/eventService";
 import { getAttendanceByEvent } from "../services/attendanceService";
 
@@ -29,7 +29,7 @@ import {
   Box, Card, CardContent, Typography, Button, IconButton, TextField,
   Select, MenuItem, FormControl, InputLabel, Stack, Divider, Chip, Grid,
   Dialog, DialogContent, InputAdornment, ToggleButton, ToggleButtonGroup, Checkbox, ListItemText,
-  FormControlLabel, Switch, Snackbar, Alert, CircularProgress, Pagination
+  FormControlLabel, Switch, Snackbar, Alert, CircularProgress, Pagination, Autocomplete
 } from "@mui/material";
 
 import { Calendar, dateFnsLocalizer } from "react-big-calendar";
@@ -568,14 +568,18 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
   const [isRecurring, setIsRecurring] = useState(false);
   const [recurringDays, setRecurringDays] = useState([]);
   const [recurrenceEndDate, setRecurrenceEndDate] = useState("");
+  const [frequentNames, setFrequentNames] = useState([]);
 
-  useEffect(() => {
+    useEffect(() => {
     if (open) {
       if (editingEvent) {
         setFormData({ ...editingEvent, event_date: editingEvent.event_date ? editingEvent.event_date.split("T")[0] : "", start_time: editingEvent.start_time ? editingEvent.start_time.slice(0, 5) : "", end_time: editingEvent.end_time ? editingEvent.end_time.slice(0, 5) : "", target_audience: editingEvent.target_audience || "All", service_type: Array.isArray(editingEvent.service_type) ? editingEvent.service_type : typeof editingEvent.service_type === "string" ? [editingEvent.service_type] : [] });
         setIsRecurring(false);
       } else { setFormData(emptyFormData); setIsRecurring(false); setRecurringDays([]); setRecurrenceEndDate(""); }
       setErrors({});
+
+      // Load frequently-used event names for autocomplete suggestions
+      getFrequentEventNames().then(setFrequentNames).catch(() => setFrequentNames([]));
     }
   }, [open, editingEvent]);
 
@@ -622,9 +626,26 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
         <Box component="form" onSubmit={handleSubmit}>
           <Grid container spacing={3}>
             
-            <Grid item xs={12} sm={6}>
+                        <Grid item xs={12} sm={6}>
               <Typography sx={formLabelSx}>Event Name *</Typography>
-              <FastTextField required fullWidth name="event_name" value={formData.event_name} onChange={handleChange} error={!!errors.event_name} sx={textFieldSx} />
+              <Autocomplete
+                freeSolo
+                fullWidth
+                options={frequentNames}
+                value={formData.event_name}
+                onInputChange={(e, newValue) => {
+                  setFormData((prev) => ({ ...prev, event_name: newValue }));
+                  if (errors.event_name) setErrors((prev) => ({ ...prev, event_name: "" }));
+                }}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    required
+                    error={!!errors.event_name}
+                    sx={textFieldSx}
+                  />
+                )}
+              />
             </Grid>
             
             <Grid item xs={12} sm={6}>

@@ -308,6 +308,24 @@ router.get("/", async (req, res) => {
   }
 });
 
+// Get most frequently used event names, for autocomplete suggestions when creating a new event
+router.get("/frequent-names", async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT event_name, COUNT(*)::int AS usage_count
+      FROM events
+      WHERE deleted_at IS NULL
+      GROUP BY event_name
+      ORDER BY usage_count DESC, event_name ASC
+      LIMIT 25;
+    `);
+    res.json(result.rows.map(r => r.event_name));
+  } catch (error) {
+    console.error("Error fetching frequent event names:", error);
+    res.status(500).send("Database error");
+  }
+});
+
 // Get one event
 router.get("/:id", async (req, res) => {
     try {

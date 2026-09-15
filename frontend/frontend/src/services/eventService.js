@@ -49,3 +49,8 @@ export const hardDeleteEvent = async (id) => {
     const response = await api.delete(`/events/trash/${id}`);
     return response.data;
 };
+
+export async function getFrequentEventNames() {
+  const response = await api.get("/events/frequent-names");
+  return response.data;
+}
