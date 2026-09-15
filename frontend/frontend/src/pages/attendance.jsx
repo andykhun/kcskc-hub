@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 
 import { Scanner } from "@yudiel/react-qr-scanner";
-import { createEvent, getEvents } from "../services/eventService";
+import { createEvent, getEvents, getFrequentEventNames } from "../services/eventService";
 import { getPeople, getPersonByQR, createPerson, searchPeople } from "../services/peopleService";
 
 import { createAttendance, getAttendanceByEvent, updateAttendance } from "../services/attendanceService";
@@ -30,7 +30,7 @@ import {
   FormControl, InputLabel, Avatar, Stack, Chip, TextField, InputAdornment,
   Table, TableHead, TableRow, TableCell, TableBody, Dialog, DialogContent,
   IconButton, Grid, Divider, Checkbox, ListItemText, OutlinedInput,
-  Snackbar, Alert
+  Snackbar, Alert, Autocomplete
 } from "@mui/material";
 
 const palette = {
@@ -121,6 +121,13 @@ function Attendance() {
   const [audienceFilter, setAudienceFilter] = useState("Any");
 
   const [showQuickCreate, setShowQuickCreate] = useState(false);
+  const [frequentEventNames, setFrequentEventNames] = useState([]);
+
+  useEffect(() => {
+    if (showQuickCreate) {
+      getFrequentEventNames().then(setFrequentEventNames).catch(() => setFrequentEventNames([]));
+    }
+  }, [showQuickCreate]);
   
   const getLocalDateString = () => {
     const today = new Date();
@@ -909,7 +916,16 @@ function Attendance() {
           <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, textTransform: "uppercase", color: palette.inkSoft, mb: 3 }}>Quick Create Event</Typography>
           <Box component="form" onSubmit={handleQuickCreate}>
             <Stack spacing={3}>
-              <TextField fullWidth label="Event Name" value={quickEventData.event_name} onChange={(e) => setQuickEventData({ ...quickEventData, event_name: e.target.value })} placeholder="e.g., Last Minute Scrimmage" required />
+            <Autocomplete
+                freeSolo
+                fullWidth
+                options={frequentEventNames}
+                value={quickEventData.event_name}
+                onInputChange={(e, newValue) => setQuickEventData({ ...quickEventData, event_name: newValue })}
+                renderInput={(params) => (
+                  <TextField {...params} label="Event Name" placeholder="e.g., Last Minute Scrimmage" required />
+                )}
+              />
               <TextField fullWidth label="Location" value={quickEventData.location_place} onChange={(e) => setQuickEventData({ ...quickEventData, location_place: e.target.value })} placeholder="e.g., Field 1, Gym, TBD" required />
               <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                 <Box sx={{ flex: 1 }}>
