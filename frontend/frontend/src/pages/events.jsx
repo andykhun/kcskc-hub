@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { 
   getEvents, createEvent, deleteEvent, updateEvent, bulkDeleteEvents, 
-  getDeletedEvents, restoreEvent, hardDeleteEvent, getFrequentEventNames, getFrequentEventLocations
+  getDeletedEvents, restoreEvent, hardDeleteEvent, getFrequentEventNames, getFrequentEventLocations, updateEventsByName
 } from "../services/eventService";
 import { getAttendanceByEvent } from "../services/attendanceService";
 
@@ -570,6 +570,8 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
   const [recurrenceEndDate, setRecurrenceEndDate] = useState("");
   const [frequentNames, setFrequentNames] = useState([]);
   const [frequentLocations, setFrequentLocations] = useState([]);
+  const [showScopeChoice, setShowScopeChoice] = useState(false);
+  const [isBulkSaving, setIsBulkSaving] = useState(false);
 
     useEffect(() => {
     if (open) {
@@ -591,7 +593,7 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
     if (errors[name]) setErrors((prev) => ({ ...prev, [name]: "" }));
   }
 
-  async function handleSubmit(e) {
+    async function handleSubmit(e) {
     e.preventDefault();
     const newErrors = {};
     if (!formData.event_name.trim()) newErrors.event_name = "Required";
@@ -601,22 +603,56 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
     if (!formData.end_time) newErrors.end_time = "Required";
     if (!formData.event_status) newErrors.event_status = "Required";
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
-    
+
+    // If editing an existing event, ask whether to apply changes to just this
+    // event or every event sharing the same name (e.g. a recurring series).
+    if (editingEvent) {
+      setShowScopeChoice(true);
+      return;
+    }
+
     setIsSaving(true);
     try {
       const checkIsCompleted = (d, t) => new Date() > new Date(`${d}T${t || "23:59:59"}`);
-      if (editingEvent) { await updateEvent(editingEvent.event_id, formData); } 
-      else {
-        if (isRecurring) {
-          if (recurringDays.length === 0 || !recurrenceEndDate) { alert("Missing recurrence data."); setIsSaving(false); return; }
-          const dates = getRecurringDates(formData.event_date, recurrenceEndDate, recurringDays);
-          if (dates.length === 0) { alert("No dates match."); setIsSaving(false); return; }
-          await Promise.all(dates.map(d => createEvent({ ...formData, event_date: d, event_status: checkIsCompleted(d, formData.end_time) ? "Completed" : "Scheduled" })));
-        } else { await createEvent({ ...formData, event_status: checkIsCompleted(formData.event_date, formData.end_time) ? "Completed" : formData.event_status }); }
+      if (isRecurring) {
+        if (recurringDays.length === 0 || !recurrenceEndDate) { alert("Missing recurrence data."); setIsSaving(false); return; }
+        const dates = getRecurringDates(formData.event_date, recurrenceEndDate, recurringDays);
+        if (dates.length === 0) { alert("No dates match."); setIsSaving(false); return; }
+        await Promise.all(dates.map(d => createEvent({ ...formData, event_date: d, event_status: checkIsCompleted(d, formData.end_time) ? "Completed" : "Scheduled" })));
+      } else {
+        await createEvent({ ...formData, event_status: checkIsCompleted(formData.event_date, formData.end_time) ? "Completed" : formData.event_status });
       }
       onSuccess(); setSnackbar({ open: true, message: "Event saved successfully!", severity: "success" });
     } catch (err) { setSnackbar({ open: true, message: "Failed to save event.", severity: "error" }); } 
     finally { setIsSaving(false); }
+  }
+
+  async function handleSaveJustThis() {
+    setShowScopeChoice(false);
+    setIsSaving(true);
+    try {
+      await updateEvent(editingEvent.event_id, formData);
+      onSuccess();
+      setSnackbar({ open: true, message: "Event updated.", severity: "success" });
+    } catch (err) {
+      setSnackbar({ open: true, message: "Failed to save event.", severity: "error" });
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function handleSaveAllWithSameName() {
+    setShowScopeChoice(false);
+    setIsBulkSaving(true);
+    try {
+      const result = await updateEventsByName(editingEvent.event_name, formData);
+      onSuccess();
+      setSnackbar({ open: true, message: `Updated ${result.updatedCount} events named "${editingEvent.event_name}".`, severity: "success" });
+    } catch (err) {
+      setSnackbar({ open: true, message: err.response?.data?.message || "Failed to update events.", severity: "error" });
+    } finally {
+      setIsBulkSaving(false);
+    }
   }
 
   const formLabelSx = { fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 };
@@ -754,7 +790,7 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
             )}
           </Grid>
           
-          <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 5 }}>
+                    <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 5 }}>
             <Button onClick={onClose} disabled={isSaving} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
             <Button type="submit" variant="contained" disabled={isSaving} sx={{ borderRadius: 1.5, px: 3, py: 1, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
               {isSaving ? "Saving..." : (editingEvent ? "Update Event" : "Save Event")}
@@ -762,6 +798,36 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
           </Stack>
         </Box>
       </DialogContent>
+
+      <Dialog open={showScopeChoice} onClose={() => !isSaving && !isBulkSaving && setShowScopeChoice(false)} PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogContent sx={{ p: 4 }}>
+          <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Apply Changes To</Typography>
+          <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>
+            This event is named <Box component="span" sx={{ fontWeight: 700 }}>{editingEvent?.event_name}</Box>. Would you like to update just this occurrence, or every event with this name?
+          </Typography>
+          <Stack spacing={1.5}>
+            <Button
+              variant="outlined"
+              disabled={isSaving || isBulkSaving}
+              onClick={handleSaveJustThis}
+              sx={{ borderRadius: 1.5, borderColor: palette.rule, color: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, justifyContent: "flex-start", py: 1.25 }}
+            >
+              {isSaving ? "Saving..." : "Just this event"}
+            </Button>
+            <Button
+              variant="outlined"
+              disabled={isSaving || isBulkSaving}
+              onClick={handleSaveAllWithSameName}
+              sx={{ borderRadius: 1.5, borderColor: palette.brass, color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600, justifyContent: "flex-start", py: 1.25, "&:hover": { bgcolor: palette.brassSoft, borderColor: palette.brass } }}
+            >
+              {isBulkSaving ? "Updating all..." : `All events named "${editingEvent?.event_name}"`}
+            </Button>
+          </Stack>
+          <Stack direction="row" justifyContent="flex-end" sx={{ mt: 3 }}>
+            <Button disabled={isSaving || isBulkSaving} onClick={() => setShowScopeChoice(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+          </Stack>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }

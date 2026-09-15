@@ -227,6 +227,31 @@ router.post("/bulk", async (req, res) => {
     }
 });
 
+// Update all events sharing the same event_name (used when editing a recurring series)
+router.put("/update-by-name/:originalName", async (req, res) => {
+  try {
+    const { originalName } = req.params;
+    const { event_name, location_place, start_time, end_time, event_status, target_audience, service_type, details } = req.body;
+
+    // Note: intentionally does NOT touch event_date, since each event in the
+    // series has its own date — only the shared fields get updated in bulk.
+    const result = await pool.query(
+      `UPDATE events SET
+        event_name = $1, location_place = $2, start_time = $3, end_time = $4,
+        event_status = $5, target_audience = $6, service_type = $7, details = $8
+      WHERE event_name = $9 AND deleted_at IS NULL
+      RETURNING *;`,
+      [event_name, location_place, start_time, end_time, event_status, target_audience, service_type, details, originalName]
+    );
+
+    res.json({ message: `${result.rows.length} events updated.`, updatedCount: result.rows.length, events: result.rows });
+  } catch (error) {
+    if (error.code === '23505') return res.status(409).json({ message: "An event with this name already exists on one of these dates." });
+    console.error("Error bulk-updating events by name:", error);
+    res.status(500).send("Server Error");
+  }
+});
+
 // BULK SOFT DELETE MULTIPLE EVENTS
 router.post("/bulk-delete", async (req, res) => {
   try {

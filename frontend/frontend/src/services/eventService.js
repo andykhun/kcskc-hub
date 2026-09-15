@@ -59,3 +59,8 @@ export async function getFrequentEventLocations() {
   const response = await api.get("/events/frequent-locations");
   return response.data;
 }
+
+export async function updateEventsByName(originalName, event) {
+  const response = await api.put(`/events/update-by-name/${encodeURIComponent(originalName)}`, event);
+  return response.data;
+}
