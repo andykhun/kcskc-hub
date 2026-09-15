@@ -296,8 +296,15 @@ function Attendance() {
     }
   }
 
-    // Filtering (status, audience, search) now happens server-side in loadEvents().
-    const filteredEvents = Array.isArray(events) ? events : [];
+  // Sort earliest → latest specifically for the Select Event dropdown on this page
+  const filteredEvents = Array.isArray(events)
+    ? [...events].sort((a, b) => {
+        const dateCompare = a.event_date.localeCompare(b.event_date);
+        if (dateCompare !== 0) return dateCompare;
+        // If same date, sort by start_time too for a fully predictable order
+        return (a.start_time || "").localeCompare(b.start_time || "");
+      })
+    : [];
 
     async function loadEvents() {
       try {
