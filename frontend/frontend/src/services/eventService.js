@@ -54,3 +54,8 @@ export async function getFrequentEventNames() {
   const response = await api.get("/events/frequent-names");
   return response.data;
 }
+
+export async function getFrequentEventLocations() {
+  const response = await api.get("/events/frequent-locations");
+  return response.data;
+}

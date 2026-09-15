@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { 
   getEvents, createEvent, deleteEvent, updateEvent, bulkDeleteEvents, 
-  getDeletedEvents, restoreEvent, hardDeleteEvent, getFrequentEventNames
+  getDeletedEvents, restoreEvent, hardDeleteEvent, getFrequentEventNames, getFrequentEventLocations
 } from "../services/eventService";
 import { getAttendanceByEvent } from "../services/attendanceService";
 
@@ -569,6 +569,7 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
   const [recurringDays, setRecurringDays] = useState([]);
   const [recurrenceEndDate, setRecurrenceEndDate] = useState("");
   const [frequentNames, setFrequentNames] = useState([]);
+  const [frequentLocations, setFrequentLocations] = useState([]);
 
     useEffect(() => {
     if (open) {
@@ -578,8 +579,9 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
       } else { setFormData(emptyFormData); setIsRecurring(false); setRecurringDays([]); setRecurrenceEndDate(""); }
       setErrors({});
 
-      // Load frequently-used event names for autocomplete suggestions
+      // Load frequently-used event names and locations for autocomplete suggestions
       getFrequentEventNames().then(setFrequentNames).catch(() => setFrequentNames([]));
+      getFrequentEventLocations().then(setFrequentLocations).catch(() => setFrequentLocations([]));
     }
   }, [open, editingEvent]);
 
@@ -648,9 +650,26 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
               />
             </Grid>
             
-            <Grid item xs={12} sm={6}>
+                        <Grid item xs={12} sm={6}>
               <Typography sx={formLabelSx}>Location *</Typography>
-              <FastTextField required fullWidth name="location_place" value={formData.location_place} onChange={handleChange} error={!!errors.location_place} sx={textFieldSx} />
+              <Autocomplete
+                freeSolo
+                fullWidth
+                options={frequentLocations}
+                value={formData.location_place}
+                onInputChange={(e, newValue) => {
+                  setFormData((prev) => ({ ...prev, location_place: newValue }));
+                  if (errors.location_place) setErrors((prev) => ({ ...prev, location_place: "" }));
+                }}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    required
+                    error={!!errors.location_place}
+                    sx={textFieldSx}
+                  />
+                )}
+              />
             </Grid>
             
             <Grid item xs={12} sm={4}>

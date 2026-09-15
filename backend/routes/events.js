@@ -326,6 +326,24 @@ router.get("/frequent-names", async (req, res) => {
   }
 });
 
+// Get most frequently used event locations, for autocomplete suggestions when creating a new event
+router.get("/frequent-locations", async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT location_place, COUNT(*)::int AS usage_count
+      FROM events
+      WHERE deleted_at IS NULL AND location_place IS NOT NULL AND location_place != ''
+      GROUP BY location_place
+      ORDER BY usage_count DESC, location_place ASC
+      LIMIT 25;
+    `);
+    res.json(result.rows.map(r => r.location_place));
+  } catch (error) {
+    console.error("Error fetching frequent event locations:", error);
+    res.status(500).send("Database error");
+  }
+});
+
 // Get one event
 router.get("/:id", async (req, res) => {
     try {
