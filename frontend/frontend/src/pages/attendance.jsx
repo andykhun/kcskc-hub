@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 
 import { Scanner } from "@yudiel/react-qr-scanner";
-import { createEvent, getEvents, getFrequentEventNames } from "../services/eventService";
+import { createEvent, getEvents, getFrequentEventNames, getFrequentEventLocations } from "../services/eventService";
 import { getPeople, getPersonByQR, createPerson, searchPeople } from "../services/peopleService";
 
 import { createAttendance, getAttendanceByEvent, updateAttendance } from "../services/attendanceService";
@@ -122,10 +122,12 @@ function Attendance() {
 
   const [showQuickCreate, setShowQuickCreate] = useState(false);
   const [frequentEventNames, setFrequentEventNames] = useState([]);
+  const [frequentEventLocations, setFrequentEventLocations] = useState([]);
 
   useEffect(() => {
     if (showQuickCreate) {
       getFrequentEventNames().then(setFrequentEventNames).catch(() => setFrequentEventNames([]));
+      getFrequentEventLocations().then(setFrequentEventLocations).catch(() => setFrequentEventLocations([]));
     }
   }, [showQuickCreate]);
   
@@ -926,7 +928,16 @@ function Attendance() {
                   <TextField {...params} label="Event Name" placeholder="e.g., Last Minute Scrimmage" required />
                 )}
               />
-              <TextField fullWidth label="Location" value={quickEventData.location_place} onChange={(e) => setQuickEventData({ ...quickEventData, location_place: e.target.value })} placeholder="e.g., Field 1, Gym, TBD" required />
+                            <Autocomplete
+                freeSolo
+                fullWidth
+                options={frequentEventLocations}
+                value={quickEventData.location_place}
+                onInputChange={(e, newValue) => setQuickEventData({ ...quickEventData, location_place: newValue })}
+                renderInput={(params) => (
+                  <TextField {...params} label="Location" placeholder="e.g., Field 1, Gym, TBD" required />
+                )}
+              />
               <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                 <Box sx={{ flex: 1 }}>
                   <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Date *</Typography>
