@@ -70,7 +70,7 @@ app.use(["/activity", "/api/activity"], authenticateToken, activityRoutes);
 app.use(["/reports", "/api/reports"], authenticateToken, require("./routes/reports"));
 app.use(["/2fa", "/api/2fa"], authenticateToken, twoFactorRoutes);
 app.use(["/uploads", "/api/uploads"], authenticateToken, express.static(path.join(__dirname, "uploads")));
-app.use("/account", authenticateToken, accountRoutes);
+app.use(["/account", "/api/account"], authenticateToken, accountRoutes);
 
 app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on port ${PORT}`);
