@@ -8,7 +8,7 @@ import Dashboard from "./pages/dashboard";
 import Events from "./pages/events";
 import People from "./pages/people";
 import Attendance from "./pages/attendance";
-import Login from "./pages/login";
+import Login from "./pages/Login";
 import Users from "./pages/users";
 import Reports from './pages/Reports';
 
