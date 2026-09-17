@@ -123,6 +123,62 @@ async function downloadQRCodeAsPDF(person) {
 
   const qrPngDataUrl = canvas.toDataURL("image/png");
 
+  // Landscape badge, sized like a standard name badge (3.5in x 2.2in)
+  const doc = new jsPDF({ unit: "pt", format: [252, 158], orientation: "landscape" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+
+  const margin = 16;
+  const qrSize = pageHeight - margin * 2;
+  const qrX = pageWidth - qrSize - margin;
+  const qrY = margin;
+
+  // Logo, top-left
+  const logoSize = 40;
+  let textStartX = margin;
+  try {
+    const logoDataUrl = await loadImageAsDataUrl(logo, 200);
+    doc.addImage(logoDataUrl, "PNG", margin, margin, logoSize, logoSize);
+    textStartX = margin + logoSize + 12;
+  } catch (err) {
+    console.warn("Could not load logo for PDF, continuing without it.", err);
+  }
+
+  // Name and Member ID, to the right of the logo, vertically centered-ish
+  const textMaxWidth = qrX - textStartX - 12;
+
+  doc.setFontSize(15);
+  doc.setTextColor(30);
+  doc.text(`${person.first_name} ${person.last_name}`, textStartX, margin + 26, { maxWidth: textMaxWidth });
+
+  doc.setFontSize(10);
+  doc.setTextColor(120);
+  doc.text(`Member ID: ${person.member_id || "N/A"}`, textStartX, margin + 44, { maxWidth: textMaxWidth });
+
+  if (person.person_type) {
+    doc.setFontSize(9);
+    doc.setTextColor(150);
+    doc.text(person.person_type, textStartX, margin + 60, { maxWidth: textMaxWidth });
+  }
+
+  // QR code, right side, filling the badge height
+  doc.addImage(qrPngDataUrl, "PNG", qrX, qrY, qrSize, qrSize);
+
+  doc.save(`${person.first_name}_${person.last_name}_QR.pdf`);
+}
+
+  const canvas = document.createElement("canvas");
+  const size = 400;
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, size, size);
+  ctx.drawImage(img, 0, 0, size, size);
+  URL.revokeObjectURL(url);
+
+  const qrPngDataUrl = canvas.toDataURL("image/png");
+
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
 
