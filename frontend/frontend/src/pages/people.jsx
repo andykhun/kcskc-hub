@@ -167,43 +167,6 @@ async function downloadQRCodeAsPDF(person) {
   doc.save(`${person.first_name}_${person.last_name}_QR.pdf`);
 }
 
-  const canvas = document.createElement("canvas");
-  const size = 400;
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, size, size);
-  ctx.drawImage(img, 0, 0, size, size);
-  URL.revokeObjectURL(url);
-
-  const qrPngDataUrl = canvas.toDataURL("image/png");
-
-  const doc = new jsPDF({ unit: "pt", format: "a4" });
-  const pageWidth = doc.internal.pageSize.getWidth();
-
-  // Logo at the top
-  try {
-    const logoDataUrl = await loadImageAsDataUrl(logo, 200);
-    const logoSize = 70;
-    doc.addImage(logoDataUrl, "PNG", (pageWidth - logoSize) / 2, 40, logoSize, logoSize);
-  } catch (err) {
-    console.warn("Could not load logo for PDF, continuing without it.", err);
-  }
-
-  doc.setFontSize(20);
-  doc.text(`${person.first_name} ${person.last_name}`, pageWidth / 2, 135, { align: "center" });
-
-  doc.setFontSize(12);
-  doc.setTextColor(120);
-  doc.text(`Member ID: ${person.member_id || "N/A"}`, pageWidth / 2, 160, { align: "center" });
-
-  const qrSize = 220;
-  doc.addImage(qrPngDataUrl, "PNG", (pageWidth - qrSize) / 2, 190, qrSize, qrSize);
-
-  doc.save(`${person.first_name}_${person.last_name}_QR.pdf`);
-}
-
 const GROUP_ORDER = ["Staff", "Volunteer", "Youth", "Elder", "Attendee"];
 function personTypeColor(personType) {
   if (personType === "Staff") return palette.ink;
