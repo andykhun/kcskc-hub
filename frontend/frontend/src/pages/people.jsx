@@ -769,7 +769,7 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
       setSnackbar({ open: true, message: editingPerson ? "Person updated!" : "Person added!", severity: "success" });
     } catch (err) {
       if (err.response && err.response.status === 409) {
-          setSnackbar({ open: true, message: err.response.data.message, severity: "error" });
+          setSnackbar({ open: true, message: "This person already exists.", severity: "error" });
       } else {
           setSnackbar({ open: true, message: "Failed to save person.", severity: "error" });
       }
