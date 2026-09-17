@@ -536,88 +536,96 @@ export default function People() {
           </Stack>
         )}
 
-        <Dialog open={Boolean(selectedPerson)} onClose={() => setSelectedPerson(null)} PaperProps={{ sx: { borderRadius: 3, minWidth: 400 } }}>
-          {/* Updated Print Styles to enforce horizontal 3.5in x 2.2in paper size */}
+        <Dialog open={Boolean(selectedPerson)} onClose={() => setSelectedPerson(null)} PaperProps={{ sx: { borderRadius: 3, maxWidth: 'fit-content' } }}>
           <style>{`
-            @media print { 
+            @media print {
               @page { size: 3.5in 2.2in landscape; margin: 0; }
-              body > :not(.MuiDialog-root) { display: none !important; } 
-              .MuiDialog-root { position: absolute; top: 0; left: 0; }
-              .MuiDialog-paper { 
-                box-shadow: none !important; 
-                margin: 0 !important; 
-                padding: 0.25in !important; 
-                width: 3.5in !important; 
-                height: 2.2in !important; 
-                max-width: 3.5in !important; 
-                max-height: 2.2in !important; 
-                overflow: hidden !important; 
-                border-radius: 0 !important;
-              } 
-              .no-print { display: none !important; } 
+              body { 
+                -webkit-print-color-adjust: exact !important; 
+                print-color-adjust: exact !important; 
+              }
+              body > :not(.MuiDialog-root) { display: none !important; }
+              
+              .MuiDialog-root, .MuiDialog-container {
+                position: static !important; display: block !important; transform: none !important; height: auto !important; overflow: visible !important;
+              }
+              .MuiBackdrop-root { display: none !important; }
+              
+              .MuiDialog-paper {
+                box-shadow: none !important; margin: 0 !important; padding: 0 !important; max-width: none !important; border: none !important; border-radius: 0 !important;
+              }
+              .MuiDialogContent-root {
+                padding: 0 !important; 
+              }
+              
+              .print-badge-container {
+                border: none !important; /* Removes the visual outline when actually printing */
+              }
+              
+              .no-print { display: none !important; }
             }
           `}</style>
           
-          <DialogContent sx={{ p: 4, position: "relative" }}>
-            <IconButton className="no-print" onClick={() => setSelectedPerson(null)} sx={{ position: "absolute", top: 12, right: 12, color: palette.inkSoft }}><CloseIcon fontSize="small" /></IconButton>
+          <DialogContent sx={{ p: { xs: 2, sm: 4 }, display: 'flex', flexDirection: 'column', alignItems: 'center', position: 'relative' }}>
+            <IconButton className="no-print" onClick={() => setSelectedPerson(null)} sx={{ position: "absolute", top: 8, right: 8, color: palette.inkSoft, zIndex: 10 }}>
+              <CloseIcon fontSize="small" />
+            </IconButton>
             
+            {/* THE EXACT PDF CLONE */}
             {selectedPerson && (
-              <Box sx={{ 
-                display: 'flex', 
-                justifyContent: 'space-between', 
-                width: '100%', 
-                pt: 2,
-                pb: 2,
-                textAlign: 'left' // Reverting from center to left-align
+              <Box className="print-badge-container" sx={{ 
+                position: 'relative',
+                width: '252pt',   // Exactly 3.5in
+                height: '158pt',  // Exactly 2.2in
+                bgcolor: '#ffffff',
+                border: '1px solid #E3DFD5', // Visible on screen, hidden in print
+                overflow: 'hidden',
+                boxSizing: 'border-box'
               }}>
                 
-                {/* LEFT COLUMN: Logo (top) & Text (bottom) */}
-                <Box sx={{ 
-                  display: 'flex', 
-                  flexDirection: 'column', 
-                  width: '60%', 
-                  minWidth: 0, // Forces flexbox to allow text wrapping
-                  pr: 1 // Adds a tiny bit of padding on the right so it doesn't touch the QR code
-                }}>
-                  <Box component="img" src={logo} alt="Organization Logo" sx={{ width: 50, height: 50, objectFit: 'contain', mb: 2 }} />
+                {/* Logo Top Left (margin 16pt, size 40pt) */}
+                <Box component="img" src={logo} alt="Organization Logo" sx={{ position: 'absolute', left: '16pt', top: '16pt', width: '40pt', height: '40pt', objectFit: 'contain' }} />
+                
+                {/* Text Area (Starts at 78pt down, width restricted to avoid QR code) */}
+                <Box sx={{ position: 'absolute', left: '16pt', top: '78pt', width: '104pt', display: 'flex', flexDirection: 'column', gap: '4pt' }}>
+                  <Typography sx={{ 
+                    fontFamily: fontDisplay, 
+                    fontWeight: 700, 
+                    fontSize: '14pt', 
+                    color: '#1E1E1E', 
+                    lineHeight: 1.15,
+                    wordWrap: 'break-word'
+                  }}>
+                    {selectedPerson.first_name} {selectedPerson.last_name}
+                  </Typography>
                   
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                    <Typography sx={{ 
-                      fontFamily: fontDisplay, 
-                      fontWeight: 700, 
-                      fontSize: '16pt', 
-                      color: palette.ink, 
-                      lineHeight: 1.1,
-                      wordWrap: 'break-word', // Breaks long names onto the next line
-                      overflowWrap: 'break-word'
-                    }}>
-                      {selectedPerson.first_name} {selectedPerson.last_name}
+                  <Typography sx={{ fontFamily: fontBody, fontSize: '10pt', color: '#787878', lineHeight: 1 }}>
+                    Member ID: {selectedPerson.member_id || "N/A"}
+                  </Typography>
+                  
+                  {selectedPerson.person_type && (
+                    <Typography sx={{ fontFamily: fontBody, fontSize: '9pt', color: '#969696', lineHeight: 1 }}>
+                      {selectedPerson.person_type}
                     </Typography>
-                    <Typography sx={{ fontFamily: fontBody, fontSize: '10pt', color: palette.inkSoft }}>
-                      Member ID: {selectedPerson.member_id || "N/A"}
-                    </Typography>
-                    {selectedPerson.person_type && (
-                      <Typography sx={{ fontFamily: fontBody, fontSize: '9pt', color: palette.inkSoft }}>
-                        {selectedPerson.person_type}
-                      </Typography>
-                    )}
-                  </Box>
+                  )}
                 </Box>
 
-                {/* RIGHT COLUMN: Vertically centered QR Code */}
-                <Box sx={{ width: '40%', display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
-                  <Box sx={{ bgcolor: "#fff", p: 1, borderRadius: 2 }}>
-                    {/* Size reduced from 160 to 100 to fit horizontal format nicely */}
-                    <QRCode id="qr-code-svg" value={selectedPerson.qr_token || "NO_TOKEN_FOUND"} size={100} />
-                  </Box>
+                {/* QR Code Center Right (right margin 16pt, size 100pt, top 29pt vertically centers it against 158pt height) */}
+                <Box sx={{ position: 'absolute', right: '16pt', top: '29pt', width: '100pt', height: '100pt' }}>
+                  <QRCode id="qr-code-svg" value={selectedPerson.qr_token || "NO_TOKEN_FOUND"} size={256} style={{ width: '100%', height: '100%' }} />
                 </Box>
-
+                
               </Box>
             )}
 
-            <Stack direction="row" spacing={1.5} justifyContent="center" sx={{ mt: 4 }}>
-              <Button className="no-print" variant="contained" onClick={() => window.print()} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>Print Badge</Button>
-              <Button className="no-print" variant="outlined" onClick={() => downloadQRCodeAsPDF(selectedPerson)} sx={{ borderRadius: 1.5, borderColor: palette.brass, color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600, "&:hover": { bgcolor: palette.brassSoft, borderColor: palette.brass } }}>Download PDF</Button>
+            {/* Action Buttons */}
+            <Stack className="no-print" direction="row" spacing={1.5} justifyContent="center" sx={{ mt: 4 }}>
+              <Button variant="contained" onClick={() => window.print()} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass } }}>
+                Print Badge
+              </Button>
+              <Button variant="outlined" onClick={() => downloadQRCodeAsPDF(selectedPerson)} sx={{ borderRadius: 1.5, borderColor: palette.brass, color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600, "&:hover": { bgcolor: palette.brassSoft, borderColor: palette.brass } }}>
+                Download PDF
+              </Button>
             </Stack>
           </DialogContent>
         </Dialog>
