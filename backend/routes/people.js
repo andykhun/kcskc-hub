@@ -189,16 +189,16 @@ router.post("/", async (req, res) => {
     try {
         const data = req.body;
         
-        // Clean up empty strings from the frontend so the database sees them as NULL
-        const safeEmail = data.email && data.email.trim() !== "" ? data.email.trim() : null;
+        // Clean up empty strings and force email to lowercase for consistent data entry
+        const safeEmail = data.email && data.email.trim() !== "" ? data.email.trim().toLowerCase() : null;
         const safeDob = data.date_of_birth && data.date_of_birth.trim() !== "" ? data.date_of_birth : null;
 
-        // 1. Check for existing duplicate by Name AND Email AND Date of Birth
+        // 1. Check for existing duplicate by Name AND Email (case-insensitive) AND Date of Birth
         const checkExist = await pool.query(
             `SELECT person_id FROM people 
              WHERE first_name ILIKE $1 
                AND last_name ILIKE $2 
-               AND (email = $3 OR ($3::text IS NULL AND email IS NULL))
+               AND (email ILIKE $3 OR ($3::text IS NULL AND email IS NULL))
                AND (date_of_birth = $4 OR ($4::date IS NULL AND date_of_birth IS NULL))
                AND deleted_at IS NULL`,
             [
@@ -210,7 +210,7 @@ router.post("/", async (req, res) => {
         );
 
         if (checkExist.rows.length > 0) {
-            // 409 Conflict is the standard HTTP status for a duplicate record
+            // 409 Conflict: A record matches perfectly
             return res.status(409).json({ 
                 error: "Duplicate found", 
                 message: `${data.first_name} ${data.last_name} is already registered in the system.` 
@@ -227,7 +227,7 @@ router.post("/", async (req, res) => {
             [
                 data.first_name, 
                 data.last_name, 
-                safeEmail, 
+                safeEmail, // Now explicitly saved as lowercase
                 data.phone_number || null, 
                 safeDob, 
                 data.person_type, 
