@@ -188,6 +188,23 @@ router.get("/:id", async (req, res) => {
 router.post("/", async (req, res) => {
     try {
         const data = req.body;
+        
+        // 1. Check for existing duplicate by First and Last Name
+        const checkExist = await pool.query(
+            `SELECT person_id FROM people 
+             WHERE first_name ILIKE $1 AND last_name ILIKE $2 AND deleted_at IS NULL`,
+            [data.first_name, data.last_name]
+        );
+
+        if (checkExist.rows.length > 0) {
+            // 409 Conflict is the standard HTTP status for a duplicate record
+            return res.status(409).json({ 
+                error: "Duplicate found", 
+                message: `${data.first_name} ${data.last_name} is already registered in the system.` 
+            });
+        }
+
+        // 2. If no duplicate, proceed with creation
         const nextMemberId = await getNextAvailableMemberId();
         const newPerson = await pool.query(
             `INSERT INTO people 
@@ -202,7 +219,7 @@ router.post("/", async (req, res) => {
                 data.enrollment_date || null, data.city || null, data.state || null, data.zip_code || null
             ]
         );
-        res.json(newPerson.rows[0]);
+        res.status(201).json(newPerson.rows[0]);
     } catch (err) {
         console.error("Error creating person:", err.message);
         res.status(500).json({ error: "Server error" });
@@ -307,9 +324,20 @@ router.post("/bulk", async (req, res) => {
             const city = safePerson["city"] || null;
             const zipCode = safePerson["postal code"] || safePerson.zip_code || null;
 
+            // Check for duplicate by Name AND Email AND Date of Birth
             const checkExist = await pool.query(
-                `SELECT person_id FROM people WHERE ((first_name ILIKE $1 AND last_name ILIKE $2) OR ($3::text IS NOT NULL AND email = $3)) AND deleted_at IS NULL`,
-                [firstName, lastName, email]
+                `SELECT person_id FROM people 
+                WHERE first_name ILIKE $1 
+                AND last_name ILIKE $2 
+                AND (email = $3 OR ($3::text IS NULL AND email IS NULL))
+                AND (date_of_birth = $4 OR ($4::date IS NULL AND date_of_birth IS NULL))
+                AND deleted_at IS NULL`,
+                [
+                    data.first_name, 
+                    data.last_name, 
+                    data.email || null, 
+                    data.date_of_birth || null
+                ]
             );
 
             if (checkExist.rows.length > 0) {
