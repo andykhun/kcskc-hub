@@ -536,19 +536,72 @@ export default function People() {
           </Stack>
         )}
 
-        <Dialog open={Boolean(selectedPerson)} onClose={() => setSelectedPerson(null)} PaperProps={{ sx: { borderRadius: 3, minWidth: 320 } }}>
-          <style>{`@media print { body > :not(.MuiDialog-root) { display: none !important; } .MuiDialog-paper { box-shadow: none !important; margin: 0 !important; padding: 20px !important; max-width: 100% !important; overflow: visible !important; } .no-print { display: none !important; } }`}</style>
-          <DialogContent sx={{ p: 4, textAlign: "center", position: "relative" }}>
+        <Dialog open={Boolean(selectedPerson)} onClose={() => setSelectedPerson(null)} PaperProps={{ sx: { borderRadius: 3, minWidth: 400 } }}>
+          {/* Updated Print Styles to enforce horizontal 3.5in x 2.2in paper size */}
+          <style>{`
+            @media print { 
+              @page { size: 3.5in 2.2in landscape; margin: 0; }
+              body > :not(.MuiDialog-root) { display: none !important; } 
+              .MuiDialog-root { position: absolute; top: 0; left: 0; }
+              .MuiDialog-paper { 
+                box-shadow: none !important; 
+                margin: 0 !important; 
+                padding: 0.25in !important; 
+                width: 3.5in !important; 
+                height: 2.2in !important; 
+                max-width: 3.5in !important; 
+                max-height: 2.2in !important; 
+                overflow: hidden !important; 
+                border-radius: 0 !important;
+              } 
+              .no-print { display: none !important; } 
+            }
+          `}</style>
+          
+          <DialogContent sx={{ p: 4, position: "relative" }}>
             <IconButton className="no-print" onClick={() => setSelectedPerson(null)} sx={{ position: "absolute", top: 12, right: 12, color: palette.inkSoft }}><CloseIcon fontSize="small" /></IconButton>
+            
             {selectedPerson && (
-              <Box sx={{ width: '100%', pt: 2 }}>
-                <Box component="img" src={logo} alt="Organization Logo" sx={{ width: 80, height: 80, borderRadius: "50%", mb: 2 }} />
-                <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 24, color: palette.ink }}>{selectedPerson.first_name} {selectedPerson.last_name}</Typography>
-                <Typography sx={{ ...sectionLabelSx, fontSize: 13, mt: 0.5, mb: 3 }}>Member ID: {selectedPerson.member_id || "N/A"}</Typography>
-                                <Box sx={{ display: "inline-block", p: 2, bgcolor: "#fff", border: `2px solid ${palette.rule}`, borderRadius: 2 }}><QRCode id="qr-code-svg" value={selectedPerson.qr_token || "NO_TOKEN_FOUND"} size={160} /></Box>
+              <Box sx={{ 
+                display: 'flex', 
+                justifyContent: 'space-between', 
+                width: '100%', 
+                pt: 2,
+                pb: 2,
+                textAlign: 'left' // Reverting from center to left-align
+              }}>
+                
+                {/* LEFT COLUMN: Logo (top) & Text (bottom) */}
+                <Box sx={{ display: 'flex', flexDirection: 'column', width: '60%' }}>
+                  <Box component="img" src={logo} alt="Organization Logo" sx={{ width: 50, height: 50, objectFit: 'contain', mb: 2 }} />
+                  
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                    <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: '16pt', color: palette.ink, lineHeight: 1.1 }}>
+                      {selectedPerson.first_name} {selectedPerson.last_name}
+                    </Typography>
+                    <Typography sx={{ fontFamily: fontBody, fontSize: '10pt', color: palette.inkSoft }}>
+                      Member ID: {selectedPerson.member_id || "N/A"}
+                    </Typography>
+                    {selectedPerson.person_type && (
+                      <Typography sx={{ fontFamily: fontBody, fontSize: '9pt', color: palette.inkSoft }}>
+                        {selectedPerson.person_type}
+                      </Typography>
+                    )}
+                  </Box>
+                </Box>
+
+                {/* RIGHT COLUMN: Vertically centered QR Code */}
+                <Box sx={{ width: '40%', display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
+                  <Box sx={{ bgcolor: "#fff", p: 1, borderRadius: 2 }}>
+                    {/* Size reduced from 160 to 100 to fit horizontal format nicely */}
+                    <QRCode id="qr-code-svg" value={selectedPerson.qr_token || "NO_TOKEN_FOUND"} size={100} />
+                  </Box>
+                </Box>
+
               </Box>
             )}
-                        <Stack direction="row" spacing={1.5} justifyContent="center" sx={{ mt: 4 }}>
+
+            <Stack direction="row" spacing={1.5} justifyContent="center" sx={{ mt: 4 }}>
               <Button className="no-print" variant="contained" onClick={() => window.print()} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>Print Badge</Button>
               <Button className="no-print" variant="outlined" onClick={() => downloadQRCodeAsPDF(selectedPerson)} sx={{ borderRadius: 1.5, borderColor: palette.brass, color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600, "&:hover": { bgcolor: palette.brassSoft, borderColor: palette.brass } }}>Download PDF</Button>
             </Stack>
