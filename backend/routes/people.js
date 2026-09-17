@@ -189,11 +189,24 @@ router.post("/", async (req, res) => {
     try {
         const data = req.body;
         
-        // 1. Check for existing duplicate by First and Last Name
+        // Clean up empty strings from the frontend so the database sees them as NULL
+        const safeEmail = data.email && data.email.trim() !== "" ? data.email.trim() : null;
+        const safeDob = data.date_of_birth && data.date_of_birth.trim() !== "" ? data.date_of_birth : null;
+
+        // 1. Check for existing duplicate by Name AND Email AND Date of Birth
         const checkExist = await pool.query(
             `SELECT person_id FROM people 
-             WHERE first_name ILIKE $1 AND last_name ILIKE $2 AND deleted_at IS NULL`,
-            [data.first_name, data.last_name]
+             WHERE first_name ILIKE $1 
+               AND last_name ILIKE $2 
+               AND (email = $3 OR ($3::text IS NULL AND email IS NULL))
+               AND (date_of_birth = $4 OR ($4::date IS NULL AND date_of_birth IS NULL))
+               AND deleted_at IS NULL`,
+            [
+                data.first_name, 
+                data.last_name, 
+                safeEmail, 
+                safeDob
+            ]
         );
 
         if (checkExist.rows.length > 0) {
@@ -212,11 +225,24 @@ router.post("/", async (req, res) => {
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) 
             RETURNING *`,
             [
-                data.first_name, data.last_name, data.email, data.phone_number, data.date_of_birth, 
-                data.person_type, data.address, data.gender, data.emergency_contact_name, 
-                data.emergency_contact_phone, data.health_concerns, data.qr_token, data.permission_slip, 
+                data.first_name, 
+                data.last_name, 
+                safeEmail, 
+                data.phone_number || null, 
+                safeDob, 
+                data.person_type, 
+                data.address || null, 
+                data.gender || null, 
+                data.emergency_contact_name || null, 
+                data.emergency_contact_phone || null, 
+                data.health_concerns || null, 
+                data.qr_token, 
+                data.permission_slip || false, 
                 nextMemberId, 
-                data.enrollment_date || null, data.city || null, data.state || null, data.zip_code || null
+                data.enrollment_date || null, 
+                data.city || null, 
+                data.state || null, 
+                data.zip_code || null
             ]
         );
         res.status(201).json(newPerson.rows[0]);
