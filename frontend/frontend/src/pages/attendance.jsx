@@ -5,7 +5,7 @@ import { Scanner } from "@yudiel/react-qr-scanner";
 import { createEvent, getEvents, getFrequentEventNames, getFrequentEventLocations } from "../services/eventService";
 import { getPeople, getPersonByQR, createPerson, searchPeople } from "../services/peopleService";
 
-import { createAttendance, getAttendanceByEvent, updateAttendance } from "../services/attendanceService";
+import { createAttendance, getAttendanceByEvent, updateAttendance, deleteAttendance} from "../services/attendanceService";
 
 import { addScanToQueue, getQueueCount} from '../services/offlineStorage';
 import { syncOfflineScans } from '../services/syncManager';
