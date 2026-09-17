@@ -129,39 +129,57 @@ async function downloadQRCodeAsPDF(person) {
   const pageHeight = doc.internal.pageSize.getHeight();
 
   const margin = 16;
-  const qrSize = pageHeight - margin * 2;
-  const qrX = pageWidth - qrSize - margin;
-  const qrY = margin;
+  
+  // Slightly reduced QR size to give text more horizontal room
+  const qrSize = 100; 
+  const qrX = pageWidth - qrSize - margin; 
+  // Vertically center the QR code on the right side
+  const qrY = (pageHeight - qrSize) / 2;
 
   // Logo, top-left
   const logoSize = 40;
-  let textStartX = margin;
   try {
     const logoDataUrl = await loadImageAsDataUrl(logo, 200);
     doc.addImage(logoDataUrl, "PNG", margin, margin, logoSize, logoSize);
-    textStartX = margin + logoSize + 12;
   } catch (err) {
     console.warn("Could not load logo for PDF, continuing without it.", err);
   }
 
-  // Name and Member ID, to the right of the logo, vertically centered-ish
-  const textMaxWidth = qrX - textStartX - 12;
+  // --- TEXT LAYOUT ---
+  // Place text BELOW the logo, giving it the full width of the left column
+  const textStartX = margin;
+  const textMaxWidth = qrX - textStartX - 16; // Fill space up to the QR code
+  
+  // Start the text a little below the logo
+  let currentY = margin + logoSize + 22; 
 
-  doc.setFontSize(15);
+  // Name
+  doc.setFontSize(14);
   doc.setTextColor(30);
-  doc.text(`${person.first_name} ${person.last_name}`, textStartX, margin + 26, { maxWidth: textMaxWidth });
+  const nameText = `${person.first_name} ${person.last_name}`;
+  
+  // splitTextToSize automatically breaks long names into arrays of lines
+  const nameLines = doc.splitTextToSize(nameText, textMaxWidth);
+  doc.text(nameLines, textStartX, currentY);
+  
+  // Push the current Y coordinate down based on how many lines the name took
+  // (approx 16 points per line) so it never overlaps the Member ID
+  currentY += (nameLines.length * 16) + 4;
 
+  // Member ID
   doc.setFontSize(10);
   doc.setTextColor(120);
-  doc.text(`Member ID: ${person.member_id || "N/A"}`, textStartX, margin + 44, { maxWidth: textMaxWidth });
+  doc.text(`Member ID: ${person.member_id || "N/A"}`, textStartX, currentY, { maxWidth: textMaxWidth });
+  currentY += 14;
 
+  // Person Type
   if (person.person_type) {
     doc.setFontSize(9);
     doc.setTextColor(150);
-    doc.text(person.person_type, textStartX, margin + 60, { maxWidth: textMaxWidth });
+    doc.text(person.person_type, textStartX, currentY, { maxWidth: textMaxWidth });
   }
 
-  // QR code, right side, filling the badge height
+  // QR code, right side
   doc.addImage(qrPngDataUrl, "PNG", qrX, qrY, qrSize, qrSize);
 
   doc.save(`${person.first_name}_${person.last_name}_QR.pdf`);
