@@ -25,3 +25,8 @@ export const updateAttendance = async (attendanceId, additionalServices) => {
     });
     return response.data;
 };
+
+export const deleteAttendance = async (attendanceId) => {
+  const response = await api.delete(`/attendance/${attendanceId}`);
+  return response.data;
+};

@@ -24,6 +24,9 @@ import EditIcon from "@mui/icons-material/Edit";
 import AddCircleOutlinedIcon from "@mui/icons-material/AddCircleOutlined"; 
 import { FormControlLabel, Switch } from "@mui/material";
 
+import DeleteIcon from "@mui/icons-material/Delete";
+import { IconButton } from "@mui/material";
+
 
 import {
   Box, Card, CardContent, Typography, Button, Select, MenuItem,
@@ -123,6 +126,8 @@ function Attendance() {
   const [showQuickCreate, setShowQuickCreate] = useState(false);
   const [frequentEventNames, setFrequentEventNames] = useState([]);
   const [frequentEventLocations, setFrequentEventLocations] = useState([]);
+
+  const [attendanceDeleteTarget, setAttendanceDeleteTarget] = useState(null);
 
   useEffect(() => {
     if (showQuickCreate) {
@@ -241,6 +246,24 @@ function Attendance() {
       setAddPersonError("Failed to save. Please try again.");
     }
   }
+
+  async function handleDeleteAttendance() {
+  if (!attendanceDeleteTarget) return;
+  
+  try {
+    await deleteAttendance(attendanceDeleteTarget.attendance_id);
+    
+    // Call whatever function you use to reload the list in this component
+    // e.g., loadAttendance() or loadEventDetails(event.event_id)
+    await loadData(); 
+    
+    setSnackbar({ open: true, message: "Check-in removed.", severity: "success" });
+  } catch (error) {
+    setSnackbar({ open: true, message: "Failed to remove check-in.", severity: "error" });
+  } finally {
+    setAttendanceDeleteTarget(null);
+  }
+}
 
   async function handleQuickCreate(e) {
     e.preventDefault();
@@ -826,6 +849,8 @@ function Attendance() {
                     <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule }}>Check In Time</TableCell>
                     <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule }}>Individual Tags</TableCell>
                     <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule }}>Permission Slip</TableCell>
+                    {/* Add an empty header for the actions column */}
+                    <TableCell align="right" sx={{ borderColor: palette.rule }}></TableCell>
                   </TableRow>
                 </TableHead>
 
@@ -866,6 +891,17 @@ function Attendance() {
                       <TableCell sx={{ borderColor: palette.rule }}>
                         <PermissionSlipStatus dateOfBirth={record.date_of_birth} permissionSlip={record.permission_slip} />
                       </TableCell>
+
+                      {/* Add the delete button inside a new TableCell for this specific row */}
+                      <TableCell align="right" sx={{ borderColor: palette.rule }}>
+                        <IconButton 
+                          onClick={() => setAttendanceDeleteTarget(record)} 
+                          sx={{ color: palette.inkSoft, "&:hover": { color: "#B3423A", bgcolor: "#F5E3E1" } }}
+                        >
+                          <DeleteIcon fontSize="small" />
+                        </IconButton>
+                      </TableCell>
+
                     </TableRow>
                   ))}
                 </TableBody>
@@ -935,7 +971,7 @@ function Attendance() {
                   <TextField {...params} label="Event Name" placeholder="e.g., Last Minute Scrimmage" required />
                 )}
               />
-                            <Autocomplete
+              <Autocomplete
                 freeSolo
                 fullWidth
                 options={frequentEventLocations}
@@ -1011,6 +1047,34 @@ function Attendance() {
               </Stack>
             </Stack>
           </Box>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog 
+        open={Boolean(attendanceDeleteTarget)} 
+        onClose={() => setAttendanceDeleteTarget(null)} 
+        PaperProps={{ sx: { borderRadius: 3 } }}
+      >
+        <DialogContent sx={{ p: 4 }}>
+          <Typography sx={{ ...sectionLabelSx, mb: 1, color: "#B3423A" }}>Remove Check-in</Typography>
+          <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>
+            Are you sure you want to remove the check-in for <Box component="span" sx={{ fontWeight: 700 }}>{attendanceDeleteTarget?.first_name} {attendanceDeleteTarget?.last_name}</Box>? This cannot be undone.
+          </Typography>
+          <Stack direction="row" spacing={1.5} justifyContent="flex-end">
+            <Button 
+              onClick={() => setAttendanceDeleteTarget(null)} 
+              sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}
+            >
+              Cancel
+            </Button>
+            <Button 
+              variant="contained" 
+              onClick={handleDeleteAttendance} 
+              sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C" } }}
+            >
+              Remove Check-in
+            </Button>
+          </Stack>
         </DialogContent>
       </Dialog>
 

@@ -225,4 +225,25 @@ router.put("/:id", async (req, res) => {
     }
 });
 
+// DELETE /attendance/:id
+router.delete("/:id", async (req, res) => {
+    try {
+        const { id } = req.params;
+        
+        const result = await pool.query(
+            "DELETE FROM attendance WHERE attendance_id = $1 RETURNING *",
+            [id]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ message: "Attendance record not found." });
+        }
+
+        res.json({ message: "Check-in removed successfully." });
+    } catch (err) {
+        console.error("Error deleting attendance:", err.message);
+        res.status(500).json({ error: "Server error" });
+    }
+});
+
 module.exports = router;
