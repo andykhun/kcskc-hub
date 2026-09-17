@@ -79,6 +79,24 @@ function calculateAge(dateOfBirth) {
   return age;
 }
 
+// Helper: load any image URL (including imported assets) as a base64 PNG data URL
+async function loadImageAsDataUrl(src, size = 300) {
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  await new Promise((resolve, reject) => {
+    img.onload = resolve;
+    img.onerror = reject;
+    img.src = src;
+  });
+
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0, size, size);
+  return canvas.toDataURL("image/png");
+}
+
 async function downloadQRCodeAsPDF(person) {
   const svgElement = document.getElementById("qr-code-svg");
   if (!svgElement) return;
@@ -103,20 +121,29 @@ async function downloadQRCodeAsPDF(person) {
   ctx.drawImage(img, 0, 0, size, size);
   URL.revokeObjectURL(url);
 
-  const pngDataUrl = canvas.toDataURL("image/png");
+  const qrPngDataUrl = canvas.toDataURL("image/png");
 
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
 
+  // Logo at the top
+  try {
+    const logoDataUrl = await loadImageAsDataUrl(logo, 200);
+    const logoSize = 70;
+    doc.addImage(logoDataUrl, "PNG", (pageWidth - logoSize) / 2, 40, logoSize, logoSize);
+  } catch (err) {
+    console.warn("Could not load logo for PDF, continuing without it.", err);
+  }
+
   doc.setFontSize(20);
-  doc.text(`${person.first_name} ${person.last_name}`, pageWidth / 2, 80, { align: "center" });
+  doc.text(`${person.first_name} ${person.last_name}`, pageWidth / 2, 135, { align: "center" });
 
   doc.setFontSize(12);
   doc.setTextColor(120);
-  doc.text(`Member ID: ${person.member_id || "N/A"}`, pageWidth / 2, 105, { align: "center" });
+  doc.text(`Member ID: ${person.member_id || "N/A"}`, pageWidth / 2, 160, { align: "center" });
 
   const qrSize = 220;
-  doc.addImage(pngDataUrl, "PNG", (pageWidth - qrSize) / 2, 140, qrSize, qrSize);
+  doc.addImage(qrPngDataUrl, "PNG", (pageWidth - qrSize) / 2, 190, qrSize, qrSize);
 
   doc.save(`${person.first_name}_${person.last_name}_QR.pdf`);
 }
