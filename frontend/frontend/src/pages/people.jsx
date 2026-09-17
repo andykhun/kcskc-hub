@@ -572,11 +572,25 @@ export default function People() {
               }}>
                 
                 {/* LEFT COLUMN: Logo (top) & Text (bottom) */}
-                <Box sx={{ display: 'flex', flexDirection: 'column', width: '60%' }}>
+                <Box sx={{ 
+                  display: 'flex', 
+                  flexDirection: 'column', 
+                  width: '60%', 
+                  minWidth: 0, // Forces flexbox to allow text wrapping
+                  pr: 1 // Adds a tiny bit of padding on the right so it doesn't touch the QR code
+                }}>
                   <Box component="img" src={logo} alt="Organization Logo" sx={{ width: 50, height: 50, objectFit: 'contain', mb: 2 }} />
                   
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                    <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: '16pt', color: palette.ink, lineHeight: 1.1 }}>
+                    <Typography sx={{ 
+                      fontFamily: fontDisplay, 
+                      fontWeight: 700, 
+                      fontSize: '16pt', 
+                      color: palette.ink, 
+                      lineHeight: 1.1,
+                      wordWrap: 'break-word', // Breaks long names onto the next line
+                      overflowWrap: 'break-word'
+                    }}>
                       {selectedPerson.first_name} {selectedPerson.last_name}
                     </Typography>
                     <Typography sx={{ fontFamily: fontBody, fontSize: '10pt', color: palette.inkSoft }}>
