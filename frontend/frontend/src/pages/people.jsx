@@ -10,6 +10,7 @@ import api from "../services/api";
 import Papa from "papaparse";
 
 import QRCode from "react-qr-code";
+import jsPDF from "jspdf";
 import logo from "../assets/logo.png";
 
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -76,6 +77,48 @@ function calculateAge(dateOfBirth) {
   let age = today.getFullYear() - dob.getFullYear();
   if (today.getMonth() < dob.getMonth() || (today.getMonth() === dob.getMonth() && today.getDate() < dob.getDate())) age -= 1;
   return age;
+}
+
+async function downloadQRCodeAsPDF(person) {
+  const svgElement = document.getElementById("qr-code-svg");
+  if (!svgElement) return;
+
+  const svgData = new XMLSerializer().serializeToString(svgElement);
+  const svgBlob = new Blob([svgData], { type: "image/svg+xml;charset=utf-8" });
+  const url = URL.createObjectURL(svgBlob);
+
+  const img = new Image();
+  await new Promise((resolve) => {
+    img.onload = resolve;
+    img.src = url;
+  });
+
+  const canvas = document.createElement("canvas");
+  const size = 400;
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, size, size);
+  ctx.drawImage(img, 0, 0, size, size);
+  URL.revokeObjectURL(url);
+
+  const pngDataUrl = canvas.toDataURL("image/png");
+
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+
+  doc.setFontSize(20);
+  doc.text(`${person.first_name} ${person.last_name}`, pageWidth / 2, 80, { align: "center" });
+
+  doc.setFontSize(12);
+  doc.setTextColor(120);
+  doc.text(`Member ID: ${person.member_id || "N/A"}`, pageWidth / 2, 105, { align: "center" });
+
+  const qrSize = 220;
+  doc.addImage(pngDataUrl, "PNG", (pageWidth - qrSize) / 2, 140, qrSize, qrSize);
+
+  doc.save(`${person.first_name}_${person.last_name}_QR.pdf`);
 }
 
 const GROUP_ORDER = ["Staff", "Volunteer", "Youth", "Elder", "Attendee"];
@@ -438,10 +481,13 @@ export default function People() {
                 <Box component="img" src={logo} alt="Organization Logo" sx={{ width: 80, height: 80, borderRadius: "50%", mb: 2 }} />
                 <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 24, color: palette.ink }}>{selectedPerson.first_name} {selectedPerson.last_name}</Typography>
                 <Typography sx={{ ...sectionLabelSx, fontSize: 13, mt: 0.5, mb: 3 }}>Member ID: {selectedPerson.member_id || "N/A"}</Typography>
-                <Box sx={{ display: "inline-block", p: 2, bgcolor: "#fff", border: `2px solid ${palette.rule}`, borderRadius: 2 }}><QRCode value={selectedPerson.qr_token || "NO_TOKEN_FOUND"} size={160} /></Box>
+                                <Box sx={{ display: "inline-block", p: 2, bgcolor: "#fff", border: `2px solid ${palette.rule}`, borderRadius: 2 }}><QRCode id="qr-code-svg" value={selectedPerson.qr_token || "NO_TOKEN_FOUND"} size={160} /></Box>
               </Box>
             )}
-            <Button className="no-print" variant="contained" onClick={() => window.print()} sx={{ mt: 4, borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>Print Badge</Button>
+                        <Stack direction="row" spacing={1.5} justifyContent="center" sx={{ mt: 4 }}>
+              <Button className="no-print" variant="contained" onClick={() => window.print()} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>Print Badge</Button>
+              <Button className="no-print" variant="outlined" onClick={() => downloadQRCodeAsPDF(selectedPerson)} sx={{ borderRadius: 1.5, borderColor: palette.brass, color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600, "&:hover": { bgcolor: palette.brassSoft, borderColor: palette.brass } }}>Download PDF</Button>
+            </Stack>
           </DialogContent>
         </Dialog>
 
