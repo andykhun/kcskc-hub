@@ -291,10 +291,11 @@ useEffect(() => {
         <EventFormDialog open={showForm} onClose={() => { setShowForm(false); setEditingEvent(null); }} onSuccess={() => { setShowForm(false); setEditingEvent(null); loadEvents(); }} editingEvent={editingEvent} setSnackbar={setSnackbar} palette={palette} fontBody={fontBody} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx} SERVICE_TYPES={SERVICE_TYPES} />
         <EventDetailsDialog detailsEvent={detailsEvent} onClose={() => setDetailsEvent(null)} onSuccess={() => { setDetailsEvent(null); loadEvents(); }} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} fontMono={fontMono} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx} />
 
-        <Stack direction="row" useFlexGap flexWrap="wrap" alignItems="center" justifyContent="space-between" sx={{ mb: 2, gap: 2 }}>
-          {/* FIX 1: Changed width: "100%" to flexGrow: 1 so it doesn't push the toggles off screen */}
-          <Stack direction="row" spacing={2} useFlexGap flexWrap="wrap" sx={{ flexGrow: 1, alignItems: "center" }}>
-            <Box sx={{ flexGrow: 1, minWidth: { xs: "100%", sm: 260 } }}>
+        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 2 }}>
+          
+          {/* Search & Filters Container */}
+          <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2, flexGrow: 1 }}>
+            <Box sx={{ flexGrow: 1, minWidth: { xs: "100%", sm: 220 } }}>
               <DebouncedSearchInput searchTerm={searchTerm} setSearchTerm={setSearchTerm} sx={{ width: "100%", ...textFieldSx }} />
             </Box>
             <FormControl size="small" sx={{ minWidth: 150, ...textFieldSx }}>
@@ -308,41 +309,42 @@ useEffect(() => {
                 {SERVICE_TYPES.map((type) => ( <MenuItem key={type} value={type}>{type}</MenuItem> ))}
               </Select>
             </FormControl>
-          </Stack>
+          </Box>
 
-          <Stack direction="row" spacing={1}>
-            <ToggleButtonGroup value={viewMode} exclusive onChange={(e, newMode) => { if (newMode !== null) { setViewMode(newMode); setSelectMode(false); if (newMode === 'trash') setDisplayMode('list'); } }} sx={{ bgcolor: palette.surface, flexShrink: 0 }}>
+          {/* Toggle Buttons Container */}
+          <Box sx={{ display: "flex", gap: 1, flexShrink: 0 }}>
+            <ToggleButtonGroup value={viewMode} exclusive onChange={(e, newMode) => { if (newMode !== null) { setViewMode(newMode); setSelectMode(false); if (newMode === 'trash') setDisplayMode('list'); } }} sx={{ bgcolor: palette.surface }}>
               <ToggleButton value="active" sx={{ px: 2, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Active Events</ToggleButton>
               <ToggleButton value="trash" sx={{ px: 2, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Trash</ToggleButton>
             </ToggleButtonGroup>
 
             {viewMode === "active" && (
-              <ToggleButtonGroup value={displayMode} exclusive onChange={(e, newMode) => { if (newMode !== null) setDisplayMode(newMode); }} sx={{ bgcolor: palette.surface, flexShrink: 0 }}>
+              <ToggleButtonGroup value={displayMode} exclusive onChange={(e, newMode) => { if (newMode !== null) setDisplayMode(newMode); }} sx={{ bgcolor: palette.surface }}>
                 <ToggleButton value="list" sx={{ px: 1.5 }}><ViewListIcon fontSize="small" /></ToggleButton>
                 <ToggleButton value="calendar" sx={{ px: 1.5 }}><CalendarMonthIcon fontSize="small" /></ToggleButton>
               </ToggleButtonGroup>
             )}
-          </Stack>
-        </Stack>
+          </Box>
+        </Box>
 
-        <Stack direction="row" useFlexGap flexWrap="wrap" alignItems="center" justifyContent="space-between" sx={{ mb: 2, gap: 2 }}>
-          {/* FIX 2: Fixed the typo 'flewxWrap' -> flexWrap, and added useFlexGap & gap for spacing */}
-          <Stack direction="row" useFlexGap flexWrap="wrap" sx={{ gap: 1, pb: 0.5 }}>
+        {/* Audience Filters Container */}
+        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 2 }}>
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, pb: 0.5 }}>
             {["Any", "All", "Youth", "Elders", "Staff"].map((group) => {
               const isSelected = audienceFilter === group;
               const groupColor = group === "Any" ? palette.ink : audienceColor(group);
               return ( <Chip key={group} label={group === "Any" ? "Show Everything" : group} onClick={() => setAudienceFilter(group)} sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 13, cursor: "pointer", transition: "all 0.2s", bgcolor: isSelected ? groupColor : "transparent", color: isSelected ? "#fff" : palette.inkSoft, border: "1px solid", borderColor: isSelected ? groupColor : palette.rule, "&:hover": { bgcolor: isSelected ? groupColor : groupColor + "1A", color: isSelected ? "#fff" : groupColor, borderColor: groupColor } }} /> );
             })}
-          </Stack>
+          </Box>
           {selectMode && viewMode === "active" && (
-            <Stack direction="row" alignItems="center" spacing={1} sx={{ pl: { sm: 1 } }}>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1, pl: { sm: 1 } }}>
               <Button size="small" onClick={selectAllVisible} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>
                 {filteredEvents.length > 0 && filteredEvents.every((e) => selectedIds.has(e.event_id)) ? "Deselect All" : "Select All"}
               </Button>
               <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft }}>{selectedIds.size} selected</Typography>
-            </Stack>
+            </Box>
           )}
-        </Stack>
+        </Box>
 
         {selectMode && selectedIds.size > 0 && viewMode === "active" && (
           <Card sx={{ mb: 2, borderRadius: 2, bgcolor: palette.ink, boxShadow: "none" }}>
