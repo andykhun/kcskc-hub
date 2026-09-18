@@ -247,22 +247,22 @@ function Attendance() {
   }
 
   async function handleDeleteAttendance() {
-  if (!attendanceDeleteTarget) return;
-  
-  try {
-    await deleteAttendance(attendanceDeleteTarget.attendance_id);
+    if (!attendanceDeleteTarget) return;
     
-    // Call whatever function you use to reload the list in this component
-    // e.g., loadAttendance() or loadEventDetails(event.event_id)
-    await loadData(); 
-    
-    setSnackbar({ open: true, message: "Check-in removed.", severity: "success" });
-  } catch (error) {
-    setSnackbar({ open: true, message: "Failed to remove check-in.", severity: "error" });
-  } finally {
-    setAttendanceDeleteTarget(null);
+    try {
+      await deleteAttendance(attendanceDeleteTarget.attendance_id);
+      
+      // Fixed: Now calling the actual function that reloads this page's list
+      await loadAttendance(); 
+      
+      setSnackbar({ open: true, message: "Check-in removed.", severity: "success" });
+    } catch (error) {
+      console.error("Delete Error:", error); // Helpful if it fails again!
+      setSnackbar({ open: true, message: "Failed to remove check-in.", severity: "error" });
+    } finally {
+      setAttendanceDeleteTarget(null);
+    }
   }
-}
 
   async function handleQuickCreate(e) {
     e.preventDefault();
