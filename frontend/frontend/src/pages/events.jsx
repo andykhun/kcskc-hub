@@ -344,39 +344,6 @@ useEffect(() => {
           )}
         </Stack>
 
-          <Stack direction="row" spacing={1}>
-            <ToggleButtonGroup value={viewMode} exclusive onChange={(e, newMode) => { if (newMode !== null) { setViewMode(newMode); setSelectMode(false); if (newMode === 'trash') setDisplayMode('list'); } }} sx={{ bgcolor: palette.surface, flexShrink: 0 }}>
-              <ToggleButton value="active" sx={{ px: 2, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Active Events</ToggleButton>
-              <ToggleButton value="trash" sx={{ px: 2, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Trash</ToggleButton>
-            </ToggleButtonGroup>
-
-            {viewMode === "active" && (
-              <ToggleButtonGroup value={displayMode} exclusive onChange={(e, newMode) => { if (newMode !== null) setDisplayMode(newMode); }} sx={{ bgcolor: palette.surface, flexShrink: 0 }}>
-                <ToggleButton value="list" sx={{ px: 1.5 }}><ViewListIcon fontSize="small" /></ToggleButton>
-                <ToggleButton value="calendar" sx={{ px: 1.5 }}><CalendarMonthIcon fontSize="small" /></ToggleButton>
-              </ToggleButtonGroup>
-            )}
-          </Stack>
-        </Stack>
-
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
-          <Stack direction="row" spacing={1} sx={{ pb: 0.5, flewxWrap : "wrap" }}>
-            {["Any", "All", "Youth", "Elders", "Staff"].map((group) => {
-              const isSelected = audienceFilter === group;
-              const groupColor = group === "Any" ? palette.ink : audienceColor(group);
-              return ( <Chip key={group} label={group === "Any" ? "Show Everything" : group} onClick={() => setAudienceFilter(group)} sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 13, cursor: "pointer", transition: "all 0.2s", bgcolor: isSelected ? groupColor : "transparent", color: isSelected ? "#fff" : palette.inkSoft, border: "1px solid", borderColor: isSelected ? groupColor : palette.rule, "&:hover": { bgcolor: isSelected ? groupColor : groupColor + "1A", color: isSelected ? "#fff" : groupColor, borderColor: groupColor } }} /> );
-            })}
-          </Stack>
-          {selectMode && viewMode === "active" && (
-            <Stack direction="row" alignItems="center" spacing={1} sx={{ pl: { sm: 1 } }}>
-              <Button size="small" onClick={selectAllVisible} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>
-                {filteredEvents.length > 0 && filteredEvents.every((e) => selectedIds.has(e.event_id)) ? "Deselect All" : "Select All"}
-              </Button>
-              <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft }}>{selectedIds.size} selected</Typography>
-            </Stack>
-          )}
-        </Stack>
-
         {selectMode && selectedIds.size > 0 && viewMode === "active" && (
           <Card sx={{ mb: 2, borderRadius: 2, bgcolor: palette.ink, boxShadow: "none" }}>
             <CardContent sx={{ py: 1.5, px: 2.5, "&:last-child": { pb: 1.5 } }}>
