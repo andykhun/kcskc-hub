@@ -688,8 +688,8 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
         <Box component="form" onSubmit={handleSubmit}>
           <Grid container spacing={3}>
             
-                        {/* Make Event Name full width */}
-            <Grid item xs={12}>
+          {/* Make Event Name full width using modern MUI v6 syntax */}
+            <Grid size={12}>
               <Typography sx={formLabelSx}>Event Name *</Typography>
               <Autocomplete
                 freeSolo
@@ -711,8 +711,8 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
               />
             </Grid>
             
-            {/* Make Location full width */}
-            <Grid item xs={12}>
+            {/* Make Location full width using modern MUI v6 syntax */}
+            <Grid size={12}>
               <Typography sx={formLabelSx}>Location *</Typography>
               <Autocomplete
                 freeSolo
