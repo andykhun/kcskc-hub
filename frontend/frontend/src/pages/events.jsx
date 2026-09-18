@@ -688,7 +688,8 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
         <Box component="form" onSubmit={handleSubmit}>
           <Grid container spacing={3}>
             
-                        <Grid item xs={12} sm={6}>
+                        {/* Make Event Name full width */}
+            <Grid item xs={12}>
               <Typography sx={formLabelSx}>Event Name *</Typography>
               <Autocomplete
                 freeSolo
@@ -710,7 +711,8 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
               />
             </Grid>
             
-                        <Grid item xs={12} sm={6}>
+            {/* Make Location full width */}
+            <Grid item xs={12}>
               <Typography sx={formLabelSx}>Location *</Typography>
               <Autocomplete
                 freeSolo
