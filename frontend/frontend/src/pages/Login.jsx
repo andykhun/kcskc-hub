@@ -82,7 +82,7 @@ function Login() {
     } catch (err) {
       console.error(err);
       setError("Incorrect 2FA code. Please try again.");
-      setTwoFactorToken(""); // clear the field so they can retype cleanly
+      setTwoFactorToken(""); 
     } finally {
       setIsLoading(false);
     }
@@ -182,7 +182,7 @@ function Login() {
               </Box>
             )}
 
-                        {!needs2FA && mode === "login" ? (
+              {!needs2FA && mode === "login" ? (
               // Standard Login Form
               <Box component="form" onSubmit={handleLogin}>
                 <Stack spacing={2.5}>
@@ -234,7 +234,7 @@ function Login() {
                 </Stack>
               </Box>
             ) : mode === "forgotEmail" ? (
-              // Forgot Password: Step 1 - enter email
+              // Forgot Password: enter email
               <Box component="form" onSubmit={handleForgotEmailSubmit}>
                 <Stack spacing={2.5}>
                   <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft }}>
@@ -278,7 +278,7 @@ function Login() {
                 </Stack>
               </Box>
             ) : mode === "forgotReset" ? (
-              // Forgot Password: Step 2 - set new password
+              // Forgot Password: set new password
               <Box component="form" onSubmit={handleResetPasswordSubmit}>
                 <Stack spacing={2.5}>
                   {forgotSuccess ? (

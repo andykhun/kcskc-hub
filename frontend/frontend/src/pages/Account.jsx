@@ -155,7 +155,6 @@ function Account() {
           My Account
         </Typography>
 
-                {/* Profile */}
         <Card variant="outlined" sx={{ mb: 3, borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
           <CardContent sx={{ p: 3 }}>
             <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>

@@ -79,7 +79,7 @@ function calculateAge(dateOfBirth) {
   return age;
 }
 
-// Helper: load any image URL (including imported assets) as a base64 PNG data URL
+// Helper: load any image URL as a base64 PNG data URL
 async function loadImageAsDataUrl(src, size = 300) {
   const img = new Image();
   img.crossOrigin = "anonymous";
@@ -123,7 +123,6 @@ async function downloadQRCodeAsPDF(person) {
 
   const qrPngDataUrl = canvas.toDataURL("image/png");
 
-  // Landscape badge, sized like a standard name badge (3.5in x 2.2in)
   const doc = new jsPDF({ unit: "pt", format: [252, 158], orientation: "landscape" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -133,10 +132,8 @@ async function downloadQRCodeAsPDF(person) {
   // Slightly reduced QR size to give text more horizontal room
   const qrSize = 100; 
   const qrX = pageWidth - qrSize - margin; 
-  // Vertically center the QR code on the right side
   const qrY = (pageHeight - qrSize) / 2;
 
-  // Logo, top-left
   const logoSize = 40;
   try {
     const logoDataUrl = await loadImageAsDataUrl(logo, 200);
@@ -145,41 +142,31 @@ async function downloadQRCodeAsPDF(person) {
     console.warn("Could not load logo for PDF, continuing without it.", err);
   }
 
-  // --- TEXT LAYOUT ---
-  // Place text BELOW the logo, giving it the full width of the left column
   const textStartX = margin;
-  const textMaxWidth = qrX - textStartX - 16; // Fill space up to the QR code
+  const textMaxWidth = qrX - textStartX - 16; 
   
-  // Start the text a little below the logo
   let currentY = margin + logoSize + 22; 
 
-  // Name
   doc.setFontSize(14);
   doc.setTextColor(30);
   const nameText = `${person.first_name} ${person.last_name}`;
   
-  // splitTextToSize automatically breaks long names into arrays of lines
   const nameLines = doc.splitTextToSize(nameText, textMaxWidth);
   doc.text(nameLines, textStartX, currentY);
   
-  // Push the current Y coordinate down based on how many lines the name took
-  // (approx 16 points per line) so it never overlaps the Member ID
   currentY += (nameLines.length * 16) + 4;
 
-  // Member ID
   doc.setFontSize(10);
   doc.setTextColor(120);
   doc.text(`Member ID: ${person.member_id || "N/A"}`, textStartX, currentY, { maxWidth: textMaxWidth });
   currentY += 14;
 
-  // Person Type
   if (person.person_type) {
     doc.setFontSize(9);
     doc.setTextColor(150);
     doc.text(person.person_type, textStartX, currentY, { maxWidth: textMaxWidth });
   }
 
-  // QR code, right side
   doc.addImage(qrPngDataUrl, "PNG", qrX, qrY, qrSize, qrSize);
 
   doc.save(`${person.first_name}_${person.last_name}_QR.pdf`);
@@ -571,22 +558,19 @@ export default function People() {
               <CloseIcon fontSize="small" />
             </IconButton>
             
-            {/* THE EXACT PDF CLONE */}
             {selectedPerson && (
               <Box className="print-badge-container" sx={{ 
                 position: 'relative',
-                width: '252pt',   // Exactly 3.5in
-                height: '158pt',  // Exactly 2.2in
+                width: '252pt',  
+                height: '158pt', 
                 bgcolor: '#ffffff',
-                border: '1px solid #E3DFD5', // Visible on screen, hidden in print
+                border: '1px solid #E3DFD5',
                 overflow: 'hidden',
                 boxSizing: 'border-box'
               }}>
                 
-                {/* Logo Top Left (margin 16pt, size 40pt) */}
                 <Box component="img" src={logo} alt="Organization Logo" sx={{ position: 'absolute', left: '16pt', top: '16pt', width: '40pt', height: '40pt', objectFit: 'contain' }} />
                 
-                {/* Text Area (Starts at 78pt down, width restricted to avoid QR code) */}
                 <Box sx={{ position: 'absolute', left: '16pt', top: '78pt', width: '104pt', display: 'flex', flexDirection: 'column', gap: '4pt' }}>
                   <Typography sx={{ 
                     fontFamily: fontDisplay, 
@@ -610,7 +594,6 @@ export default function People() {
                   )}
                 </Box>
 
-                {/* QR Code Center Right (right margin 16pt, size 100pt, top 29pt vertically centers it against 158pt height) */}
                 <Box sx={{ position: 'absolute', right: '16pt', top: '29pt', width: '100pt', height: '100pt' }}>
                   <QRCode id="qr-code-svg" value={selectedPerson.qr_token || "NO_TOKEN_FOUND"} size={256} style={{ width: '100%', height: '100%' }} />
                 </Box>
@@ -618,7 +601,6 @@ export default function People() {
               </Box>
             )}
 
-            {/* Action Buttons */}
             <Stack className="no-print" direction="row" spacing={1.5} justifyContent="center" sx={{ mt: 4 }}>
               <Button variant="contained" onClick={() => window.print()} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass } }}>
                 Print Badge

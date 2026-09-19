@@ -3,6 +3,23 @@ const router = express.Router();
 const pool = require("../db");
 const crypto = require("crypto");
 
+// A stored status of 'Cancelled' or 'Completed' is always respected (a human set it
+// deliberately). Only 'Scheduled' gets auto-promoted once the event's end has passed.
+const EFFECTIVE_STATUS_SQL = `
+  CASE
+    WHEN COALESCE(event_status, 'Scheduled') <> 'Scheduled' THEN event_status
+    WHEN (event_date::date + COALESCE(end_time, '23:59:59'::time)) < LOCALTIMESTAMP THEN 'Completed'
+    ELSE 'Scheduled'
+  END`;
+
+// Overwrites the stored status with the computed one before sending to the client.
+function withEffectiveStatus(rows) {
+  return rows.map(({ computed_status, ...row }) => ({
+    ...row,
+    event_status: computed_status ?? row.event_status,
+  }));
+}
+
 async function getNextAvailableMemberId() {
     while (true) {
         const seqResult = await pool.query("SELECT nextval('people_member_id_seq') AS id");
@@ -21,8 +38,8 @@ async function getNextAvailableMemberId() {
 // GET all soft-deleted events
 router.get("/trash", async (req, res) => {
     try {
-        const result = await pool.query("SELECT * FROM events WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC");
-        res.json(result.rows);
+        const result = await pool.query(`SELECT *, ${EFFECTIVE_STATUS_SQL} AS computed_status FROM events WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC`);
+        res.json(withEffectiveStatus(result.rows));
     } catch (error) {
         console.error(error);
         res.status(500).send("Database error"); 
@@ -55,32 +72,32 @@ router.delete("/trash/:id", async (req, res) => {
 });
 
 
-// ==========================================
-// SPECIFIC ROUTES (MUST BE ABOVE /:id)
-// ==========================================
-
-// Get all upcoming ACTIVE events
 router.get("/upcoming", async (req, res) => {
   try {
     const result = await pool.query(`
-      SELECT *
+      SELECT *, ${EFFECTIVE_STATUS_SQL} AS computed_status
       FROM events
       WHERE event_date >= CURRENT_DATE AND deleted_at IS NULL
       ORDER BY event_date ASC;
     `);
-    res.json(result.rows);
+    res.json(withEffectiveStatus(result.rows));
   } catch (error) {
     console.error(error);
     res.status(500).send("Database error");
   }
 });
 
-// EXPORT ACTIVE EVENTS TO CSV FORMAT
 router.get("/export/csv-data", async (req, res) => {
     try {
         const result = await pool.query(
             `
-            SELECT e.*, COUNT(a.attendance_id)::int AS attendee_count
+            SELECT e.*,
+                   CASE
+                     WHEN COALESCE(e.event_status, 'Scheduled') <> 'Scheduled' THEN e.event_status
+                     WHEN (e.event_date::date + COALESCE(e.end_time, '23:59:59'::time)) < LOCALTIMESTAMP THEN 'Completed'
+                     ELSE 'Scheduled'
+                   END AS computed_status,
+                   COUNT(a.attendance_id)::int AS attendee_count
             FROM events e
             LEFT JOIN attendance a ON e.event_id = a.event_id
             WHERE e.deleted_at IS NULL
@@ -93,9 +110,10 @@ router.get("/export/csv-data", async (req, res) => {
             "Event ID": event.event_id,
             "Event Title": event.event_name || "",
             "Event Start Date": event.event_date ? new Date(event.event_date).toISOString().split("T")[0] : "",
-            "Event Type": event.event_type || "",
-            "Location": event.location || "",
-            "Description": event.description || "",
+            "Status": event.computed_status || "",
+            "Target Audience": event.target_audience || "",
+            "Location": event.location_place || "",
+            "Description": event.details || "",
             "Total Attendees": event.attendee_count || 0
         }));
 
@@ -300,7 +318,7 @@ router.get("/", async (req, res) => {
       paramIndex++;
     }
     if (status !== "All") {
-      baseQuery += ` AND event_status = $${paramIndex}`;
+      baseQuery += ` AND (${EFFECTIVE_STATUS_SQL}) = $${paramIndex}`;
       queryParams.push(status);
       paramIndex++;
     }
@@ -320,12 +338,12 @@ router.get("/", async (req, res) => {
     const totalRecords = parseInt(countResult.rows[0].count);
 
     // Order by newest events first
-    const dataQuery = `SELECT * ${baseQuery} ORDER BY event_date DESC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+    const dataQuery = `SELECT *, ${EFFECTIVE_STATUS_SQL} AS computed_status ${baseQuery} ORDER BY event_date DESC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
     queryParams.push(limit, offset);
     const dataResult = await pool.query(dataQuery, queryParams);
 
     res.json({
-      data: dataResult.rows,
+      data: withEffectiveStatus(dataResult.rows),
       total: totalRecords,
       page: page,
       totalPages: Math.ceil(totalRecords / limit)
@@ -372,30 +390,28 @@ router.get("/frequent-locations", async (req, res) => {
   }
 });
 
-// Get all events sharing a given name, for the "pick which occurrences to edit" picker
 router.get("/by-name/:name", async (req, res) => {
   try {
     const { name } = req.params;
     const result = await pool.query(
-      `SELECT event_id, event_name, event_date, start_time, location_place, event_status
+      `SELECT event_id, event_name, event_date, start_time, location_place, ${EFFECTIVE_STATUS_SQL} AS computed_status
        FROM events
        WHERE event_name = $1 AND deleted_at IS NULL
        ORDER BY event_date ASC;`,
       [name]
     );
-    res.json(result.rows);
+    res.json(withEffectiveStatus(result.rows));
   } catch (error) {
     console.error("Error fetching events by name:", error);
     res.status(500).send("Database error");
   }
 });
 
-// Get one event
 router.get("/:id", async (req, res) => {
     try {
-        const result = await pool.query(`SELECT * FROM events WHERE event_id = $1 AND deleted_at IS NULL;`, [req.params.id]);
+        const result = await pool.query(`SELECT *, ${EFFECTIVE_STATUS_SQL} AS computed_status FROM events WHERE event_id = $1 AND deleted_at IS NULL;`, [req.params.id]);
         if (result.rows.length === 0) return res.status(404).json({ message: "Event not found." });
-        res.json(result.rows[0]);
+        res.json(withEffectiveStatus(result.rows)[0]);
     } catch (error) {
         console.error(error);
         res.status(500).send("Database error");

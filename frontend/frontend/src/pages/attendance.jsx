@@ -252,12 +252,11 @@ function Attendance() {
     try {
       await deleteAttendance(attendanceDeleteTarget.attendance_id);
       
-      // Fixed: Now calling the actual function that reloads this page's list
       await loadAttendance(); 
       
       setSnackbar({ open: true, message: "Check-in removed.", severity: "success" });
     } catch (error) {
-      console.error("Delete Error:", error); // Helpful if it fails again!
+      console.error("Delete Error:", error); 
       setSnackbar({ open: true, message: "Failed to remove check-in.", severity: "error" });
     } finally {
       setAttendanceDeleteTarget(null);
@@ -318,7 +317,7 @@ function Attendance() {
     }
   }
 
-  // Sort earliest → latest specifically for the Select Event dropdown on this page
+  // Sort earliest to latest specifically for the Select Event dropdown on this page
   const filteredEvents = Array.isArray(events)
     ? [...events].sort((a, b) => {
         const dateCompare = a.event_date.localeCompare(b.event_date);
@@ -408,7 +407,7 @@ function Attendance() {
     return () => window.removeEventListener("online", handleOnline);
   }, [scannerStarted, selectedEvent]);
 
-    const [searchResults, setSearchResults] = useState([]);
+  const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
 
   // Debounced server-side search so we search the WHOLE database,
@@ -434,7 +433,7 @@ function Attendance() {
       }
     }, 300); // wait 300ms after typing stops before hitting the API
 
-    return () => clearTimeout(timer); // cancel if they keep typing
+    return () => clearTimeout(timer);
   }, [personSearch]);
 
   async function handleManualCheckIn(person) {
@@ -509,10 +508,10 @@ function Attendance() {
         setTimeout(() => { setScannedPerson(null); setScanMessage(""); }, 3000);
         setTimeout(() => { processingRef.current = false; setScanLock(false); }, 2000);
       }
-      return; // Stop here so it doesn't try to call Axios!
+      return;
     }
 
-    // Otherwise, we are online — try the live server call as normal
+    // Otherwise, we are online try the live server call as normal
     try {
       await api.post('/attendance/scan', { qr_token: decodedText, event_id: selectedEvent });
       
@@ -848,7 +847,7 @@ function Attendance() {
                     <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule }}>Check In Time</TableCell>
                     <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule }}>Individual Tags</TableCell>
                     <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule }}>Permission Slip</TableCell>
-                    {/* Add an empty header for the actions column */}
+                    
                     <TableCell align="right" sx={{ borderColor: palette.rule }}></TableCell>
                   </TableRow>
                 </TableHead>
@@ -891,7 +890,6 @@ function Attendance() {
                         <PermissionSlipStatus dateOfBirth={record.date_of_birth} permissionSlip={record.permission_slip} />
                       </TableCell>
 
-                      {/* Add the delete button inside a new TableCell for this specific row */}
                       <TableCell align="right" sx={{ borderColor: palette.rule }}>
                         <IconButton 
                           onClick={() => setAttendanceDeleteTarget(record)} 

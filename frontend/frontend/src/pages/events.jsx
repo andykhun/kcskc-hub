@@ -612,7 +612,7 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
     if (!formData.event_status) newErrors.event_status = "Required";
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
 
-        // If editing an existing event, check whether other events share this name.
+    // If editing an existing event, check whether other events share this name.
     // If so, let the user pick which ones (in addition to this one) to update together.
     if (editingEvent) {
       setIsLoadingRelated(true);
@@ -642,9 +642,9 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
         if (recurringDays.length === 0 || !recurrenceEndDate) { alert("Missing recurrence data."); setIsSaving(false); return; }
         const dates = getRecurringDates(formData.event_date, recurrenceEndDate, recurringDays);
         if (dates.length === 0) { alert("No dates match."); setIsSaving(false); return; }
-        await Promise.all(dates.map(d => createEvent({ ...formData, event_date: d, event_status: checkIsCompleted(d, formData.end_time) ? "Completed" : "Scheduled" })));
+        await Promise.all(dates.map(d => createEvent({ ...formData, event_date: d, event_status: formData.event_status === "Cancelled" ? "Cancelled" : checkIsCompleted(d, formData.end_time) ? "Completed" : "Scheduled" })));
       } else {
-        await createEvent({ ...formData, event_status: checkIsCompleted(formData.event_date, formData.end_time) ? "Completed" : formData.event_status });
+        await createEvent({ ...formData, event_status: formData.event_status === "Cancelled" ? "Cancelled" : checkIsCompleted(formData.event_date, formData.end_time) ? "Completed" : formData.event_status });
       }
       onSuccess(); setSnackbar({ open: true, message: "Event saved successfully!", severity: "success" });
     } catch (err) { setSnackbar({ open: true, message: "Failed to save event.", severity: "error" }); } 
@@ -688,7 +688,6 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
         <Box component="form" onSubmit={handleSubmit}>
           <Grid container spacing={3}>
             
-          {/* Make Event Name full width using modern MUI v6 syntax */}
             <Grid size={12}>
               <Typography sx={formLabelSx}>Event Name *</Typography>
               <Autocomplete
@@ -711,7 +710,6 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
               />
             </Grid>
             
-            {/* Make Location full width using modern MUI v6 syntax */}
             <Grid size={12}>
               <Typography sx={formLabelSx}>Location *</Typography>
               <Autocomplete
