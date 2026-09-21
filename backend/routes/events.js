@@ -462,4 +462,50 @@ router.delete("/:id", async (req, res) => {
   }
 });
 
+// POST: Bulk Restore Events
+router.post("/bulk-restore", async (req, res) => {
+  const { eventIds } = req.body;
+
+  if (!eventIds || !Array.isArray(eventIds) || eventIds.length === 0) {
+    return res.status(400).json({ message: "No event IDs provided for restoration." });
+  }
+
+  try {
+    // Note: Adjust 'is_deleted = false' or 'deleted_at = NULL' based on how your database handles soft deletes
+    const query = `
+      UPDATE events 
+      SET deleted_at = false 
+      WHERE event_id = ANY($1::int[])
+    `;
+    await pool.query(query, [eventIds]);
+    
+    res.status(200).json({ message: `Successfully restored ${eventIds.length} events.` });
+  } catch (error) {
+    console.error("Bulk restore error:", error);
+    res.status(500).json({ message: "Failed to restore events." });
+  }
+});
+
+// POST: Bulk Hard Delete Events
+router.post("/bulk-hard-delete", async (req, res) => {
+  const { eventIds } = req.body;
+
+  if (!eventIds || !Array.isArray(eventIds) || eventIds.length === 0) {
+    return res.status(400).json({ message: "No event IDs provided for deletion." });
+  }
+
+  try {
+    const query = `
+      DELETE FROM events 
+      WHERE event_id = ANY($1::int[])
+    `;
+    await pool.query(query, [eventIds]);
+
+    res.status(200).json({ message: `Successfully permanently deleted ${eventIds.length} events.` });
+  } catch (error) {
+    console.error("Bulk hard delete error:", error);
+    res.status(500).json({ message: "Failed to permanently delete events." });
+  }
+});
+
 module.exports = router;
