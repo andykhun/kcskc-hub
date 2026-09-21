@@ -654,22 +654,35 @@ function Attendance() {
         <Card variant="outlined" sx={{ mb: 2.5, borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
           <CardContent sx={{ p: 3 }}>
             <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Select Event</Typography>
-            <FormControl fullWidth>
-              <InputLabel sx={{ fontFamily: fontBody }}>Event</InputLabel>
-              <Select value={selectedEvent} label="Event" onChange={(e) => setSelectedEvent(e.target.value)} sx={{ fontFamily: fontBody, borderRadius: 1.5, "& .MuiOutlinedInput-notchedOutline": { borderColor: palette.rule } }}>
-                <MenuItem value="" sx={{ fontFamily: fontBody }}>Select Event</MenuItem>
-                {filteredEvents.map((event) => (
-                  <MenuItem key={event.event_id} value={event.event_id} sx={{ fontFamily: fontBody }}>
-                    <Stack direction="row" alignItems="center" spacing={1.5}>
-                      <Box>{event.event_name} — <Box component="span" sx={{ fontFamily: fontMono, ml: 0.5 }}>{formatLocalDisplayDate(event.event_date)}</Box></Box>
-                      {event.target_audience && (
-                        <Chip label={event.target_audience} size="small" sx={{ bgcolor: audienceColor(event.target_audience) + "1A", color: audienceColor(event.target_audience), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
-                      )}
-                    </Stack>
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+            <Autocomplete
+              disablePortal
+              fullWidth
+              options={filteredEvents}
+              getOptionLabel={(option) => `${option.event_name} — ${formatLocalDisplayDate(option.event_date)}`}
+              isOptionEqualToValue={(option, value) => option.event_id === value.event_id}
+              value={filteredEvents.find(e => e.event_id === selectedEvent) || null}
+              onChange={(event, newValue) => {
+                setSelectedEvent(newValue ? newValue.event_id : "");
+              }}
+              renderOption={(props, option) => (
+                <li {...props} key={option.event_id}>
+                  <Stack direction="row" alignItems="center" spacing={1.5}>
+                    <Box>{option.event_name} — <Box component="span" sx={{ fontFamily: fontMono, ml: 0.5 }}>{formatLocalDisplayDate(option.event_date)}</Box></Box>
+                    {option.target_audience && (
+                      <Chip label={option.target_audience} size="small" sx={{ bgcolor: audienceColor(option.target_audience) + "1A", color: audienceColor(option.target_audience), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
+                    )}
+                  </Stack>
+                </li>
+              )}
+              renderInput={(params) => (
+                <TextField 
+                  {...params} 
+                  label="Event"
+                  placeholder="Type to search events..." 
+                  sx={textFieldSx} 
+                />
+              )}
+            />
           </CardContent>
         </Card>
 
