@@ -74,3 +74,13 @@ export async function bulkUpdateEvents(eventIds, event) {
   const response = await api.put("/events/bulk-update", { eventIds, ...event });
   return response.data;
 }
+
+export const bulkRestoreEvents = async (eventIds) => {
+  const response = await api.post("/events/bulk-restore", { eventIds });
+  return response.data;
+};
+
+export const bulkHardDeleteEvents = async (eventIds) => {
+  const response = await api.post("/events/bulk-hard-delete", { eventIds });
+  return response.data;
+};

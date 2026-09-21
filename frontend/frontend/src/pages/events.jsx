@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { 
   getEvents, createEvent, deleteEvent, updateEvent, bulkDeleteEvents, 
   getDeletedEvents, restoreEvent, hardDeleteEvent, getFrequentEventNames, getFrequentEventLocations,
-  getEventsByName, bulkUpdateEvents
+  getEventsByName, bulkUpdateEvents, bulkRestoreEvents, bulkHardDeleteEvents
 } from "../services/eventService";
 import { getAttendanceByEvent, deleteAttendance } from "../services/attendanceService";
 
@@ -139,6 +139,11 @@ function Events() {
   const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
 
+  const [bulkRestoreConfirmOpen, setBulkRestoreConfirmOpen] = useState(false);
+  const [isBulkRestoring, setIsBulkRestoring] = useState(false);
+  const [bulkHardDeleteConfirmOpen, setBulkHardDeleteConfirmOpen] = useState(false);
+  const [isBulkHardDeleting, setIsBulkHardDeleting] = useState(false);
+
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [importFeedback, setImportFeedback] = useState(null);
@@ -220,6 +225,41 @@ useEffect(() => {
     finally { setIsBulkDeleting(false); setBulkDeleteConfirmOpen(false); }
   }
 
+  async function handleBulkRestore() {
+    if (selectedIds.size === 0) return;
+    setIsBulkRestoring(true);
+    try {
+      await bulkRestoreEvents(Array.from(selectedIds));
+      await loadEvents();
+      await loadDeletedEvents();
+      setSelectedIds(new Set());
+      setSelectMode(false);
+      setSnackbar({ open: true, message: "Events restored successfully.", severity: "success" });
+    } catch (error) { 
+      setSnackbar({ open: true, message: "Failed to restore events.", severity: "error" }); 
+    } finally { 
+      setIsBulkRestoring(false); 
+      setBulkRestoreConfirmOpen(false); 
+    }
+  }
+
+  async function handleBulkHardDelete() {
+    if (selectedIds.size === 0) return;
+    setIsBulkHardDeleting(true);
+    try {
+      await bulkHardDeleteEvents(Array.from(selectedIds));
+      await loadDeletedEvents();
+      setSelectedIds(new Set());
+      setSelectMode(false);
+      setSnackbar({ open: true, message: "Events permanently deleted.", severity: "success" });
+    } catch (error) { 
+      setSnackbar({ open: true, message: "Failed to delete events.", severity: "error" }); 
+    } finally { 
+      setIsBulkHardDeleting(false); 
+      setBulkHardDeleteConfirmOpen(false); 
+    }
+  }
+
   function handleEventCSVUpload(e) {
     const file = e.target.files[0];
     if (!file) return;
@@ -267,11 +307,13 @@ useEffect(() => {
               </Box>
 
               <Stack direction="row" gap={2} alignItems="center" sx={{ width: { xs: "100%", sm: "auto" }, flexWrap: "wrap" }}>
+                {/* Select Button is now available in both Active and Trash views */}
+                <Button variant="outlined" onClick={toggleSelectMode} startIcon={<DoneAllIcon />} sx={{ borderRadius: 1.5, borderColor: selectMode ? palette.brass : "rgba(255,255,255,0.4)", color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, bgcolor: selectMode ? "rgba(184, 132, 61, 0.2)" : "transparent", "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}>
+                  {selectMode ? "Cancel Select" : "Select"}
+                </Button>
+
                 {viewMode === "active" && (
                   <>
-                    <Button variant="outlined" onClick={toggleSelectMode} startIcon={<DoneAllIcon />} sx={{ borderRadius: 1.5, borderColor: selectMode ? palette.brass : "rgba(255,255,255,0.4)", color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, bgcolor: selectMode ? "rgba(184, 132, 61, 0.2)" : "transparent", "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}>
-                      {selectMode ? "Cancel Select" : "Select"}
-                    </Button>
                     <Button variant="outlined" startIcon={<DownloadIcon />} onClick={() => setImportDialogOpen(true)} sx={{ borderRadius: 1.5, borderColor: palette.brass, color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600, "&:hover": { bgcolor: palette.brassSoft, borderColor: palette.brass } }}>
                       Import Events CSV
                     </Button>
@@ -346,14 +388,22 @@ useEffect(() => {
           )}
         </Box>
 
-        {selectMode && selectedIds.size > 0 && viewMode === "active" && (
+        {selectMode && selectedIds.size > 0 && (
           <Card sx={{ mb: 2, borderRadius: 2, bgcolor: palette.ink, boxShadow: "none" }}>
             <CardContent sx={{ py: 1.5, px: 2.5, "&:last-child": { pb: 1.5 } }}>
               <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5}>
                 <Typography sx={{ fontFamily: fontBody, fontSize: 14, fontWeight: 600, color: "#fff" }}>{selectedIds.size} {selectedIds.size === 1 ? "event" : "events"} selected</Typography>
                 <Stack direction="row" spacing={1.5}>
                   <Button size="small" onClick={() => setSelectedIds(new Set())} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Clear</Button>
-                  <Button size="small" variant="contained" startIcon={<DeleteIcon fontSize="small" />} onClick={() => setBulkDeleteConfirmOpen(true)} sx={{ bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}>Move to Trash</Button>
+                  
+                  {viewMode === "active" ? (
+                    <Button size="small" variant="contained" startIcon={<DeleteIcon fontSize="small" />} onClick={() => setBulkDeleteConfirmOpen(true)} sx={{ bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}>Move to Trash</Button>
+                  ) : (
+                    <>
+                      <Button size="small" variant="contained" startIcon={<RestoreIcon fontSize="small" />} onClick={() => setBulkRestoreConfirmOpen(true)} sx={{ bgcolor: palette.sage, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#4A634A", boxShadow: "none" } }}>Restore</Button>
+                      <Button size="small" variant="contained" startIcon={<DeleteIcon fontSize="small" />} onClick={() => setBulkHardDeleteConfirmOpen(true)} sx={{ bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}>Delete Permanently</Button>
+                    </>
+                  )}
                 </Stack>
               </Stack>
             </CardContent>
@@ -383,7 +433,7 @@ useEffect(() => {
                     return (
                       <Stack key={event.event_id} direction="row" alignItems="center" justifyContent="space-between" gap={1.5} onClick={() => viewMode === "active" ? (selectMode ? toggleSelected(event.event_id) : setDetailsEvent(event)) : null} sx={{ py: 2, px: isSelected ? 1.5 : 0, cursor: viewMode === "active" ? "pointer" : "default", bgcolor: isSelected ? palette.brassSoft + "80" : "transparent", borderRadius: 1.5, transition: "all 0.2s ease", "&:hover .event-name": { color: viewMode === "active" ? palette.brass : palette.ink }, flexWrap: "wrap"}}>
                         <Stack direction="row" alignItems="center" spacing={1.5}>
-                          {selectMode && viewMode === "active" && <Checkbox checked={isSelected} onChange={() => toggleSelected(event.event_id)} onClick={(e) => e.stopPropagation()} sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass }, p: 0 }} />}
+                          {selectMode && <Checkbox checked={isSelected} onChange={() => toggleSelected(event.event_id)} onClick={(e) => e.stopPropagation()} sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass }, p: 0 }} />}
                           <Box sx={{ opacity: viewMode === "trash" ? 0.6 : 1 }}>
                             <Stack direction="row" alignItems="center" spacing={1.5} flexWrap="wrap" gap={1}>
                               <Typography className="event-name" sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 18, color: palette.ink, transition: "color 0.15s" }}>{event.event_name}</Typography>
@@ -469,6 +519,36 @@ useEffect(() => {
               <Button disabled={isBulkDeleting} onClick={() => setBulkDeleteConfirmOpen(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
               <Button disabled={isBulkDeleting} variant="contained" onClick={handleBulkDelete} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>
                 {isBulkDeleting ? "Moving..." : "Move to Trash"}
+              </Button>
+            </Stack>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={bulkRestoreConfirmOpen} onClose={() => !isBulkRestoring && setBulkRestoreConfirmOpen(false)} PaperProps={{ sx: { borderRadius: 3 } }}>
+          <DialogContent sx={{ p: 4 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 1, color: palette.sage }}>Restore {selectedIds.size} {selectedIds.size === 1 ? "Event" : "Events"}</Typography>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>
+              Are you sure you want to restore <Box component="span" sx={{ fontWeight: 700 }}>{selectedIds.size}</Box> {selectedIds.size === 1 ? "event" : "events"} to the active list?
+            </Typography>
+            <Stack direction="row" spacing={1.5} justifyContent="flex-end">
+              <Button disabled={isBulkRestoring} onClick={() => setBulkRestoreConfirmOpen(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+              <Button disabled={isBulkRestoring} variant="contained" onClick={handleBulkRestore} sx={{ borderRadius: 1.5, bgcolor: palette.sage, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#4A634A" } }}>
+                {isBulkRestoring ? "Restoring..." : "Restore"}
+              </Button>
+            </Stack>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={bulkHardDeleteConfirmOpen} onClose={() => !isBulkHardDeleting && setBulkHardDeleteConfirmOpen(false)} PaperProps={{ sx: { borderRadius: 3 } }}>
+          <DialogContent sx={{ p: 4 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 1, color: "#B3423A" }}>Permanent Delete {selectedIds.size} {selectedIds.size === 1 ? "Event" : "Events"}</Typography>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>
+              Are you sure you want to <strong>permanently delete</strong> <Box component="span" sx={{ fontWeight: 700 }}>{selectedIds.size}</Box> {selectedIds.size === 1 ? "event" : "events"}? This cannot be undone.
+            </Typography>
+            <Stack direction="row" spacing={1.5} justifyContent="flex-end">
+              <Button disabled={isBulkHardDeleting} onClick={() => setBulkHardDeleteConfirmOpen(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+              <Button disabled={isBulkHardDeleting} variant="contained" onClick={handleBulkHardDelete} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C" } }}>
+                {isBulkHardDeleting ? "Deleting..." : "Delete Permanently"}
               </Button>
             </Stack>
           </DialogContent>
