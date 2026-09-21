@@ -459,7 +459,7 @@ export default function People() {
           <Chip label={`${viewMode === 'active' ? 'Total' : 'Deleted'} People: ${displayedDataset.length}`} sx={{ bgcolor: "rgba(184, 132, 61, 0.1)", color: palette.brass, fontFamily: fontBody, fontWeight: 600, fontSize: 14, borderRadius: 1.5, px: 1, ml: "auto" }} />
         </Stack>
 
-        {selectMode && selectedIds.size > 0 && viewMode === "active" && (
+        {selectMode && selectedIds.size > 0 && (
           <Card sx={{ mb: 2, borderRadius: 2, bgcolor: palette.ink, boxShadow: "none" }}>
             <CardContent sx={{ py: 1.5, px: 2.5, "&:last-child": { pb: 1.5 } }}>
               <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5}>
