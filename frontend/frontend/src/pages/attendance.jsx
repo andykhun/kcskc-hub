@@ -367,7 +367,7 @@ function Attendance() {
         loadEvents();
       }, 300);
       return () => clearTimeout(timer);
-    }, [eventSearch, eventFilter, audienceFilter]);
+    }, [eventFilter, audienceFilter]);
   useEffect(() => {
     if (location.state && location.state.preselectedEventId) {
       // 1. Set the selected event
@@ -443,14 +443,6 @@ function Attendance() {
 
     return () => clearTimeout(timer);
   }, [personSearch]);
-
-  useEffect(() => {
-      const timer = setTimeout(() => {
-        loadEvents();
-      }, 300);
-      return () => clearTimeout(timer);
-    // Remove eventSearch from this dependency array
-    }, [eventFilter, audienceFilter]);
 
   async function handleManualCheckIn(person) {
     if (!selectedEvent) {
