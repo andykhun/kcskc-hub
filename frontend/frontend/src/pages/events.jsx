@@ -401,6 +401,7 @@ useEffect(() => {
                         
                         {viewMode === "active" && !selectMode && (
                           <Stack direction="row" spacing={0.5} onClick={(e) => e.stopPropagation()}>
+                            <IconButton onClick={() => navigate("/attendance", { state: { preselectedEventId: event.event_id } })} title="Go to Attendance" sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}><GroupsIcon fontSize="small" /></IconButton>
                             <IconButton href={generateGoogleCalendarLink(event)} target="_blank" rel="noopener noreferrer" title="Add to Google Calendar" sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}><CalendarMonthIcon fontSize="small" /></IconButton>
                             <IconButton onClick={() => { setEditingEvent(event); setShowForm(true); }} sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}><EditIcon fontSize="small" /></IconButton>
                             <IconButton onClick={() => setDeleteTarget(event)} sx={{ color: palette.inkSoft, "&:hover": { color: "#B3423A", bgcolor: "#F5E3E1" } }}><DeleteIcon fontSize="small" /></IconButton>

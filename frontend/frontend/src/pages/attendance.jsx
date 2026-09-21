@@ -686,7 +686,7 @@ function Attendance() {
               <Button variant="outlined" onClick={() => setShowAddPerson(true)} sx={{ textTransform: "none", fontFamily: fontBody, fontWeight: 600, borderRadius: 1.5, borderColor: palette.rule, color: palette.ink, height: 56, minWidth: { sm: 140 } }}>+ New Person</Button>
             </Stack>
             
-                        {personSearch.trim() !== "" && (
+              {personSearch.trim() !== "" && (
               <Stack sx={{ mt: 1.5 }} spacing={0.5}>
                 {isSearching ? (
                   <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, py: 1 }}>Searching…</Typography>
