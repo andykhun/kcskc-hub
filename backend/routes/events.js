@@ -471,10 +471,10 @@ router.post("/bulk-restore", async (req, res) => {
   }
 
   try {
-    // Note: Adjust 'is_deleted = false' or 'deleted_at = NULL' based on how your database handles soft deletes
+    // FIXED: Must be NULL for a timestamp column, not false
     const query = `
       UPDATE events 
-      SET deleted_at = false 
+      SET deleted_at = NULL 
       WHERE event_id = ANY($1::int[])
     `;
     await pool.query(query, [eventIds]);
@@ -495,6 +495,11 @@ router.post("/bulk-hard-delete", async (req, res) => {
   }
 
   try {
+    // FIXED: Must delete dependent records first to satisfy Foreign Key constraints
+    await pool.query("DELETE FROM attendance WHERE event_id = ANY($1::int[])", [eventIds]); 
+    await pool.query("DELETE FROM permission_slips WHERE event_id = ANY($1::int[])", [eventIds]);
+
+    // Now it is safe to delete the events
     const query = `
       DELETE FROM events 
       WHERE event_id = ANY($1::int[])
