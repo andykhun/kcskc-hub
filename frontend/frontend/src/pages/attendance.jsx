@@ -693,20 +693,38 @@ function Attendance() {
                 ) : searchResults.length === 0 ? (
                   <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, py: 1 }}>No matches found.</Typography>
                 ) : (
-                  searchResults.map((person) => (
-                    <Stack key={person.person_id} direction="row" alignItems="center" justifyContent="space-between" sx={{ py: 1, px: 1.5, borderRadius: 1.5, "&:hover": { bgcolor: palette.brassSoft } }}>
-                      <Stack direction="row" alignItems="center" spacing={1.5}>
-                        <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 14, color: palette.ink }}>{person.first_name} {person.last_name}</Typography>
-                        <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>ID {person.member_id}</Typography>
-                        {person.person_type && (
-                          <Chip label={person.person_type} size="small" sx={{ bgcolor: personTypeColor(person.person_type) + "1A", color: personTypeColor(person.person_type), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
+                  searchResults.map((person) => {
+                    // Check if this person is already in the live attendance list
+                    const isAlreadyCheckedIn = attendance.some(
+                      (record) => record.person_id === person.person_id
+                    );
+
+                    return (
+                      <Stack key={person.person_id} direction="row" alignItems="center" justifyContent="space-between" sx={{ py: 1, px: 1.5, borderRadius: 1.5, "&:hover": { bgcolor: palette.brassSoft } }}>
+                        <Stack direction="row" alignItems="center" spacing={1.5}>
+                          <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 14, color: palette.ink }}>{person.first_name} {person.last_name}</Typography>
+                          <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>ID {person.member_id}</Typography>
+                          {person.person_type && (
+                            <Chip label={person.person_type} size="small" sx={{ bgcolor: personTypeColor(person.person_type) + "1A", color: personTypeColor(person.person_type), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
+                          )}
+                        </Stack>
+                        
+                        {/* Conditionally render the badge or the button */}
+                        {isAlreadyCheckedIn ? (
+                          <Chip 
+                            icon={<CheckCircleIcon sx={{ fontSize: "16px !important" }} />} 
+                            label="Checked In" 
+                            size="small" 
+                            sx={{ bgcolor: palette.sage + "1A", color: palette.sage, fontFamily: fontBody, fontWeight: 600, fontSize: 12, height: 28, px: 0.5 }} 
+                          />
+                        ) : (
+                          <Button size="small" variant="contained" disabled={manualCheckInId === person.person_id} onClick={() => handleManualCheckIn(person)} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, fontSize: 13, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
+                            {manualCheckInId === person.person_id ? "Checking in…" : "Check In"}
+                          </Button>
                         )}
                       </Stack>
-                      <Button size="small" variant="contained" disabled={manualCheckInId === person.person_id} onClick={() => handleManualCheckIn(person)} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, fontSize: 13, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
-                        {manualCheckInId === person.person_id ? "Checking in…" : "Check In"}
-                      </Button>
-                    </Stack>
-                  ))
+                    );
+                  })
                 )}
               </Stack>
             )}
