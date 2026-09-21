@@ -117,7 +117,6 @@ function Attendance() {
   const [scanError, setScanError] = useState(false);
   const processingRef = useRef(false);
   const [eventFilter, setEventFilter] = useState("Scheduled");
-  const [eventSearch, setEventSearch] = useState("");
   const [personSearch, setPersonSearch] = useState("");
   const [addPersonError, setAddPersonError] = useState("");
   const [audienceFilter, setAudienceFilter] = useState("Any");
@@ -330,7 +329,8 @@ function Attendance() {
 
     async function loadEvents() {
       try {
-        const data = await getEvents(1, 3000, eventSearch, eventFilter, audienceFilter);
+        // Pass an empty string "" instead of eventSearch
+        const data = await getEvents(1, 3000, "", eventFilter, audienceFilter);
         const fetchedEvents = data.data || data.events || data;
         setEvents(Array.isArray(fetchedEvents) ? fetchedEvents : []); 
       } catch (error) {
@@ -443,6 +443,14 @@ function Attendance() {
 
     return () => clearTimeout(timer);
   }, [personSearch]);
+
+  useEffect(() => {
+      const timer = setTimeout(() => {
+        loadEvents();
+      }, 300);
+      return () => clearTimeout(timer);
+    // Remove eventSearch from this dependency array
+    }, [eventFilter, audienceFilter]);
 
   async function handleManualCheckIn(person) {
     if (!selectedEvent) {
@@ -599,35 +607,6 @@ function Attendance() {
                 </CardContent>
             </Card>
             )}
-
-        <TextField fullWidth placeholder="Search events..." value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} sx={{ mb: eventSearch.trim() === "" ? 2 : 0, ...textFieldSx }} />
-
-        {eventSearch.trim() !== "" && (
-          <Card variant="outlined" sx={{ mb: 2, mt: 1, borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
-            <CardContent sx={{ p: 1.5 }}>
-              {filteredEvents.length === 0 ? (
-                <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, py: 1, px: 1 }}>No matching events.</Typography>
-              ) : (
-                <Stack>
-                  {filteredEvents.map((event) => (
-                    <Stack key={event.event_id} direction="row" alignItems="center" justifyContent="space-between" onClick={() => { setSelectedEvent(event.event_id); setEventSearch(""); }} sx={{ py: 1, px: 1.5, borderRadius: 1.5, cursor: "pointer", "&:hover": { bgcolor: palette.brassSoft } }}>
-                      <Stack direction="row" alignItems="center" spacing={1.5}>
-                        <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 14, color: palette.ink }}>{event.event_name}</Typography>
-                        <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>{formatLocalDisplayDate(event.event_date)}</Typography>
-                        {event.target_audience && (
-                          <Chip label={event.target_audience} size="small" sx={{ bgcolor: audienceColor(event.target_audience) + "1A", color: audienceColor(event.target_audience), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
-                        )}
-                      </Stack>
-                      {event.event_status && (
-                        <Chip label={event.event_status} size="small" sx={{ bgcolor: palette.brassSoft, color: palette.brass, fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
-                      )}
-                    </Stack>
-                  ))}
-                </Stack>
-              )}
-            </CardContent>
-          </Card>
-        )}
 
         <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
             {["All", "Scheduled", "Completed"].map((filter) => (
