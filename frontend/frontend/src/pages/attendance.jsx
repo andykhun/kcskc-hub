@@ -702,8 +702,12 @@ function Attendance() {
                 ) : (
                   searchResults.map((person) => {
                     // Check if this person is already in the live attendance list
+                    // Check if this person is already in the live attendance list
                     const isAlreadyCheckedIn = attendance.some(
-                      (record) => record.person_id === person.person_id
+                      (record) => 
+                        (record.qr_token && record.qr_token === person.qr_token) || 
+                        (record.person_id && record.person_id === person.person_id) || 
+                        (record.first_name === person.first_name && record.last_name === person.last_name)
                     );
 
                     return (
