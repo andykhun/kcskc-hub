@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { 
   getPeople, createPerson, updatePerson, deletePerson, 
-  bulkImportPeople, bulkDeletePeople, getDeletedPeople, restorePerson, hardDeletePerson 
+  bulkImportPeople, bulkDeletePeople, getDeletedPeople, restorePerson, hardDeletePerson, bulkRestorePeople, bulkHardDeletePeople 
 } from "../services/peopleService";
 import { FormControlLabel, Switch, Checkbox } from "@mui/material";
 
@@ -241,6 +241,11 @@ export default function People() {
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "success" });
 
+  const [bulkRestoreConfirmOpen, setBulkRestoreConfirmOpen] = useState(false);
+  const [isBulkRestoring, setIsBulkRestoring] = useState(false);
+  const [bulkHardDeleteConfirmOpen, setBulkHardDeleteConfirmOpen] = useState(false);
+  const [isBulkHardDeleting, setIsBulkHardDeleting] = useState(false);
+
   const [hardDeleteTarget, setHardDeleteTarget] = useState(null); 
 
   const [page, setPage] = useState(1);
@@ -319,6 +324,33 @@ export default function People() {
     finally { setIsBulkDeleting(false); setBulkDeleteConfirmOpen(false); }
   }
 
+  async function handleBulkRestore() {
+    if (selectedIds.size === 0) return;
+    setIsBulkRestoring(true);
+    try {
+      await bulkRestorePeople(Array.from(selectedIds));
+      await loadPeople();
+      await loadDeletedPeople();
+      setSelectedIds(new Set());
+      setSelectMode(false);
+      setSnackbar({ open: true, message: "People restored successfully.", severity: "success" });
+    } catch (error) { setSnackbar({ open: true, message: "Failed to restore people.", severity: "error" }); } 
+    finally { setIsBulkRestoring(false); setBulkRestoreConfirmOpen(false); }
+  }
+
+  async function handleBulkHardDelete() {
+    if (selectedIds.size === 0) return;
+    setIsBulkHardDeleting(true);
+    try {
+      await bulkHardDeletePeople(Array.from(selectedIds));
+      await loadDeletedPeople();
+      setSelectedIds(new Set());
+      setSelectMode(false);
+      setSnackbar({ open: true, message: "People permanently deleted.", severity: "success" });
+    } catch (error) { setSnackbar({ open: true, message: "Failed to permanently delete people.", severity: "error" }); } 
+    finally { setIsBulkHardDeleting(false); setBulkHardDeleteConfirmOpen(false); }
+  }
+
   async function handleDelete(id) {
     try {
       await deletePerson(id);
@@ -354,11 +386,13 @@ export default function People() {
               </Box>
               
               <Stack direction="row" gap={2} alignItems="center" sx={{ width: { xs: "100%", sm: "auto" }, flexWrap: "wrap"}}>
+                {/* Select button is now outside the active condition */}
+                <Button variant="outlined" onClick={toggleSelectMode} startIcon={<DoneAllIcon />} sx={{ borderRadius: 1.5, borderColor: selectMode ? palette.brass : "rgba(255,255,255,0.4)", color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, bgcolor: selectMode ? "rgba(184, 132, 61, 0.2)" : "transparent", "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}>
+                  {selectMode ? "Cancel Select" : "Select"}
+                </Button>
+
                 {viewMode === "active" && (
                   <>
-                    <Button variant="outlined" onClick={toggleSelectMode} startIcon={<DoneAllIcon />} sx={{ borderRadius: 1.5, borderColor: selectMode ? palette.brass : "rgba(255,255,255,0.4)", color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, bgcolor: selectMode ? "rgba(184, 132, 61, 0.2)" : "transparent", "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}>
-                      {selectMode ? "Cancel Select" : "Select"}
-                    </Button>
                     <Button variant="outlined" onClick={handleExportCSV} startIcon={<FileDownloadIcon />} sx={{ borderRadius: 1.5, borderColor: palette.brass, color: palette.surface, textTransform: "none", fontFamily: fontBody, fontWeight: 600, "&:hover": { borderColor: "#CC934A", bgcolor: "rgba(184, 132, 61, 0.1)" } }}>
                       Export CSV
                     </Button>
@@ -413,7 +447,7 @@ export default function People() {
               <ToggleButton value="trash" sx={{ px: 2, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Trash</ToggleButton>
             </ToggleButtonGroup>
 
-            {selectMode && viewMode === "active" && (
+            {selectMode && (
               <>
                 <Button size="small" onClick={selectAllVisible} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>
                   {filteredPeople.length > 0 && filteredPeople.every((p) => selectedIds.has(p.person_id)) ? "Deselect All" : "Select All"}
@@ -472,7 +506,7 @@ export default function People() {
                           return (
                             <Stack key={person.person_id} direction="row" alignItems="center" justifyContent="space-between" gap={1.5} sx={{ py: 2, bgcolor: isSelected ? palette.brassSoft + "80" : "transparent", borderRadius: 1, flexWrap: "wrap"}}>
                               <Stack direction="row" alignItems="center" spacing={1}>
-                                {selectMode && viewMode === "active" && <Checkbox checked={isSelected} onChange={() => toggleSelected(person.person_id)} onClick={(e) => e.stopPropagation()} sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass } }} />}
+                                {selectMode && <Checkbox checked={isSelected} onChange={() => toggleSelected(person.person_id)} onClick={(e) => e.stopPropagation()} sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass } }} />}
                                 <Box onClick={() => viewMode === "active" ? (selectMode ? toggleSelected(person.person_id) : setDetailsPerson(person)) : null} sx={{ cursor: viewMode === "active" ? "pointer" : "default", "&:hover .person-name": { color: viewMode === "active" ? palette.brass : palette.ink } }}>
                                   <Typography className="person-name" sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 18, color: palette.ink, transition: "color 0.15s" }}>{person.first_name} {person.last_name}</Typography>
                                   <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft, mt: 0.5 }}>{age !== null ? `Age ${age}` : "Date of birth not on file"}</Typography>
@@ -643,6 +677,36 @@ export default function People() {
             <Stack direction="row" spacing={1.5} justifyContent="flex-end">
               <Button onClick={() => setHardDeleteTarget(null)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
               <Button variant="contained" onClick={async () => { await handleHardDelete(hardDeleteTarget.person_id); setHardDeleteTarget(null); }} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none" }}>Delete Permanently</Button>
+            </Stack>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={bulkRestoreConfirmOpen} onClose={() => !isBulkRestoring && setBulkRestoreConfirmOpen(false)} PaperProps={{ sx: { borderRadius: 3 } }}>
+          <DialogContent sx={{ p: 4 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 1, color: palette.sage }}>Restore {selectedIds.size} {selectedIds.size === 1 ? "Person" : "People"}</Typography>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>
+              Are you sure you want to restore <Box component="span" sx={{ fontWeight: 700 }}>{selectedIds.size}</Box> {selectedIds.size === 1 ? "person" : "people"} to the active list?
+            </Typography>
+            <Stack direction="row" spacing={1.5} justifyContent="flex-end">
+              <Button disabled={isBulkRestoring} onClick={() => setBulkRestoreConfirmOpen(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+              <Button disabled={isBulkRestoring} variant="contained" onClick={handleBulkRestore} sx={{ borderRadius: 1.5, bgcolor: palette.sage, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#4A634A" } }}>
+                {isBulkRestoring ? "Restoring..." : "Restore"}
+              </Button>
+            </Stack>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={bulkHardDeleteConfirmOpen} onClose={() => !isBulkHardDeleting && setBulkHardDeleteConfirmOpen(false)} PaperProps={{ sx: { borderRadius: 3 } }}>
+          <DialogContent sx={{ p: 4 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 1, color: "#B3423A" }}>Permanent Delete {selectedIds.size} {selectedIds.size === 1 ? "Person" : "People"}</Typography>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>
+              Are you sure you want to <strong>permanently delete</strong> <Box component="span" sx={{ fontWeight: 700 }}>{selectedIds.size}</Box> {selectedIds.size === 1 ? "person" : "people"}? This cannot be undone.
+            </Typography>
+            <Stack direction="row" spacing={1.5} justifyContent="flex-end">
+              <Button disabled={isBulkHardDeleting} onClick={() => setBulkHardDeleteConfirmOpen(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+              <Button disabled={isBulkHardDeleting} variant="contained" onClick={handleBulkHardDelete} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C" } }}>
+                {isBulkHardDeleting ? "Deleting..." : "Delete Permanently"}
+              </Button>
             </Stack>
           </DialogContent>
         </Dialog>

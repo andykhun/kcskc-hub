@@ -500,4 +500,38 @@ router.get("/export/csv-data", async (req, res) => {
     }
 });
 
+// POST: Bulk Restore People
+router.post("/bulk-restore", async (req, res) => {
+  const { personIds } = req.body;
+  if (!personIds || !Array.isArray(personIds) || personIds.length === 0) return res.status(400).json({ message: "No IDs provided." });
+
+  try {
+    await pool.query("UPDATE people SET deleted_at = NULL WHERE person_id = ANY($1::int[])", [personIds]);
+    res.status(200).json({ message: `Successfully restored ${personIds.length} people.` });
+  } catch (error) {
+    console.error("Bulk restore error:", error);
+    res.status(500).json({ message: "Failed to restore people." });
+  }
+});
+
+// POST: Bulk Hard Delete People
+router.post("/bulk-hard-delete", async (req, res) => {
+  const { personIds } = req.body;
+  if (!personIds || !Array.isArray(personIds) || personIds.length === 0) return res.status(400).json({ message: "No IDs provided." });
+
+  try {
+    // 1. Delete dependent records first
+    await pool.query("DELETE FROM attendance WHERE person_id = ANY($1::int[])", [personIds]); 
+    await pool.query("DELETE FROM permission_slips WHERE person_id = ANY($1::int[])", [personIds]);
+
+    // 2. Delete the people
+    await pool.query("DELETE FROM people WHERE person_id = ANY($1::int[])", [personIds]);
+
+    res.status(200).json({ message: `Successfully permanently deleted ${personIds.length} people.` });
+  } catch (error) {
+    console.error("Bulk hard delete error:", error);
+    res.status(500).json({ message: "Failed to permanently delete people." });
+  }
+});
+
 module.exports = router;

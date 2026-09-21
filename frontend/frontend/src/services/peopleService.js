@@ -70,3 +70,13 @@ export const hardDeletePerson = async (id) => {
     const response = await api.delete(`/people/trash/${id}`);
     return response.data;
 };
+
+export const bulkRestorePeople = async (personIds) => {
+  const response = await api.post("/people/bulk-restore", { personIds });
+  return response.data;
+};
+
+export const bulkHardDeletePeople = async (personIds) => {
+  const response = await api.post("/people/bulk-hard-delete", { personIds });
+  return response.data;
+};
