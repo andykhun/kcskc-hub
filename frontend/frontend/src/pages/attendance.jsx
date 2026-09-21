@@ -370,9 +370,16 @@ function Attendance() {
     }, [eventSearch, eventFilter, audienceFilter]);
   useEffect(() => {
     if (location.state && location.state.preselectedEventId) {
+      // 1. Set the selected event
       setSelectedEvent(location.state.preselectedEventId);
+      
+      // 2. Switch the filter to "All" so past/completed events actually appear in the dropdown
+      setEventFilter("All"); 
+      
+      // 3. Wipe the router state clean so it doesn't haunt you on future page refreshes
+      navigate(location.pathname, { replace: true, state: {} });
     }
-  }, [location.state]);
+  }, [location.state, navigate, location.pathname]);
 
   // Trigger background sync on mount and whenever the internet reconnects
   useEffect(() => {
