@@ -317,19 +317,20 @@ function Attendance() {
     }
   }
 
-  // Sort earliest to latest specifically for the Select Event dropdown on this page
   const filteredEvents = Array.isArray(events)
-    ? [...events].sort((a, b) => {
-        const dateCompare = a.event_date.localeCompare(b.event_date);
-        if (dateCompare !== 0) return dateCompare;
-        // If same date, sort by start_time too for a fully predictable order
-        return (a.start_time || "").localeCompare(b.start_time || "");
-      })
-    : [];
+  ? [...events].sort((a, b) => {
+      // Scheduled: soonest upcoming first (ascending). All/Completed: most recent first (descending).
+      const direction = eventFilter === "Scheduled" ? 1 : -1;
+      const dateCompare = a.event_date.localeCompare(b.event_date) * direction;
+      if (dateCompare !== 0) return dateCompare;
+      // If same date, sort by start_time too for a fully predictable order
+      return (a.start_time || "").localeCompare(b.start_time || "") * direction;
+    })
+  : [];
 
     async function loadEvents() {
       try {
-        const data = await getEvents(1, 200, eventSearch, eventFilter, audienceFilter);
+        const data = await getEvents(1, 3000, eventSearch, eventFilter, audienceFilter);
         const fetchedEvents = data.data || data.events || data;
         setEvents(Array.isArray(fetchedEvents) ? fetchedEvents : []); 
       } catch (error) {
