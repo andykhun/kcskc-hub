@@ -378,7 +378,7 @@ useEffect(() => {
               return ( <Chip key={group} label={group === "Any" ? "Show Everything" : group} onClick={() => setAudienceFilter(group)} sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 13, cursor: "pointer", transition: "all 0.2s", bgcolor: isSelected ? groupColor : "transparent", color: isSelected ? "#fff" : palette.inkSoft, border: "1px solid", borderColor: isSelected ? groupColor : palette.rule, "&:hover": { bgcolor: isSelected ? groupColor : groupColor + "1A", color: isSelected ? "#fff" : groupColor, borderColor: groupColor } }} /> );
             })}
           </Box>
-          {selectMode && viewMode === "active" && (
+          {selectMode && (
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, pl: { sm: 1 } }}>
               <Button size="small" onClick={selectAllVisible} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>
                 {filteredEvents.length > 0 && filteredEvents.every((e) => selectedIds.has(e.event_id)) ? "Deselect All" : "Select All"}
