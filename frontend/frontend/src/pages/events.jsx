@@ -5,7 +5,7 @@ import {
   getDeletedEvents, restoreEvent, hardDeleteEvent, getFrequentEventNames, getFrequentEventLocations,
   getEventsByName, bulkUpdateEvents
 } from "../services/eventService";
-import { getAttendanceByEvent } from "../services/attendanceService";
+import { getAttendanceByEvent, deleteAttendance } from "../services/attendanceService";
 
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import EventIcon from "@mui/icons-material/Event";
@@ -289,7 +289,7 @@ useEffect(() => {
         </Card>
 
         <EventFormDialog open={showForm} onClose={() => { setShowForm(false); setEditingEvent(null); }} onSuccess={() => { setShowForm(false); setEditingEvent(null); loadEvents(); }} editingEvent={editingEvent} setSnackbar={setSnackbar} palette={palette} fontBody={fontBody} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx} SERVICE_TYPES={SERVICE_TYPES} />
-        <EventDetailsDialog detailsEvent={detailsEvent} onClose={() => setDetailsEvent(null)} onSuccess={() => { setDetailsEvent(null); loadEvents(); }} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} fontMono={fontMono} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx} />
+        <EventDetailsDialog detailsEvent={detailsEvent} onClose={() => setDetailsEvent(null)} onSuccess={() => { setDetailsEvent(null); loadEvents(); }} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} fontMono={fontMono} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx} setSnackbar={setSnackbar} />
 
         <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 2 }}>
           
@@ -495,10 +495,11 @@ useEffect(() => {
   );
 }
 
-function EventDetailsDialog({ detailsEvent, onClose, onSuccess, palette, fontBody, fontDisplay, fontMono, sectionLabelSx, textFieldSx }) {
+function EventDetailsDialog({ detailsEvent, onClose, onSuccess, palette, fontBody, fontDisplay, fontMono, sectionLabelSx, textFieldSx, setSnackbar }) {
   const [detailsDraft, setDetailsDraft] = useState("");
   const [detailsAttendance, setDetailsAttendance] = useState([]);
   const [isSavingDetails, setIsSavingDetails] = useState(false);
+  const [attendanceDeleteTarget, setAttendanceDeleteTarget] = useState(null);
 
   useEffect(() => {
     if (detailsEvent) {
@@ -522,6 +523,21 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, palette, fontBod
     const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob(csvContent, { type: "text/csv;charset=utf-8;" }));
     link.setAttribute("download", `${detailsEvent.event_name}_Attendance.csv`); document.body.appendChild(link); link.click(); document.body.removeChild(link);
   }
+
+  async function handleDeleteAttendance() {
+    if (!attendanceDeleteTarget || !detailsEvent) return;
+    try {
+      await deleteAttendance(attendanceDeleteTarget.attendance_id);
+      const refreshed = await getAttendanceByEvent(detailsEvent.event_id);
+      setDetailsAttendance(refreshed);
+      setSnackbar({ open: true, message: "Check-in removed.", severity: "success" });
+    } catch (error) {
+      console.error("Delete Error:", error);
+      setSnackbar({ open: true, message: "Failed to remove check-in.", severity: "error" });
+    } finally {
+      setAttendanceDeleteTarget(null);
+    }
+}
 
   return (
     <Dialog open={Boolean(detailsEvent)} onClose={onClose} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
@@ -549,13 +565,31 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, palette, fontBod
               {detailsAttendance.map((r) => (
                 <Stack key={r.attendance_id} direction="row" alignItems="center" justifyContent="space-between" sx={{ py: 1 }}>
                   <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.ink }}>{r.first_name} {r.last_name}</Typography>
-                  <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>{new Date(r.check_in_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Typography>
+                  <Stack direction="row" alignItems="center" spacing={0.5}>
+                    <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>{new Date(r.check_in_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Typography>
+                    <IconButton size="small" onClick={() => setAttendanceDeleteTarget(r)} sx={{ color: palette.inkSoft, "&:hover": { color: "#B3423A", bgcolor: "#F5E3E1" } }}>
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  </Stack>
                 </Stack>
               ))}
-            </Stack>
+                        </Stack>
           </>
         )}
       </DialogContent>
+
+      <Dialog open={Boolean(attendanceDeleteTarget)} onClose={() => setAttendanceDeleteTarget(null)} PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogContent sx={{ p: 4 }}>
+          <Typography sx={{ ...sectionLabelSx, mb: 1, color: "#B3423A" }}>Remove Check-in</Typography>
+          <Typography sx={{ fontFamily: fontBody, fontSize: 15, color: palette.ink, mb: 3 }}>
+            Are you sure you want to remove the check-in for <Box component="span" sx={{ fontWeight: 700 }}>{attendanceDeleteTarget?.first_name} {attendanceDeleteTarget?.last_name}</Box>? This cannot be undone.
+          </Typography>
+          <Stack direction="row" spacing={1.5} justifyContent="flex-end">
+            <Button onClick={() => setAttendanceDeleteTarget(null)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+            <Button variant="contained" onClick={handleDeleteAttendance} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C" } }}>Remove Check-in</Button>
+          </Stack>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }
