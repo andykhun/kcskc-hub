@@ -238,6 +238,7 @@ export default function People() {
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
+  const [bulkPrintOpen, setBulkPrintOpen] = useState(false);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "success" });
 
@@ -305,6 +306,11 @@ export default function People() {
       return fullName.includes(searchTerm.toLowerCase());
     });
   }, [displayedDataset, searchTerm]);
+
+  const peopleToPrint = useMemo(
+    () => people.filter((p) => selectedIds.has(p.person_id)),
+    [people, selectedIds]
+  );
 
   function toggleSelectMode() { setSelectMode((prev) => !prev); setSelectedIds(new Set()); }
   function toggleSelected(personId) { setSelectedIds((prev) => { const next = new Set(prev); if (next.has(personId)) next.delete(personId); else next.add(personId); return next; }); }
@@ -466,9 +472,26 @@ export default function People() {
                 <Typography sx={{ fontFamily: fontBody, fontSize: 14, fontWeight: 600, color: "#fff" }}>{selectedIds.size} {selectedIds.size === 1 ? "person" : "people"} selected</Typography>
                 <Stack direction="row" spacing={1.5}>
                   <Button size="small" onClick={() => setSelectedIds(new Set())} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Clear</Button>
-                  
-                  {/* This ternary dynamically swaps the buttons based on the viewMode */}
-                  {viewMode === "active" ? (
+                      {viewMode === "active" && (
+                      <Button
+                        size="small"
+                        variant="contained"
+                        startIcon={<QrCode2Icon fontSize="small" />}
+                        onClick={() => {
+                          if (selectedIds.size > 100) {
+                            setSnackbar({ open: true, message: "Please select 100 or fewer people to print at once.", severity: "warning" });
+                            return;
+                          }
+                          setBulkPrintOpen(true);
+                        }}
+                        sx={{ bgcolor: palette.brass, color: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#CC934A", boxShadow: "none" } }}
+                      >
+                        Print {selectedIds.size} Badge{selectedIds.size === 1 ? "" : "s"}
+                      </Button>
+                    )}
+
+                    {/* This ternary dynamically swaps the buttons based on the viewMode */}
+                    {viewMode === "active" ? (
                     <Button size="small" variant="contained" startIcon={<DeleteIcon fontSize="small" />} onClick={() => setBulkDeleteConfirmOpen(true)} sx={{ bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}>Move to Trash</Button>
                   ) : (
                     <>
@@ -653,6 +676,72 @@ export default function People() {
                 Download PDF
               </Button>
             </Stack>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={bulkPrintOpen} onClose={() => setBulkPrintOpen(false)} fullScreen>
+          <style>{`
+            @media print {
+              @page { size: 3.5in 2.2in landscape; margin: 0; }
+              body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+              body > :not(.MuiDialog-root) { display: none !important; }
+              .MuiDialog-root, .MuiDialog-container { position: static !important; display: block !important; transform: none !important; height: auto !important; overflow: visible !important; }
+              .MuiBackdrop-root { display: none !important; }
+              .MuiDialog-paper { box-shadow: none !important; margin: 0 !important; padding: 0 !important; max-width: none !important; border: none !important; border-radius: 0 !important; }
+              .MuiDialogContent-root { padding: 0 !important; }
+              .badge-page { page-break-after: always; border: none !important; }
+              .badge-page:last-of-type { page-break-after: auto; }
+              .no-print { display: none !important; }
+            }
+          `}</style>
+          <DialogContent sx={{ p: 3 }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="center" className="no-print" sx={{ mb: 3 }}>
+              <Box>
+                <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 20 }}>
+                  Print {peopleToPrint.length} Badge{peopleToPrint.length === 1 ? "" : "s"}
+                </Typography>
+                {peopleToPrint.length < selectedIds.size && (
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: "#B3423A", mt: 0.5 }}>
+                    {selectedIds.size - peopleToPrint.length} selected {selectedIds.size - peopleToPrint.length === 1 ? "person is" : "people are"} on another page and won't be included.
+                  </Typography>
+                )}
+              </Box>
+              <Stack direction="row" spacing={1.5}>
+                <Button variant="contained" onClick={() => window.print()} sx={{ bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass } }}>
+                  Print All
+                </Button>
+                <IconButton onClick={() => setBulkPrintOpen(false)} sx={{ color: palette.inkSoft }}><CloseIcon /></IconButton>
+              </Stack>
+            </Stack>
+
+            {peopleToPrint.map((person) => (
+              <Box
+                key={person.person_id}
+                className="print-badge-container badge-page"
+                sx={{
+                  position: 'relative', width: '252pt', height: '158pt', bgcolor: '#ffffff',
+                  border: '1px solid #E3DFD5', overflow: 'hidden', boxSizing: 'border-box', mb: 2
+                }}
+              >
+                <Box component="img" src={logo} alt="Organization Logo" sx={{ position: 'absolute', left: '16pt', top: '16pt', width: '40pt', height: '40pt', objectFit: 'contain' }} />
+                <Box sx={{ position: 'absolute', left: '16pt', top: '78pt', width: '104pt', display: 'flex', flexDirection: 'column', gap: '4pt' }}>
+                  <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: '14pt', color: '#1E1E1E', lineHeight: 1.15, wordWrap: 'break-word' }}>
+                    {person.first_name} {person.last_name}
+                  </Typography>
+                  <Typography sx={{ fontFamily: fontBody, fontSize: '10pt', color: '#787878', lineHeight: 1 }}>
+                    Member ID: {person.member_id || "N/A"}
+                  </Typography>
+                  {person.person_type && (
+                    <Typography sx={{ fontFamily: fontBody, fontSize: '9pt', color: '#969696', lineHeight: 1 }}>
+                      {person.person_type}
+                    </Typography>
+                  )}
+                </Box>
+                <Box sx={{ position: 'absolute', right: '16pt', top: '29pt', width: '100pt', height: '100pt' }}>
+                  <QRCode id={`qr-code-svg-bulk-${person.person_id}`} value={person.qr_token || "NO_TOKEN_FOUND"} size={256} style={{ width: '100%', height: '100%' }} />
+                </Box>
+              </Box>
+            ))}
           </DialogContent>
         </Dialog>
 
