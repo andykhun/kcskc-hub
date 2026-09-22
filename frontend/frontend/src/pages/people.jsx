@@ -682,15 +682,15 @@ export default function People() {
         <Dialog open={bulkPrintOpen} onClose={() => setBulkPrintOpen(false)} fullScreen>
           <style>{`
             @media print {
-              @page { size: 3.5in 2.2in landscape; margin: 0; }
+              @page { size: letter portrait; margin: 0.25in; }
               body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
               body > :not(.MuiDialog-root) { display: none !important; }
               .MuiDialog-root, .MuiDialog-container { position: static !important; display: block !important; transform: none !important; height: auto !important; overflow: visible !important; }
               .MuiBackdrop-root { display: none !important; }
               .MuiDialog-paper { box-shadow: none !important; margin: 0 !important; padding: 0 !important; max-width: none !important; border: none !important; border-radius: 0 !important; }
               .MuiDialogContent-root { padding: 0 !important; }
-              .badge-page { page-break-after: always; border: none !important; }
-              .badge-page:last-of-type { page-break-after: auto; }
+              .badge-grid { display: grid !important; grid-template-columns: repeat(2, 252pt); gap: 12pt; justify-content: center; }
+              .badge-page { border: none !important; break-inside: avoid; }
               .no-print { display: none !important; }
             }
           `}</style>
@@ -714,34 +714,36 @@ export default function People() {
               </Stack>
             </Stack>
 
-            {peopleToPrint.map((person) => (
-              <Box
-                key={person.person_id}
-                className="print-badge-container badge-page"
-                sx={{
-                  position: 'relative', width: '252pt', height: '158pt', bgcolor: '#ffffff',
-                  border: '1px solid #E3DFD5', overflow: 'hidden', boxSizing: 'border-box', mb: 2
-                }}
-              >
-                <Box component="img" src={logo} alt="Organization Logo" sx={{ position: 'absolute', left: '16pt', top: '16pt', width: '40pt', height: '40pt', objectFit: 'contain' }} />
-                <Box sx={{ position: 'absolute', left: '16pt', top: '78pt', width: '104pt', display: 'flex', flexDirection: 'column', gap: '4pt' }}>
-                  <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: '14pt', color: '#1E1E1E', lineHeight: 1.15, wordWrap: 'break-word' }}>
-                    {person.first_name} {person.last_name}
-                  </Typography>
-                  <Typography sx={{ fontFamily: fontBody, fontSize: '10pt', color: '#787878', lineHeight: 1 }}>
-                    Member ID: {person.member_id || "N/A"}
-                  </Typography>
-                  {person.person_type && (
-                    <Typography sx={{ fontFamily: fontBody, fontSize: '9pt', color: '#969696', lineHeight: 1 }}>
-                      {person.person_type}
+            <Box className="badge-grid">
+              {peopleToPrint.map((person) => (
+                <Box
+                  key={person.person_id}
+                  className="print-badge-container badge-page"
+                  sx={{
+                    position: 'relative', width: '252pt', height: '158pt', bgcolor: '#ffffff',
+                    border: '1px solid #E3DFD5', overflow: 'hidden', boxSizing: 'border-box', mb: 2
+                  }}
+                >
+                  <Box component="img" src={logo} alt="Organization Logo" sx={{ position: 'absolute', left: '16pt', top: '16pt', width: '40pt', height: '40pt', objectFit: 'contain' }} />
+                  <Box sx={{ position: 'absolute', left: '16pt', top: '78pt', width: '104pt', display: 'flex', flexDirection: 'column', gap: '4pt' }}>
+                    <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: '14pt', color: '#1E1E1E', lineHeight: 1.15, wordWrap: 'break-word' }}>
+                      {person.first_name} {person.last_name}
                     </Typography>
-                  )}
+                    <Typography sx={{ fontFamily: fontBody, fontSize: '10pt', color: '#787878', lineHeight: 1 }}>
+                      Member ID: {person.member_id || "N/A"}
+                    </Typography>
+                    {person.person_type && (
+                      <Typography sx={{ fontFamily: fontBody, fontSize: '9pt', color: '#969696', lineHeight: 1 }}>
+                        {person.person_type}
+                      </Typography>
+                    )}
+                  </Box>
+                  <Box sx={{ position: 'absolute', right: '16pt', top: '29pt', width: '100pt', height: '100pt' }}>
+                    <QRCode id={`qr-code-svg-bulk-${person.person_id}`} value={person.qr_token || "NO_TOKEN_FOUND"} size={256} style={{ width: '100%', height: '100%' }} />
+                  </Box>
                 </Box>
-                <Box sx={{ position: 'absolute', right: '16pt', top: '29pt', width: '100pt', height: '100pt' }}>
-                  <QRCode id={`qr-code-svg-bulk-${person.person_id}`} value={person.qr_token || "NO_TOKEN_FOUND"} size={256} style={{ width: '100%', height: '100%' }} />
-                </Box>
-              </Box>
-            ))}
+              ))}
+            </Box>
           </DialogContent>
         </Dialog>
 
