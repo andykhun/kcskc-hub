@@ -127,6 +127,8 @@ function Attendance() {
 
   const [attendanceDeleteTarget, setAttendanceDeleteTarget] = useState(null);
 
+  const [todayOnly, setTodayOnly] = useState(false);
+
   useEffect(() => {
     if (showQuickCreate) {
       getFrequentEventNames().then(setFrequentEventNames).catch(() => setFrequentEventNames([]));
@@ -316,7 +318,9 @@ function Attendance() {
   }
 
   const filteredEvents = Array.isArray(events)
-  ? [...events].sort((a, b) => {
+? events
+    .filter((e) => !todayOnly || e.event_date.split("T")[0] === getLocalDateString())
+    .sort((a, b) => {
       // Scheduled: soonest upcoming first (ascending). All/Completed: most recent first (descending).
       const direction = eventFilter === "Scheduled" ? 1 : -1;
       const dateCompare = a.event_date.localeCompare(b.event_date) * direction;
@@ -324,7 +328,7 @@ function Attendance() {
       // If same date, sort by start_time too for a fully predictable order
       return (a.start_time || "").localeCompare(b.start_time || "") * direction;
     })
-  : [];
+: [];
 
   const selectedEventDetails = useMemo(
     () => filteredEvents.find((e) => e.event_id === selectedEvent) || events.find((e) => e.event_id === selectedEvent),
@@ -661,6 +665,20 @@ function Attendance() {
             {["All", "Scheduled", "Completed"].map((filter) => (
                 <Chip key={filter} label={filter} clickable color={eventFilter === filter ? "primary" : "default"} onClick={() => { setEventFilter(filter); setSelectedEvent(""); }} sx={{ fontFamily: fontBody, fontWeight: 600 }} />
             ))}
+            <Chip
+              label="Today"
+              clickable
+              onClick={() => { setTodayOnly((prev) => !prev); setSelectedEvent(""); }}
+              sx={{
+                fontFamily: fontBody,
+                fontWeight: 600,
+                bgcolor: todayOnly ? palette.brass : "transparent",
+                color: todayOnly ? "#fff" : palette.inkSoft,
+                border: "1px solid",
+                borderColor: todayOnly ? palette.brass : palette.rule,
+                "&:hover": { bgcolor: todayOnly ? palette.brass : palette.brassSoft, borderColor: palette.brass }
+              }}
+            />
         </Stack>
 
         <Stack direction="row" useFlexGap spacing={1} sx={{ mb: 2.5, pb: 0.5, flexWrap: "wrap"}}>
