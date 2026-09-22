@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useMemo } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 
 import { Scanner } from "@yudiel/react-qr-scanner";
@@ -13,7 +13,6 @@ import api from '../services/api';
 
 import CameraswitchIcon from "@mui/icons-material/Cameraswitch";
 
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
 import GroupsIcon from "@mui/icons-material/Groups";
 import SearchIcon from "@mui/icons-material/Search";
@@ -116,6 +115,7 @@ function Attendance() {
   const [scanMessage, setScanMessage] = useState("");
   const [scanError, setScanError] = useState(false);
   const processingRef = useRef(false);
+  const eventSearchRef = useRef(null);
   const [eventFilter, setEventFilter] = useState("Scheduled");
   const [personSearch, setPersonSearch] = useState("");
   const [addPersonError, setAddPersonError] = useState("");
@@ -294,7 +294,6 @@ function Attendance() {
       
       setEventFilter("All"); 
       setAudienceFilter("Any");
-      setEventSearch("");
       
       const newEventId = newlyCreatedEvent?.event_id || newlyCreatedEvent?.data?.event_id || newlyCreatedEvent?.rows?.[0]?.event_id;
       if (newEventId) {
@@ -326,6 +325,11 @@ function Attendance() {
       return (a.start_time || "").localeCompare(b.start_time || "") * direction;
     })
   : [];
+
+  const selectedEventDetails = useMemo(
+    () => filteredEvents.find((e) => e.event_id === selectedEvent) || events.find((e) => e.event_id === selectedEvent),
+    [filteredEvents, events, selectedEvent]
+  );
 
     async function loadEvents() {
       try {
@@ -569,6 +573,59 @@ function Attendance() {
           </CardContent>
         </Card>
 
+
+        {selectedEventDetails && (
+          <Box
+            sx={{
+              position: "sticky",
+              top: 0,
+              zIndex: 20,
+              mb: 2.5,
+              borderRadius: 2,
+              bgcolor: palette.ink,
+              boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+            }}
+          >
+            <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} sx={{ py: 1.5, px: 2.5, flexWrap: "wrap" }}>
+              <Stack direction="row" alignItems="center" spacing={1.5} sx={{ minWidth: 0 }}>
+                <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: palette.brass, flexShrink: 0 }} />
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 11, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: palette.brass }}>
+                    Checking In To
+                  </Typography>
+                  <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
+                    <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 17, color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {selectedEventDetails.event_name}
+                    </Typography>
+                    <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: "rgba(255,255,255,0.7)" }}>
+                      {formatLocalDisplayDate(selectedEventDetails.event_date)}
+                    </Typography>
+                    {selectedEventDetails.target_audience && (
+                      <Chip
+                        label={selectedEventDetails.target_audience}
+                        size="small"
+                        sx={{ bgcolor: audienceColor(selectedEventDetails.target_audience) + "33", color: "#fff", fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }}
+                      />
+                    )}
+                  </Stack>
+                </Box>
+              </Stack>
+              <Button
+                size="small"
+                onClick={() => {
+                  setSelectedEvent("");
+                  setTimeout(() => eventSearchRef.current?.focus(), 0);
+                }}
+                sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600, flexShrink: 0 }}
+              >
+                Change Event
+              </Button>
+            </Stack>
+          </Box>
+        )}
+
+        
+
         {pendingQueueCount > 0 && (
             <Card variant="outlined" sx={{ mb: 2.5, borderRadius: 3, bgcolor: "#FFF4E5", borderColor: "#FFB74D", boxShadow: "none" }}>
                 <CardContent sx={{ py: 2, px: 3, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -648,6 +705,7 @@ function Attendance() {
               renderInput={(params) => (
                 <TextField 
                   {...params} 
+                  inputRef={eventSearchRef}
                   label="Event"
                   placeholder="Type to search events..." 
                   sx={textFieldSx} 
