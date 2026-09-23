@@ -125,6 +125,7 @@ function Attendance() {
   const [attendanceDeleteTarget, setAttendanceDeleteTarget] = useState(null);
 
   const [todayOnly, setTodayOnly] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
 
   useEffect(() => {
     if (showQuickCreate) {
@@ -811,18 +812,28 @@ function Attendance() {
             )}
 
             {scannerStarted && (
-              <Box sx={{ mt: 3, position: "relative", overflow: "hidden", borderRadius: 2, height: { xs: 340, sm: 500 } }}>
+              <Box sx={{ mt: 3, position: "relative", overflow: "hidden", borderRadius: 2, height: { xs: 340, sm: 500 }, bgcolor: "#000" }}>
+                
+                {/* Loading Spinner */}
+                {!cameraReady && (
+                  <Box sx={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 5 }}>
+                    <CircularProgress sx={{ color: palette.brass }} />
+                  </Box>
+                )}
+
                 <Scanner
                     components={{ audio: false }}
                     onScan={(detectedCodes) => {
-                    if (detectedCodes && detectedCodes.length > 0) {
-                        handleScan(detectedCodes);
-                    }
+                      setCameraReady(true); // Hides the spinner once scanning starts
+                      if (detectedCodes && detectedCodes.length > 0) {
+                          handleScan(detectedCodes);
+                      }
                     }}
                     onError={(error) => {
-                    console.error(error);
-                    setScanMessage("Camera Error: " + (error?.message || "Scanner unavailable"));
-                    setScanError(true);
+                      setCameraReady(true); // Hide spinner if camera fails so they see the error
+                      console.error(error);
+                      setScanMessage("Camera Error: " + (error?.message || "Scanner unavailable"));
+                      setScanError(true);
                     }}
                     formats={["qr_code"]}
                     constraints={{ facingMode: "environment" }}
@@ -835,8 +846,10 @@ function Attendance() {
                   boxShadow: "inset 0 0 0 5000px rgba(0,0,0,0.5)", 
                   zIndex: 10
                 }}>
+
                   <Box sx={{
-                    width: 250, height: 250,
+                    width: { xs: 200, sm: 250 }, 
+                    height: { xs: 200, sm: 250 },
                     border: `3px solid ${scanLock ? (scanError ? "#E57373" : palette.sage) : palette.brass}`,
                     borderRadius: 4, position: "relative",
                     display: "flex", alignItems: "center", justifyContent: "center",
@@ -876,8 +889,15 @@ function Attendance() {
 
                   <Button 
                     variant="contained" 
-                    onClick={() => setScannerStarted(false)} 
-                    sx={{ position: "absolute", bottom: 16, bgcolor: "rgba(0,0,0,0.6)", borderRadius: 5, textTransform: "none", "&:hover": { bgcolor: "rgba(0,0,0,0.8)" } }}
+                    onClick={() => { setScannerStarted(false); setCameraReady(false); }} 
+                    sx={{ 
+                      position: "absolute", 
+                      bottom: 24, 
+                      bgcolor: "rgba(0,0,0,0.6)", 
+                      borderRadius: 5, 
+                      textTransform: "none", 
+                      "&:hover": { bgcolor: "rgba(0,0,0,0.8)" } 
+                    }}
                   >
                     Close Scanner
                   </Button>
