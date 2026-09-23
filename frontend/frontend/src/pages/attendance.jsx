@@ -425,6 +425,11 @@ function Attendance() {
     }
   }, [location.state]);
 
+  // Force the page to scroll to the top when it first loads
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
   // Trigger background sync on mount and whenever the internet reconnects
   useEffect(() => {
     async function triggerSync() {
