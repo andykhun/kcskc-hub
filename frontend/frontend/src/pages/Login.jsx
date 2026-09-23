@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
-import { Box, Card, CardContent, Typography, TextField, Button, Stack } from "@mui/material";
+import { Box, Card, CardContent, Typography, TextField, Button, Stack, InputAdornment, IconButton } from "@mui/material";
+import Visibility from "@mui/icons-material/Visibility";
+import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import logo from "../assets/logo.png";
 
 const palette = {
@@ -36,6 +38,9 @@ function Login() {
   const [forgotError, setForgotError] = useState("");
   const [forgotSuccess, setForgotSuccess] = useState("");
   const [isForgotLoading, setIsForgotLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   // Handle initial email/password submit
     async function handleLogin(e) {
@@ -198,12 +203,21 @@ function Login() {
 
                   <TextField
                     fullWidth
-                    type="password"
+                    type={showPassword ? "text" : "password"}
                     label="Password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     sx={{ "& .MuiOutlinedInput-root": { borderRadius: 1.5 } }}
+                    InputProps={{
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <IconButton onClick={() => setShowPassword((prev) => !prev)} onMouseDown={(e) => e.preventDefault()} edge="end" tabIndex={-1}>
+                            {showPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+                          </IconButton>
+                        </InputAdornment>
+                      ),
+                    }}
                   />
 
                   <Button
@@ -304,22 +318,40 @@ function Login() {
                       <TextField
                         fullWidth
                         autoFocus
-                        type="password"
+                        type={showNewPassword ? "text" : "password"}
                         label="New Password"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
                         required
                         sx={{ "& .MuiOutlinedInput-root": { borderRadius: 1.5 } }}
+                        InputProps={{
+                          endAdornment: (
+                            <InputAdornment position="end">
+                              <IconButton onClick={() => setShowNewPassword((prev) => !prev)} onMouseDown={(e) => e.preventDefault()} edge="end" tabIndex={-1}>
+                                {showNewPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+                              </IconButton>
+                            </InputAdornment>
+                          ),
+                        }}
                       />
 
                       <TextField
                         fullWidth
-                        type="password"
+                        type={showConfirmPassword ? "text" : "password"}
                         label="Confirm New Password"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         required
                         sx={{ "& .MuiOutlinedInput-root": { borderRadius: 1.5 } }}
+                        InputProps={{
+                          endAdornment: (
+                            <InputAdornment position="end">
+                              <IconButton onClick={() => setShowConfirmPassword((prev) => !prev)} onMouseDown={(e) => e.preventDefault()} edge="end" tabIndex={-1}>
+                                {showConfirmPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+                              </IconButton>
+                            </InputAdornment>
+                          ),
+                        }}
                       />
 
                       <Button
