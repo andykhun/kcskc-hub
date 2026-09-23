@@ -455,10 +455,10 @@ useEffect(() => {
                     const isSelected = selectedIds.has(event.event_id);
                     return (
                       <Stack key={event.event_id} direction="row" alignItems="center" justifyContent="space-between" gap={1.5} onClick={() => viewMode === "active" ? (selectMode ? toggleSelected(event.event_id) : setDetailsEvent(event)) : null} sx={{ py: 2, px: isSelected ? 1.5 : 0, cursor: viewMode === "active" ? "pointer" : "default", bgcolor: isSelected ? palette.brassSoft + "80" : "transparent", borderRadius: 1.5, transition: "all 0.2s ease", "&:hover .event-name": { color: viewMode === "active" ? palette.brass : palette.ink }, flexWrap: "wrap"}}>
-                        <Stack direction="row" alignItems="center" spacing={1.5}>
-                          {selectMode && <Checkbox checked={isSelected} onChange={() => toggleSelected(event.event_id)} onClick={(e) => e.stopPropagation()} sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass }, p: 0 }} />}
-                          <Box sx={{ opacity: viewMode === "trash" ? 0.6 : 1 }}>
-                            <Stack direction="row" alignItems="center" spacing={1.5} flexWrap="wrap" gap={1}>
+                        <Stack direction="row" alignItems="center" spacing={1.5} sx={{ minWidth: 0, flex: "1 1 auto" }}>
+                        {selectMode && viewMode === "active" && <Checkbox checked={isSelected} onChange={() => toggleSelected(event.event_id)} onClick={(e) => e.stopPropagation()} sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass }, p: 0 }} />}
+                        <Box sx={{ opacity: viewMode === "trash" ? 0.6 : 1, minWidth: 0, flex: 1 }}>
+                            <Stack direction="row" alignItems="center" sx={{ flexWrap: "wrap", gap: 1, minWidth: 0 }}>
                               <Typography className="event-name" sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 18, color: palette.ink, transition: "color 0.15s" }}>{event.event_name}</Typography>
                               {event.event_status && <Chip label={event.event_status} size="small" sx={{ bgcolor: statusColor(event.event_status) + "1A", color: statusColor(event.event_status), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} />}
                               {event.target_audience && <Chip label={event.target_audience} size="small" sx={{ bgcolor: audienceColor(event.target_audience) + "1A", color: audienceColor(event.target_audience), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} />}
