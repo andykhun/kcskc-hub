@@ -92,7 +92,7 @@ function Attendance() {
   const location = useLocation();
 
   const [events, setEvents] = useState([]);
-  const [selectedEvent, setSelectedEvent] = useState("");
+  const [selectedEvent, setSelectedEvent] = useState(location.state?.preselectedEventId || "");
   const [scannedPerson, setScannedPerson] = useState(null);
   const [scannerStarted, setScannerStarted] = useState(false);
 
@@ -140,7 +140,7 @@ function Attendance() {
       releaseWakeLock();
     }
   }, [scannerStarted]);
-  
+
   const [attendance, setAttendance] = useState([]);
   
   const [scanLock, setScanLock] = useState(false); 
@@ -158,7 +158,7 @@ function Attendance() {
   const [scanError, setScanError] = useState(false);
   const processingRef = useRef(false);
   const eventSearchRef = useRef(null);
-  const [eventFilter, setEventFilter] = useState("Scheduled");
+  const [eventFilter, setEventFilter] = useState(location.state?.preselectedEventId ? "All" : "Scheduled");
   const [personSearch, setPersonSearch] = useState("");
   const [addPersonError, setAddPersonError] = useState("");
   const [audienceFilter, setAudienceFilter] = useState("Any");
@@ -419,17 +419,11 @@ function Attendance() {
       return () => clearTimeout(timer);
     }, [eventFilter, audienceFilter]);
   useEffect(() => {
-    if (location.state && location.state.preselectedEventId) {
-      // 1. Set the selected event
-      setSelectedEvent(location.state.preselectedEventId);
-      
-      // 2. Switch the filter to "All" so past/completed events actually appear in the dropdown
-      setEventFilter("All"); 
-      
-      // 3. Wipe the router state clean so it doesn't haunt you on future page refreshes
-      navigate(location.pathname, { replace: true, state: {} });
+    if (location.state?.preselectedEventId) {
+      // Silently wipe the router history clean in the background
+      window.history.replaceState({}, '');
     }
-  }, [location.state, navigate, location.pathname]);
+  }, [location.state]);
 
   // Trigger background sync on mount and whenever the internet reconnects
   useEffect(() => {
