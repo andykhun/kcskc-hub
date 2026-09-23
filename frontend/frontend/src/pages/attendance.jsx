@@ -841,182 +841,37 @@ function Attendance() {
         </Card>
 
         {/*Scanner UI*/}
-        <Card variant="outlined" sx={{ mb: 2.5, borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
-          <CardContent sx={{ p: 3 }}>
-            <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Scanner</Typography>
-            
-            import Fab from '@mui/material/Fab'; // Add this to your imports
+        {/* 1. The Floating Scanner Button */}
+        {!scannerStarted && (
+          <Fab 
+            variant="extended"
+            onClick={() => { 
+              if (!selectedEvent) { alert("Please select an event first."); return; } 
+              document.activeElement?.blur();
+              setScannerStarted(true); 
+            }}
+            sx={{ 
+              position: 'fixed', bottom: { xs: 32, md: 48 }, right: { xs: 24, md: 48 }, zIndex: 1000,
+              bgcolor: palette.ink, color: '#fff', fontFamily: fontBody, fontWeight: 600,
+              boxShadow: "0px 8px 16px rgba(0,0,0,0.25)", "&:hover": { bgcolor: palette.brass }
+            }}
+          >
+            <QrCodeScannerIcon sx={{ mr: 1 }} />
+            Scan
+          </Fab>
+        )}
 
-          // ... down where your Start Scanner button is:
-          {!scannerStarted && (
-            <Fab 
-              variant="extended"
-              color="primary"
-              onClick={() => { 
-                if (!selectedEvent) { alert("Please select an event first."); return; } 
-                document.activeElement?.blur();
-                setScannerStarted(true); 
-              }}
-              sx={{ 
-                position: 'fixed', 
-                bottom: { xs: 32, md: 48 }, 
-                right: { xs: 24, md: 48 }, 
-                zIndex: 1000,
-                bgcolor: palette.ink, 
-                color: '#fff',
-                fontFamily: fontBody, 
-                fontWeight: 600,
-                boxShadow: "0px 8px 16px rgba(0,0,0,0.25)",
-                "&:hover": { bgcolor: palette.brass }
-              }}
-            >
-              <QrCodeScannerIcon sx={{ mr: 1 }} />
-              Start Scanner
-            </Fab>
-          )}
+        {/* 2. The Fullscreen Scanner Overlay (No longer trapped inside a Card) */}
+        <Dialog fullScreen open={scannerStarted} onClose={() => setScannerStarted(false)} PaperProps={{ sx: { bgcolor: "#000" } }}>
+           {/* KEEP ALL YOUR EXISTING DIALOG INNER CODE EXACTLY AS IT IS HERE */}
+        </Dialog>
 
-            {/* Fullscreen Scanner Overlay */}
-            <Dialog 
-              fullScreen 
-              open={scannerStarted} 
-              onClose={() => { setScannerStarted(false); }}
-              PaperProps={{ sx: { bgcolor: "#000" } }} // Forces a black background
-            >
-              <Box sx={{ position: "relative", width: "100%", height: "100%", overflow: "hidden" }}>
-                
-                {/* Top Bar with Close Button */}
-                {/* Top Bar with Close Button (Now with Safe Area Protection) */}
-                <Box sx={{ 
-                  position: "absolute", 
-                  top: 0, left: 0, right: 0, 
-                  px: 2, pb: 2, pt: "calc(env(safe-area-inset-top) + 16px)", 
-                  display: "flex", justifyContent: "flex-end", zIndex: 20 
-                }}>
-                  <IconButton 
-                    onClick={() => { setScannerStarted(false); }} 
-                    sx={{ bgcolor: "rgba(255,255,255,0.2)", color: "#fff", "&:hover": { bgcolor: "rgba(255,255,255,0.4)" } }}
-                  >
-                    <CloseIcon />
-                  </IconButton>
-                </Box>
-
-                {/* Loading Spinner */}
-                <Box sx={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 0 }}>
-                  <CircularProgress sx={{ color: palette.brass }} />
-                </Box>
-
-                {/* The Camera Feed */}
-                <Box sx={{ position: "relative", zIndex: 1, height: "100%", display: "flex", alignItems: "center" }}>
-                  <Scanner
-                      components={{ audio: false, finder: false, torch: true }}
-                      onScan={(detectedCodes) => {
-                        if (detectedCodes && detectedCodes.length > 0) {
-                            handleScan(detectedCodes);
-                        }
-                      }}
-                      onError={(error) => {
-                        console.error(error);
-                        setScanMessage("Camera Error: " + (error?.message || "Scanner unavailable"));
-                        setScanError(true);
-                      }}
-                      formats={["qr_code"]}
-                      constraints={{ facingMode: "environment" }}
-                  />
-                </Box>
-
-                {/* Custom Target Overlay (Corners, Laser, Success/Error) */}
-                <Box sx={{
-                  position: "absolute", inset: 0,
-                  display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-                  boxShadow: "inset 0 0 0 5000px rgba(0,0,0,0.6)", // Darkens the areas outside the target box
-                  zIndex: 10,
-                  pointerEvents: "none" // Allows taps to pass through to the camera (like tapping to focus)
-                }}>
-
-                  {/* The Target Box */}
-                  <Box sx={{
-                    width: { xs: 220, sm: 280 }, 
-                    height: { xs: 220, sm: 280 },
-                    position: "relative",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                  }}>
-                    
-                    {/* The 4 Corner Brackets */}
-                    {['top-left', 'top-right', 'bottom-left', 'bottom-right'].map((corner) => (
-                      <Box key={corner} sx={{
-                        position: "absolute",
-                        top: corner.includes('top') ? 0 : 'auto', bottom: corner.includes('bottom') ? 0 : 'auto',
-                        left: corner.includes('left') ? 0 : 'auto', right: corner.includes('right') ? 0 : 'auto',
-                        width: 40, height: 40,
-                        borderTop: corner.includes('top') ? "4px solid" : "none",
-                        borderBottom: corner.includes('bottom') ? "4px solid" : "none",
-                        borderLeft: corner.includes('left') ? "4px solid" : "none",
-                        borderRight: corner.includes('right') ? "4px solid" : "none",
-                        borderColor: scanLock ? (scanError ? "#E57373" : palette.sage) : palette.brass,
-                        borderTopLeftRadius: corner === 'top-left' ? 16 : 0,
-                        borderTopRightRadius: corner === 'top-right' ? 16 : 0,
-                        borderBottomLeftRadius: corner === 'bottom-left' ? 16 : 0,
-                        borderBottomRightRadius: corner === 'bottom-right' ? 16 : 0,
-                        transition: "border-color 0.3s ease",
-                      }} />
-                    ))}
-
-                    {/* The sweeping laser line */}
-                    {!scanLock && (
-                      <Box sx={{
-                        position: "absolute", left: 10, right: 10, height: "2px",
-                        bgcolor: palette.brass, boxShadow: `0 0 10px ${palette.brass}, 0 0 20px ${palette.brass}`,
-                        animation: "scanLine 2.5s infinite linear", borderRadius: 2
-                      }} />
-                    )}
-
-                    {/* Shutter Flash overlay */}
-                    {scanLock && !scanError && (
-                      <Box sx={{ position: "fixed", inset: 0, pointerEvents: "none", animation: "shutterFlash 0.4s ease-out forwards", zIndex: 999 }} />
-                    )}
-
-                    {/* Success / Error Icons */}
-                    {scanLock && !scanError && (
-                      <Box sx={{ bgcolor: "rgba(92, 124, 92, 0.9)", borderRadius: "50%", p: 2, animation: "popIn 0.3s ease-out", zIndex: 2 }}>
-                        <CheckCircleIcon sx={{ fontSize: 80, color: palette.paper }} />
-                      </Box>
-                    )}
-                    {scanLock && scanError && (
-                      <Box sx={{ bgcolor: "rgba(229, 115, 115, 0.9)", borderRadius: "50%", p: 2, animation: "popIn 0.3s ease-out", zIndex: 2 }}>
-                        <WarningAmberIcon sx={{ fontSize: 80, color: palette.paper }} />
-                      </Box>
-                    )}
-                  </Box>
-
-                  {/* Feedback Message */}
-                  {scanLock && scanMessage && (
-                    <Typography sx={{ mt: 3, px: 2.5, py: 1, borderRadius: 2, bgcolor: scanError ? "rgba(229,115,115,0.95)" : "rgba(92,124,92,0.95)", color: "#fff", fontFamily: fontBody, fontWeight: 600, fontSize: 15, textAlign: "center", maxWidth: 280 }}>
-                      {scanMessage}
-                    </Typography>
-                  )}
-                  
-                  {/* Instructional Text */}
-                  {!scanLock && (
-                    <Typography sx={{ fontFamily: fontBody, color: "rgba(255,255,255,0.7)", mt: 4, fontSize: 14, fontWeight: 500, letterSpacing: "0.05em" }}>
-                      Align QR code within frame
-                    </Typography>
-                  )}
-                </Box>
-                <style>{`
-                  @keyframes popIn { 0% { transform: scale(0.5); opacity: 0; } 70% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
-                  @keyframes scanLine { 0% { top: 0%; opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
-                  @keyframes shutterFlash { 0% { background-color: rgba(255,255,255,0.9); } 100% { background-color: rgba(255,255,255,0); } }
-                `}</style>
-              </Box>
-            </Dialog>
-
-            {scanMessage && !scannerStarted && (
-              <Box sx={{ mt: 2, p: 2, borderRadius: 2, bgcolor: scanError ? "#FDECEC" : "#EDF7ED", border: `1px solid ${scanError ? "#E57373" : "#81C784"}` }}>
-                <Typography sx={{ fontFamily: fontBody, fontWeight: 600, color: scanError ? "#C62828" : palette.sage }}>{scanMessage}</Typography>
-              </Box>
-            )}
-          </CardContent>
-        </Card>
+        {/* 3. The Offline/Error Message (Shows right above the Live Attendance list now) */}
+        {scanMessage && !scannerStarted && (
+          <Box sx={{ mb: 2.5, p: 2, borderRadius: 2, bgcolor: scanError ? "#FDECEC" : "#EDF7ED", border: `1px solid ${scanError ? "#E57373" : "#81C784"}` }}>
+            <Typography sx={{ fontFamily: fontBody, fontWeight: 600, color: scanError ? "#C62828" : palette.sage }}>{scanMessage}</Typography>
+          </Box>
+        )}
 
         {scannedPerson && (
           <Card variant="outlined" sx={{ mb: 2.5, borderRadius: 3, borderColor: palette.sage, boxShadow: "none" }}>
