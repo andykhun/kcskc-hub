@@ -924,26 +924,27 @@ function Attendance() {
         )}
 
         <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
-          <CardContent sx={{ p: 3 }}>
-            <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Live Attendance</Typography>
+        <CardContent sx={{ p: 3 }}>
+          <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Live Attendance</Typography>
 
-            {attendance.length === 0 ? (
-              <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14 }}>No one checked in yet.</Typography>
-            ) : (
-              <Table>
-                <TableHead>
-                  <TableRow>
-                    <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule }}>Name</TableCell>
-                    <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule }}>Check In Time</TableCell>
-                    <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule }}>Individual Tags</TableCell>
-                    <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule }}>Permission Slip</TableCell>
-                    
-                    <TableCell align="right" sx={{ borderColor: palette.rule }}></TableCell>
-                  </TableRow>
-                </TableHead>
+          {attendance.length === 0 ? (
+            <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14 }}>No one checked in yet.</Typography>
+          ) : (
+            <Box sx={{ overflowX: "auto" }}>
+            <Table sx={{ minWidth: 640 }}>
+              <TableHead>
+                <TableRow>
+                  <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule, whiteSpace: "nowrap" }}>Name</TableCell>
+                  <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule, whiteSpace: "nowrap" }}>Check In Time</TableCell>
+                  <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule, whiteSpace: "nowrap" }}>Individual Tags</TableCell>
+                  <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule, whiteSpace: "nowrap" }}>Permission Slip</TableCell>
+                  
+                  <TableCell align="right" sx={{ borderColor: palette.rule }}></TableCell>
+                </TableRow>
+              </TableHead>
 
-                <TableBody>
-                  {attendance.map((record) => (
+            <TableBody>
+              {attendance.map((record) => (
                     <TableRow key={record.attendance_id}>
                       <TableCell sx={{ fontFamily: fontBody, fontSize: 14, color: palette.ink, borderColor: palette.rule }}>
                         <Stack direction="row" alignItems="center" spacing={1}>
@@ -991,11 +992,12 @@ function Attendance() {
 
                     </TableRow>
                   ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
+                  </TableBody>
+                  </Table>
+                  </Box>
+                )}
+              </CardContent>
+            </Card>
         
         <Dialog open={Boolean(editingRecord)} onClose={() => setEditingRecord(null)} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
           <DialogContent sx={{ p: 4 }}>
