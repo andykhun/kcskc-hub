@@ -106,6 +106,14 @@ function formatLocalDisplayDate(dbDateString) {
   return `${parseInt(month)}/${parseInt(day)}/${year}`;
 }
 
+function getLocalDateString() {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 function DebouncedSearchInput({ searchTerm, setSearchTerm, sx }) {
   const [localSearch, setLocalSearch] = useState(searchTerm);
   useEffect(() => { const timer = setTimeout(() => { setSearchTerm(localSearch); }, 250); return () => clearTimeout(timer); }, [localSearch, setSearchTerm]);
@@ -143,6 +151,8 @@ function Events() {
   const [isBulkRestoring, setIsBulkRestoring] = useState(false);
   const [bulkHardDeleteConfirmOpen, setBulkHardDeleteConfirmOpen] = useState(false);
   const [isBulkHardDeleting, setIsBulkHardDeleting] = useState(false);
+
+  const [todayOnly, setTodayOnly] = useState(false);
 
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
@@ -187,16 +197,17 @@ useEffect(() => {
 
   const filteredEvents = useMemo(() => {
 
-    if (!Array.isArray(displayedDataset)) return [];
+  if (!Array.isArray(displayedDataset)) return [];
 
-    return displayedDataset.filter((event) => {
-      const matchesStatus = statusFilter === "All" || event.event_status === statusFilter;
-      const matchesSearch = event.event_name.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesAudience = audienceFilter === "Any" || event.target_audience === audienceFilter;
-      const matchesService = serviceTypeFilter === "All" || (Array.isArray(event.service_type) && event.service_type.includes(serviceTypeFilter));
-      return matchesStatus && matchesSearch && matchesAudience && matchesService;
-    });
-  }, [displayedDataset, statusFilter, searchTerm, audienceFilter, serviceTypeFilter]);
+  return displayedDataset.filter((event) => {
+    const matchesStatus = statusFilter === "All" || event.event_status === statusFilter;
+    const matchesSearch = event.event_name.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesAudience = audienceFilter === "Any" || event.target_audience === audienceFilter;
+    const matchesService = serviceTypeFilter === "All" || (Array.isArray(event.service_type) && event.service_type.includes(serviceTypeFilter));
+    const matchesToday = !todayOnly || event.event_date.split("T")[0] === getLocalDateString();
+    return matchesStatus && matchesSearch && matchesAudience && matchesService && matchesToday;
+  });
+}, [displayedDataset, statusFilter, searchTerm, audienceFilter, serviceTypeFilter, todayOnly]);
 
   const calendarEvents = useMemo(() => {
     return filteredEvents.map((event) => {
@@ -370,9 +381,21 @@ useEffect(() => {
         </Box>
 
         {/* Audience Filters Container */}
-        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 2 }}>
-          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, pb: 0.5 }}>
-            {["Any", "All", "Youth", "Elders", "Staff"].map((group) => {
+          <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 2 }}>
+            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, pb: 0.5 }}>
+              <Chip
+                label="Today"
+                onClick={() => setTodayOnly((prev) => !prev)}
+                sx={{
+                  fontFamily: fontBody, fontWeight: 600, fontSize: 13, cursor: "pointer", transition: "all 0.2s",
+                  bgcolor: todayOnly ? palette.brass : "transparent",
+                  color: todayOnly ? "#fff" : palette.inkSoft,
+                  border: "1px solid",
+                  borderColor: todayOnly ? palette.brass : palette.rule,
+                  "&:hover": { bgcolor: todayOnly ? palette.brass : palette.brassSoft, borderColor: palette.brass }
+                }}
+              />
+              {["Any", "All", "Youth", "Elders", "Staff"].map((group) => {
               const isSelected = audienceFilter === group;
               const groupColor = group === "Any" ? palette.ink : audienceColor(group);
               return ( <Chip key={group} label={group === "Any" ? "Show Everything" : group} onClick={() => setAudienceFilter(group)} sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 13, cursor: "pointer", transition: "all 0.2s", bgcolor: isSelected ? groupColor : "transparent", color: isSelected ? "#fff" : palette.inkSoft, border: "1px solid", borderColor: isSelected ? groupColor : palette.rule, "&:hover": { bgcolor: isSelected ? groupColor : groupColor + "1A", color: isSelected ? "#fff" : groupColor, borderColor: groupColor } }} /> );
