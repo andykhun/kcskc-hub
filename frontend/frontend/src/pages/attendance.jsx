@@ -811,7 +811,7 @@ function Attendance() {
             )}
 
             {scannerStarted && (
-              <Box sx={{ mt: 3, position: "relative", overflow: "hidden", borderRadius: 2, height: { xs: 400, sm: 500 } }}>
+              <Box sx={{ mt: 3, position: "relative", overflow: "hidden", borderRadius: 2, height: { xs: 340, sm: 500 } }}>
                 <Scanner
                     components={{ audio: false }}
                     onScan={(detectedCodes) => {
@@ -874,7 +874,11 @@ function Attendance() {
                     </Typography>
                   )}
 
-                  <Button variant="contained" onClick={() => setScannerStarted(false)} sx={{ mt: 4, bgcolor: "rgba(0,0,0,0.6)", borderRadius: 5, textTransform: "none", "&:hover": { bgcolor: "rgba(0,0,0,0.8)" } }}>
+                  <Button 
+                    variant="contained" 
+                    onClick={() => setScannerStarted(false)} 
+                    sx={{ position: "absolute", bottom: 16, bgcolor: "rgba(0,0,0,0.6)", borderRadius: 5, textTransform: "none", "&:hover": { bgcolor: "rgba(0,0,0,0.8)" } }}
+                  >
                     Close Scanner
                   </Button>
                 </Box>
