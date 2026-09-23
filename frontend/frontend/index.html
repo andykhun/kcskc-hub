@@ -10,4 +10,15 @@
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
+
+  <style>
+    body {
+      /* Stops the mobile browser bounce effect */
+      overscroll-behavior-y: none; 
+      
+      /* Stops text from being accidentally highlighted if staff tap rapidly */
+      user-select: none; 
+      -webkit-user-select: none;
+    }
+  </style>
 </html>
