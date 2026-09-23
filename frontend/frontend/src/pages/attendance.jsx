@@ -806,18 +806,34 @@ function Attendance() {
               </Button>
             )}
 
-            {scannerStarted && (
-              <Box sx={{ mt: 3, position: "relative", overflow: "hidden", borderRadius: 2, height: { xs: 340, sm: 500 }, bgcolor: "#000" }}>
+            {/* Fullscreen Scanner Overlay */}
+            <Dialog 
+              fullScreen 
+              open={scannerStarted} 
+              onClose={() => { setScannerStarted(false); }}
+              PaperProps={{ sx: { bgcolor: "#000" } }} // Forces a black background
+            >
+              <Box sx={{ position: "relative", width: "100%", height: "100%", overflow: "hidden" }}>
                 
-                {/* Loading Spinner (Moved to the very back) */}
+                {/* Top Bar with Close Button */}
+                <Box sx={{ position: "absolute", top: 0, left: 0, right: 0, p: 2, display: "flex", justifyContent: "flex-end", zIndex: 20 }}>
+                  <IconButton 
+                    onClick={() => { setScannerStarted(false); }} 
+                    sx={{ bgcolor: "rgba(255,255,255,0.2)", color: "#fff", "&:hover": { bgcolor: "rgba(255,255,255,0.4)" } }}
+                  >
+                    <CloseIcon />
+                  </IconButton>
+                </Box>
+
+                {/* Loading Spinner */}
                 <Box sx={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 0 }}>
                   <CircularProgress sx={{ color: palette.brass }} />
                 </Box>
 
-                {/* Scanner Component (Sits in front of the spinner) */}
-                <Box sx={{ position: "relative", zIndex: 1, height: "100%" }}>
+                {/* The Camera Feed */}
+                <Box sx={{ position: "relative", zIndex: 1, height: "100%", display: "flex", alignItems: "center" }}>
                   <Scanner
-                      components={{ audio: false, finder: false }}
+                      components={{ audio: false, finder: false, torch: true }}
                       onScan={(detectedCodes) => {
                         if (detectedCodes && detectedCodes.length > 0) {
                             handleScan(detectedCodes);
@@ -833,32 +849,30 @@ function Attendance() {
                   />
                 </Box>
 
-                {/* Custom Target Overlay (Sits on top of everything) */}
+                {/* Custom Target Overlay (Corners, Laser, Success/Error) */}
                 <Box sx={{
-                   position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
+                  position: "absolute", inset: 0,
                   display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-                  boxShadow: "inset 0 0 0 5000px rgba(0,0,0,0.5)", 
-                  zIndex: 10
+                  boxShadow: "inset 0 0 0 5000px rgba(0,0,0,0.6)", // Darkens the areas outside the target box
+                  zIndex: 10,
+                  pointerEvents: "none" // Allows taps to pass through to the camera (like tapping to focus)
                 }}>
 
                   {/* The Target Box */}
                   <Box sx={{
-                    width: { xs: 200, sm: 250 }, 
-                    height: { xs: 200, sm: 250 },
+                    width: { xs: 220, sm: 280 }, 
+                    height: { xs: 220, sm: 280 },
                     position: "relative",
                     display: "flex", alignItems: "center", justifyContent: "center",
                   }}>
                     
-                    {/* The 4 Corner Brackets (Replaces the solid border) */}
+                    {/* The 4 Corner Brackets */}
                     {['top-left', 'top-right', 'bottom-left', 'bottom-right'].map((corner) => (
                       <Box key={corner} sx={{
                         position: "absolute",
-                        top: corner.includes('top') ? 0 : 'auto',
-                        bottom: corner.includes('bottom') ? 0 : 'auto',
-                        left: corner.includes('left') ? 0 : 'auto',
-                        right: corner.includes('right') ? 0 : 'auto',
-                        width: 40, 
-                        height: 40,
+                        top: corner.includes('top') ? 0 : 'auto', bottom: corner.includes('bottom') ? 0 : 'auto',
+                        left: corner.includes('left') ? 0 : 'auto', right: corner.includes('right') ? 0 : 'auto',
+                        width: 40, height: 40,
                         borderTop: corner.includes('top') ? "4px solid" : "none",
                         borderBottom: corner.includes('bottom') ? "4px solid" : "none",
                         borderLeft: corner.includes('left') ? "4px solid" : "none",
@@ -876,18 +890,17 @@ function Attendance() {
                     {!scanLock && (
                       <Box sx={{
                         position: "absolute", left: 10, right: 10, height: "2px",
-                        bgcolor: palette.brass,
-                        boxShadow: `0 0 10px ${palette.brass}, 0 0 20px ${palette.brass}`,
-                        animation: "scanLine 2.5s infinite linear",
-                        borderRadius: 2
+                        bgcolor: palette.brass, boxShadow: `0 0 10px ${palette.brass}, 0 0 20px ${palette.brass}`,
+                        animation: "scanLine 2.5s infinite linear", borderRadius: 2
                       }} />
                     )}
 
-                    {/* Shutter Flash overlay on success */}
+                    {/* Shutter Flash overlay */}
                     {scanLock && !scanError && (
                       <Box sx={{ position: "fixed", inset: 0, pointerEvents: "none", animation: "shutterFlash 0.4s ease-out forwards", zIndex: 999 }} />
                     )}
 
+                    {/* Success / Error Icons */}
                     {scanLock && !scanError && (
                       <Box sx={{ bgcolor: "rgba(92, 124, 92, 0.9)", borderRadius: "50%", p: 2, animation: "popIn 0.3s ease-out", zIndex: 2 }}>
                         <CheckCircleIcon sx={{ fontSize: 80, color: palette.paper }} />
@@ -900,75 +913,27 @@ function Attendance() {
                     )}
                   </Box>
 
-                  {/* Instructional Text */}
-                  {!scanLock && (
-                    <Typography sx={{ 
-                      fontFamily: fontBody, 
-                      color: "rgba(255,255,255,0.7)", 
-                      mt: 3, 
-                      fontSize: 14, 
-                      fontWeight: 500,
-                      letterSpacing: "0.05em" 
-                    }}>
-                      Align QR code within frame
-                    </Typography>
-                  )}
-
+                  {/* Feedback Message */}
                   {scanLock && scanMessage && (
-                    <Typography
-                      sx={{
-                        mt: 2,
-                        px: 2.5,
-                        py: 1,
-                        borderRadius: 2,
-                        bgcolor: scanError ? "rgba(229,115,115,0.95)" : "rgba(92,124,92,0.95)",
-                        color: "#fff",
-                        fontFamily: fontBody,
-                        fontWeight: 600,
-                        fontSize: 14,
-                        textAlign: "center",
-                        maxWidth: 280,
-                      }}
-                    >
+                    <Typography sx={{ mt: 3, px: 2.5, py: 1, borderRadius: 2, bgcolor: scanError ? "rgba(229,115,115,0.95)" : "rgba(92,124,92,0.95)", color: "#fff", fontFamily: fontBody, fontWeight: 600, fontSize: 15, textAlign: "center", maxWidth: 280 }}>
                       {scanMessage}
                     </Typography>
                   )}
-
-                  <Button 
-                    variant="contained" 
-                    onClick={() => setScannerStarted(false)} 
-                    sx={{ 
-                      position: "absolute", 
-                      bottom: 24, 
-                      bgcolor: "rgba(0,0,0,0.6)", 
-                      borderRadius: 5, 
-                      textTransform: "none", 
-                      "&:hover": { bgcolor: "rgba(0,0,0,0.8)" } 
-                    }}
-                  >
-                    Close Scanner
-                  </Button>
+                  
+                  {/* Instructional Text */}
+                  {!scanLock && (
+                    <Typography sx={{ fontFamily: fontBody, color: "rgba(255,255,255,0.7)", mt: 4, fontSize: 14, fontWeight: 500, letterSpacing: "0.05em" }}>
+                      Align QR code within frame
+                    </Typography>
+                  )}
                 </Box>
                 <style>{`
-                  @keyframes popIn {
-                    0% { transform: scale(0.5); opacity: 0; }
-                    70% { transform: scale(1.1); opacity: 1; }
-                    100% { transform: scale(1); opacity: 1; }
-                  }
-                  @keyframes scanLine {
-                    0% { top: 0%; opacity: 0; }
-                    10% { opacity: 1; }
-                    90% { opacity: 1; }
-                    100% { top: 100%; opacity: 0; }
-                  }
-
-                  @keyframes shutterFlash {
-                    0% { background-color: rgba(255,255,255,0.9); }
-                    100% { background-color: rgba(255,255,255,0); }
-                  }
+                  @keyframes popIn { 0% { transform: scale(0.5); opacity: 0; } 70% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+                  @keyframes scanLine { 0% { top: 0%; opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
+                  @keyframes shutterFlash { 0% { background-color: rgba(255,255,255,0.9); } 100% { background-color: rgba(255,255,255,0); } }
                 `}</style>
               </Box>
-            )}
+            </Dialog>
 
             {scanMessage && !scannerStarted && (
               <Box sx={{ mt: 2, p: 2, borderRadius: 2, bgcolor: scanError ? "#FDECEC" : "#EDF7ED", border: `1px solid ${scanError ? "#E57373" : "#81C784"}` }}>
