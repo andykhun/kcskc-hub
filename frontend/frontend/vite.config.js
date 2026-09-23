@@ -9,7 +9,10 @@ export default defineConfig({
       registerType: 'autoUpdate',
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json}'],
-        maximumFileSizeToCacheInBytes: 5000000
+        maximumFileSizeToCacheInBytes: 5000000,
+        cleanupOutdatedCaches: true, // Deletes yesterday's old files
+        clientsClaim: true,          // Takes control of the open tab immediately
+        skipWaiting: true            // Forces the new code to activate instantly
       },
       manifest: {
         name: 'Staff Archive Scanner',
