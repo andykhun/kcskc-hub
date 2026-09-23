@@ -816,7 +816,13 @@ function Attendance() {
               <Box sx={{ position: "relative", width: "100%", height: "100%", overflow: "hidden" }}>
                 
                 {/* Top Bar with Close Button */}
-                <Box sx={{ position: "absolute", top: 0, left: 0, right: 0, p: 2, display: "flex", justifyContent: "flex-end", zIndex: 20 }}>
+                {/* Top Bar with Close Button (Now with Safe Area Protection) */}
+                <Box sx={{ 
+                  position: "absolute", 
+                  top: 0, left: 0, right: 0, 
+                  px: 2, pb: 2, pt: "calc(env(safe-area-inset-top) + 16px)", 
+                  display: "flex", justifyContent: "flex-end", zIndex: 20 
+                }}>
                   <IconButton 
                     onClick={() => { setScannerStarted(false); }} 
                     sx={{ bgcolor: "rgba(255,255,255,0.2)", color: "#fff", "&:hover": { bgcolor: "rgba(255,255,255,0.4)" } }}
