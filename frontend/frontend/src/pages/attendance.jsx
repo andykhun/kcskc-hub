@@ -787,7 +787,24 @@ function Attendance() {
           <CardContent sx={{ p: 3 }}>
             <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Manual Check-In</Typography>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              <TextField fullWidth placeholder="Search by name or member ID…" value={personSearch} onChange={(e) => setPersonSearch(e.target.value)} sx={textFieldSx} InputProps={{ startAdornment: ( <InputAdornment position="start"><SearchIcon sx={{ color: palette.inkSoft, fontSize: 20 }} /></InputAdornment> ), }} />
+              <TextField 
+  fullWidth 
+  placeholder="Search by name or member ID…" 
+  value={personSearch} 
+  onChange={(e) => setPersonSearch(e.target.value)} 
+  sx={textFieldSx} 
+  InputProps={{ 
+    startAdornment: ( <InputAdornment position="start"><SearchIcon sx={{ color: palette.inkSoft, fontSize: 20 }} /></InputAdornment> ),
+    // Add this block:
+    endAdornment: personSearch ? (
+      <InputAdornment position="end">
+        <IconButton size="small" onClick={() => { setPersonSearch(""); eventSearchRef.current?.focus(); }}>
+          <CloseIcon fontSize="small" />
+        </IconButton>
+      </InputAdornment>
+    ) : null
+  }} 
+/>
               <Button variant="outlined" onClick={() => setShowAddPerson(true)} sx={{ textTransform: "none", fontFamily: fontBody, fontWeight: 600, borderRadius: 1.5, borderColor: palette.rule, color: palette.ink, height: 56, minWidth: { sm: 140 } }}>+ New Person</Button>
             </Stack>
             
