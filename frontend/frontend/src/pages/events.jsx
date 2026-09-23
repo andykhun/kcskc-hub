@@ -78,7 +78,28 @@ const locales = { "en-US": enUS };
 const localizer = dateFnsLocalizer({ format, parse, startOfWeek, getDay, locales });
 
 const sectionLabelSx = { fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: palette.inkSoft };
-const textFieldSx = { "& .MuiInputBase-input": { fontFamily: fontBody }, "& .MuiInputLabel-root": { fontFamily: fontBody }, "& .MuiOutlinedInput-notchedOutline": { borderColor: palette.rule }, "& .MuiOutlinedInput-root": { borderRadius: 1.5 } };
+const textFieldSx = { 
+  "& .MuiInputBase-input": 
+  { fontFamily: fontBody }, 
+  "& .MuiInputLabel-root": 
+  { fontFamily: fontBody }, 
+  "& .MuiOutlinedInput-notchedOutline": 
+  { borderColor: palette.rule }, 
+  "& .MuiOutlinedInput-root": 
+  { borderRadius: 1.5 },
+  "& input::-webkit-calendar-picker-indicator": {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: "100%",
+    height: "100%",
+    opacity: 0,
+    cursor: "pointer",
+  } 
+};
+
 const emptyFormData = { event_name: "", location_place: "", event_date: "", start_time: "", end_time: "", event_status: "", target_audience: "All", service_type: [] };
 const SERVICE_TYPES = [ "Phone Call / Text Message", "Interpretation", "Transportation", "Survey", "Other Food Access", "In Home Support", "Health and Wellness", "Education and Personal Growth", "Cultural and Celebratory", "Service Connections", "Received Information", "Recreation and Socialization" ];
 
