@@ -28,7 +28,7 @@ import {
   Box, Card, CardContent, Typography, Button, Select, MenuItem,
   FormControl, InputLabel, Avatar, Stack, Chip, TextField, InputAdornment,
   Dialog, DialogContent, IconButton, Grid, Divider, Checkbox, ListItemText, OutlinedInput,
-  Snackbar, Alert, Autocomplete, CircularProgress
+  Snackbar, Alert, Autocomplete, CircularProgress, Fab
 } from "@mui/material";
 
 const palette = {
@@ -845,11 +845,35 @@ function Attendance() {
           <CardContent sx={{ p: 3 }}>
             <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Scanner</Typography>
             
-            {!scannerStarted && (
-              <Button variant="contained" size="large" startIcon={<QrCodeScannerIcon />} onClick={() => { if (!selectedEvent) { alert("Please select an event first."); return; } document.activeElement?.blur(); setScannerStarted(true); }} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
-                Start Scanner
-              </Button>
-            )}
+            import Fab from '@mui/material/Fab'; // Add this to your imports
+
+          // ... down where your Start Scanner button is:
+          {!scannerStarted && (
+            <Fab 
+              variant="extended"
+              color="primary"
+              onClick={() => { 
+                if (!selectedEvent) { alert("Please select an event first."); return; } 
+                document.activeElement?.blur();
+                setScannerStarted(true); 
+              }}
+              sx={{ 
+                position: 'fixed', 
+                bottom: { xs: 32, md: 48 }, 
+                right: { xs: 24, md: 48 }, 
+                zIndex: 1000,
+                bgcolor: palette.ink, 
+                color: '#fff',
+                fontFamily: fontBody, 
+                fontWeight: 600,
+                boxShadow: "0px 8px 16px rgba(0,0,0,0.25)",
+                "&:hover": { bgcolor: palette.brass }
+              }}
+            >
+              <QrCodeScannerIcon sx={{ mr: 1 }} />
+              Start Scanner
+            </Fab>
+          )}
 
             {/* Fullscreen Scanner Overlay */}
             <Dialog 
