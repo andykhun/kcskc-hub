@@ -924,80 +924,54 @@ function Attendance() {
         )}
 
         <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
-        <CardContent sx={{ p: 3 }}>
-          <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Live Attendance</Typography>
+          <CardContent sx={{ p: 3 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Live Attendance</Typography>
 
-          {attendance.length === 0 ? (
-            <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14 }}>No one checked in yet.</Typography>
-          ) : (
-            <Box sx={{ overflowX: "auto" }}>
-            <Table sx={{ minWidth: 640 }}>
-              <TableHead>
-                <TableRow>
-                  <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule, whiteSpace: "nowrap" }}>Name</TableCell>
-                  <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule, whiteSpace: "nowrap" }}>Check In Time</TableCell>
-                  <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule, whiteSpace: "nowrap" }}>Individual Tags</TableCell>
-                  <TableCell sx={{ ...sectionLabelSx, fontSize: 11, borderColor: palette.rule, whiteSpace: "nowrap" }}>Permission Slip</TableCell>
-                  
-                  <TableCell align="right" sx={{ borderColor: palette.rule }}></TableCell>
-                </TableRow>
-              </TableHead>
-
-            <TableBody>
-              {attendance.map((record) => (
-                    <TableRow key={record.attendance_id}>
-                      <TableCell sx={{ fontFamily: fontBody, fontSize: 14, color: palette.ink, borderColor: palette.rule }}>
-                        <Stack direction="row" alignItems="center" spacing={1}>
-                          <span>{record.first_name} {record.last_name}</span>
-                          {record.person_type && (
-                            <Chip label={record.person_type} size="small" sx={{ bgcolor: personTypeColor(record.person_type) + "1A", color: personTypeColor(record.person_type), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
-                          )}
-                        </Stack>
-                      </TableCell>
-                      
-                      <TableCell sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft, borderColor: palette.rule }}>
-                        {new Date(record.check_in_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                      </TableCell>
-
-                      <TableCell sx={{ borderColor: palette.rule }}>
-                        <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap" useFlexGap>
-                          {(record.additional_services || []).map(svc => (
-                            <Chip 
-                              key={svc} label={svc} size="small" 
-                              sx={{ mb: 0.5, bgcolor: palette.brassSoft, color: palette.brass, fontSize: 10, fontWeight: 600 }} 
-                            />
-                          ))}
-                          <IconButton 
-                            size="small" 
-                            onClick={() => handleOpenServices(record)} 
-                            sx={{ color: palette.inkSoft, '&:hover': { color: palette.brass, bgcolor: palette.brassSoft } }}
-                          >
-                            {(record.additional_services && record.additional_services.length > 0) ? <EditIcon fontSize="small" /> : <AddCircleOutlinedIcon fontSize="small" />}
-                          </IconButton>
-                        </Stack>
-                      </TableCell>
-
-                      <TableCell sx={{ borderColor: palette.rule }}>
+            {attendance.length === 0 ? (
+              <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14 }}>No one checked in yet.</Typography>
+            ) : (
+              <Stack divider={<Divider sx={{ borderColor: palette.rule }} />} sx={{ mt: 1 }}>
+                {attendance.map((record) => (
+                  <Stack key={record.attendance_id} direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ py: 1.5 }}>
+                    
+                    {/* Left Side: Name, Badges & Tags */}
+                    <Box sx={{ flex: 1, pr: 2 }}>
+                      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5, flexWrap: "wrap", rowGap: 0.5 }}>
+                        <Typography sx={{ fontFamily: fontBody, fontSize: 15, fontWeight: 600, color: palette.ink }}>
+                          {record.first_name} {record.last_name}
+                        </Typography>
+                        {record.person_type && (
+                          <Chip label={record.person_type} size="small" sx={{ bgcolor: personTypeColor(record.person_type) + "1A", color: personTypeColor(record.person_type), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
+                        )}
                         <PermissionSlipStatus dateOfBirth={record.date_of_birth} permissionSlip={record.permission_slip} />
-                      </TableCell>
-
-                      <TableCell align="right" sx={{ borderColor: palette.rule }}>
-                        <IconButton 
-                          onClick={() => setAttendanceDeleteTarget(record)} 
-                          sx={{ color: palette.inkSoft, "&:hover": { color: "#B3423A", bgcolor: "#F5E3E1" } }}
-                        >
-                          <DeleteIcon fontSize="small" />
+                      </Stack>
+                      
+                      <Stack direction="row" alignItems="center" spacing={0.5} flexWrap="wrap" useFlexGap sx={{ mt: 0.5 }}>
+                        {(record.additional_services || []).map(svc => (
+                          <Chip key={svc} label={svc} size="small" sx={{ mb: 0.5, bgcolor: palette.brassSoft, color: palette.brass, fontSize: 10, fontWeight: 600 }} />
+                        ))}
+                        <IconButton size="small" onClick={() => handleOpenServices(record)} sx={{ color: palette.inkSoft, p: 0.25, '&:hover': { color: palette.brass, bgcolor: palette.brassSoft } }}>
+                          {(record.additional_services && record.additional_services.length > 0) ? <EditIcon fontSize="small" /> : <AddCircleOutlinedIcon fontSize="small" />}
                         </IconButton>
-                      </TableCell>
+                      </Stack>
+                    </Box>
 
-                    </TableRow>
-                  ))}
-                  </TableBody>
-                  </Table>
-                  </Box>
-                )}
-              </CardContent>
-            </Card>
+                    {/* Right Side: Time & Delete Button */}
+                    <Stack alignItems="flex-end" justifyContent="space-between" sx={{ minWidth: 65, height: "100%" }}>
+                      <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>
+                        {new Date(record.check_in_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </Typography>
+                      <IconButton onClick={() => setAttendanceDeleteTarget(record)} sx={{ color: palette.inkSoft, mt: 0.5, p: 0.5, "&:hover": { color: "#B3423A", bgcolor: "#F5E3E1" } }}>
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Stack>
+                    
+                  </Stack>
+                ))}
+              </Stack>
+            )}
+          </CardContent>
+        </Card>
         
         <Dialog open={Boolean(editingRecord)} onClose={() => setEditingRecord(null)} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
           <DialogContent sx={{ p: 4 }}>
