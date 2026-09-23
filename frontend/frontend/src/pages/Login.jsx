@@ -209,14 +209,16 @@ function Login() {
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     sx={{ "& .MuiOutlinedInput-root": { borderRadius: 1.5 } }}
-                    InputProps={{
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <IconButton onClick={() => setShowPassword((prev) => !prev)} onMouseDown={(e) => e.preventDefault()} edge="end" tabIndex={-1}>
-                            {showPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
-                          </IconButton>
-                        </InputAdornment>
-                      ),
+                    slotProps={{
+                      input: {
+                        endAdornment: (
+                          <InputAdornment position="end">
+                            <IconButton onClick={() => setShowPassword((prev) => !prev)} onMouseDown={(e) => e.preventDefault()} edge="end" tabIndex={-1}>
+                              {showPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+                            </IconButton>
+                          </InputAdornment>
+                        ),
+                      },
                     }}
                   />
 
@@ -324,14 +326,16 @@ function Login() {
                         onChange={(e) => setNewPassword(e.target.value)}
                         required
                         sx={{ "& .MuiOutlinedInput-root": { borderRadius: 1.5 } }}
-                        InputProps={{
-                          endAdornment: (
-                            <InputAdornment position="end">
-                              <IconButton onClick={() => setShowNewPassword((prev) => !prev)} onMouseDown={(e) => e.preventDefault()} edge="end" tabIndex={-1}>
-                                {showNewPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
-                              </IconButton>
-                            </InputAdornment>
-                          ),
+                        slotProps={{
+                          input: {
+                            endAdornment: (
+                              <InputAdornment position="end">
+                                <IconButton onClick={() => setShowNewPassword((prev) => !prev)} onMouseDown={(e) => e.preventDefault()} edge="end" tabIndex={-1}>
+                                  {showNewPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+                                </IconButton>
+                              </InputAdornment>
+                            ),
+                          },
                         }}
                       />
 
@@ -343,14 +347,16 @@ function Login() {
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         required
                         sx={{ "& .MuiOutlinedInput-root": { borderRadius: 1.5 } }}
-                        InputProps={{
-                          endAdornment: (
-                            <InputAdornment position="end">
-                              <IconButton onClick={() => setShowConfirmPassword((prev) => !prev)} onMouseDown={(e) => e.preventDefault()} edge="end" tabIndex={-1}>
-                                {showConfirmPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
-                              </IconButton>
-                            </InputAdornment>
-                          ),
+                        slotProps={{
+                          input: {
+                            endAdornment: (
+                              <InputAdornment position="end">
+                                <IconButton onClick={() => setShowConfirmPassword((prev) => !prev)} onMouseDown={(e) => e.preventDefault()} edge="end" tabIndex={-1}>
+                                  {showConfirmPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+                                </IconButton>
+                              </InputAdornment>
+                            ),
+                          },
                         }}
                       />
 
