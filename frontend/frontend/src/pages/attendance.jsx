@@ -846,7 +846,7 @@ function Attendance() {
             <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Scanner</Typography>
             
             {!scannerStarted && (
-              <Button variant="contained" size="large" startIcon={<QrCodeScannerIcon />} onClick={() => { if (!selectedEvent) { alert("Please select an event first."); return; } setScannerStarted(true); }} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
+              <Button variant="contained" size="large" startIcon={<QrCodeScannerIcon />} onClick={() => { if (!selectedEvent) { alert("Please select an event first."); return; } document.activeElement?.blur(); setScannerStarted(true); }} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
                 Start Scanner
               </Button>
             )}
@@ -1278,7 +1278,7 @@ function Attendance() {
                 open={snackbar.open} 
                 autoHideDuration={5000} 
                 onClose={handleCloseSnackbar}
-                anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+                anchorOrigin={{ vertical: "top", horizontal: "center" }}
             >
             <Alert 
                 onClose={handleCloseSnackbar} 
