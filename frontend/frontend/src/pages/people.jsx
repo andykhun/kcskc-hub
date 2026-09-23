@@ -439,31 +439,31 @@ export default function People() {
 
         <DebouncedSearchInput searchTerm={searchTerm} setSearchTerm={setSearchTerm} sx={{ mb: 3, ...textFieldSx }} />
         
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3, width: "100%", flexWrap:"wrap" }} gap={4}>
-          <Stack direction="row" alignItems="center" spacing={2} flexWrap="wrap">
-            <Typography sx={sectionLabelSx}>Show</Typography>
-            <FormControl size="small" sx={{ minWidth: 160, ...textFieldSx }}>
-              <Select value={personTypeFilter} onChange={(e) => setPersonTypeFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface }}>
-                <MenuItem value="All">All</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem><MenuItem value="Attendee">Attendee</MenuItem>
-              </Select>
-            </FormControl>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3, width: "100%", flexWrap: "wrap", rowGap: 1.5 }} gap={2}>
+        <Stack direction="row" alignItems="center" spacing={2} sx={{ flexWrap: "wrap", rowGap: 1.5, minWidth: 0, flex: "1 1 auto" }}>
+          <Typography sx={sectionLabelSx}>Show</Typography>
+          <FormControl size="small" sx={{ minWidth: 160, ...textFieldSx }}>
+            <Select value={personTypeFilter} onChange={(e) => setPersonTypeFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface }}>
+              <MenuItem value="All">All</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem><MenuItem value="Attendee">Attendee</MenuItem>
+            </Select>
+          </FormControl>
 
-            <ToggleButtonGroup value={viewMode} exclusive onChange={(e, newMode) => { if (newMode !== null) setViewMode(newMode); setSelectMode(false); }} sx={{ bgcolor: palette.surface }}>
-              <ToggleButton value="active" sx={{ px: 2, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Active People</ToggleButton>
-              <ToggleButton value="trash" sx={{ px: 2, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Trash</ToggleButton>
-            </ToggleButtonGroup>
+          <ToggleButtonGroup value={viewMode} exclusive onChange={(e, newMode) => { if (newMode !== null) setViewMode(newMode); setSelectMode(false); }} sx={{ bgcolor: palette.surface, flexShrink: 0 }}>
+            <ToggleButton value="active" sx={{ px: 2, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Active People</ToggleButton>
+            <ToggleButton value="trash" sx={{ px: 2, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Trash</ToggleButton>
+          </ToggleButtonGroup>
 
-            {selectMode && (
-              <>
-                <Button size="small" onClick={selectAllVisible} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>
-                  {filteredPeople.length > 0 && filteredPeople.every((p) => selectedIds.has(p.person_id)) ? "Deselect All" : "Select All"}
-                </Button>
-                <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft }}>{selectedIds.size} selected</Typography>
-              </>
-            )}
-          </Stack>
-          <Chip label={`${viewMode === 'active' ? 'Total' : 'Deleted'} People: ${displayedDataset.length}`} sx={{ bgcolor: "rgba(184, 132, 61, 0.1)", color: palette.brass, fontFamily: fontBody, fontWeight: 600, fontSize: 14, borderRadius: 1.5, px: 1, ml: "auto" }} />
+          {selectMode && (
+            <>
+              <Button size="small" onClick={selectAllVisible} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>
+                {filteredPeople.length > 0 && filteredPeople.every((p) => selectedIds.has(p.person_id)) ? "Deselect All" : "Select All"}
+              </Button>
+              <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft }}>{selectedIds.size} selected</Typography>
+            </>
+          )}
         </Stack>
+        <Chip label={`${viewMode === 'active' ? 'Total' : 'Deleted'} People: ${displayedDataset.length}`} sx={{ bgcolor: "rgba(184, 132, 61, 0.1)", color: palette.brass, fontFamily: fontBody, fontWeight: 600, fontSize: 14, borderRadius: 1.5, px: 1, flexShrink: 0 }} />
+      </Stack>
 
         {selectMode && selectedIds.size > 0 && (
           <Card sx={{ mb: 2, borderRadius: 2, bgcolor: palette.ink, boxShadow: "none" }}>
