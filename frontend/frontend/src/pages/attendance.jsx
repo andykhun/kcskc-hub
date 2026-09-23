@@ -11,8 +11,6 @@ import { addScanToQueue, getQueueCount} from '../services/offlineStorage';
 import { syncOfflineScans } from '../services/syncManager';
 import api from '../services/api';
 
-import CameraswitchIcon from "@mui/icons-material/Cameraswitch";
-
 import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
 import GroupsIcon from "@mui/icons-material/Groups";
 import SearchIcon from "@mui/icons-material/Search";
@@ -101,7 +99,6 @@ function Attendance() {
   const [attendance, setAttendance] = useState([]);
   
   const [scanLock, setScanLock] = useState(false); 
-  const [isRearCamera, setIsRearCamera] = useState(true);
 
   const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "error" });
 
@@ -838,17 +835,6 @@ function Attendance() {
                   boxShadow: "inset 0 0 0 5000px rgba(0,0,0,0.5)", 
                   zIndex: 10
                 }}>
-                <IconButton 
-                    onClick={() => setIsRearCamera(!isRearCamera)}
-                    sx={{ 
-                      position: "absolute", top: 16, right: 16, 
-                      color: "#fff", bgcolor: "rgba(0,0,0,0.4)", 
-                      "&:hover": { bgcolor: "rgba(0,0,0,0.6)" }
-                    }}
-                  >
-                    <CameraswitchIcon />
-                  </IconButton>
-
                   <Box sx={{
                     width: 250, height: 250,
                     border: `3px solid ${scanLock ? (scanError ? "#E57373" : palette.sage) : palette.brass}`,
