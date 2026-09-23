@@ -817,7 +817,7 @@ function Attendance() {
                 {/* Scanner Component (Sits in front of the spinner) */}
                 <Box sx={{ position: "relative", zIndex: 1, height: "100%" }}>
                   <Scanner
-                      components={{ audio: false }}
+                      components={{ audio: false, finder: false }}
                       onScan={(detectedCodes) => {
                         if (detectedCodes && detectedCodes.length > 0) {
                             handleScan(detectedCodes);
