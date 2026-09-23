@@ -124,7 +124,6 @@ function Attendance() {
   const [attendanceDeleteTarget, setAttendanceDeleteTarget] = useState(null);
 
   const [todayOnly, setTodayOnly] = useState(false);
-  const [cameraReady, setCameraReady] = useState(false);
 
   useEffect(() => {
     if (showQuickCreate) {
@@ -624,9 +623,6 @@ function Attendance() {
             </Stack>
           </Box>
         )}
-
-        
-
         {pendingQueueCount > 0 && (
             <Card variant="outlined" sx={{ mb: 2.5, borderRadius: 3, bgcolor: "#FFF4E5", borderColor: "#FFB74D", boxShadow: "none" }}>
                 <CardContent sx={{ py: 2, px: 3, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -813,32 +809,31 @@ function Attendance() {
             {scannerStarted && (
               <Box sx={{ mt: 3, position: "relative", overflow: "hidden", borderRadius: 2, height: { xs: 340, sm: 500 }, bgcolor: "#000" }}>
                 
-                {/* Loading Spinner */}
-                {!cameraReady && (
-                  <Box sx={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 5 }}>
-                    <CircularProgress sx={{ color: palette.brass }} />
-                  </Box>
-                )}
+                {/* Loading Spinner (Moved to the very back) */}
+                <Box sx={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 0 }}>
+                  <CircularProgress sx={{ color: palette.brass }} />
+                </Box>
 
-                <Scanner
-                    components={{ audio: false }}
-                    onScan={(detectedCodes) => {
-                      setCameraReady(true); // Hides the spinner once scanning starts
-                      if (detectedCodes && detectedCodes.length > 0) {
-                          handleScan(detectedCodes);
-                      }
-                    }}
-                    onError={(error) => {
-                      setCameraReady(true); // Hide spinner if camera fails so they see the error
-                      console.error(error);
-                      setScanMessage("Camera Error: " + (error?.message || "Scanner unavailable"));
-                      setScanError(true);
-                    }}
-                    formats={["qr_code"]}
-                    constraints={{ facingMode: "environment" }}
-                />
+                {/* Scanner Component (Sits in front of the spinner) */}
+                <Box sx={{ position: "relative", zIndex: 1, height: "100%" }}>
+                  <Scanner
+                      components={{ audio: false }}
+                      onScan={(detectedCodes) => {
+                        if (detectedCodes && detectedCodes.length > 0) {
+                            handleScan(detectedCodes);
+                        }
+                      }}
+                      onError={(error) => {
+                        console.error(error);
+                        setScanMessage("Camera Error: " + (error?.message || "Scanner unavailable"));
+                        setScanError(true);
+                      }}
+                      formats={["qr_code"]}
+                      constraints={{ facingMode: "environment" }}
+                  />
+                </Box>
 
-                {/* Custom Target Overlay */}
+                {/* Custom Target Overlay (Sits on top of everything) */}
                 <Box sx={{
                    position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
                   display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
@@ -888,7 +883,7 @@ function Attendance() {
 
                   <Button 
                     variant="contained" 
-                    onClick={() => { setScannerStarted(false); setCameraReady(false); }} 
+                    onClick={() => setScannerStarted(false)} 
                     sx={{ 
                       position: "absolute", 
                       bottom: 24, 
