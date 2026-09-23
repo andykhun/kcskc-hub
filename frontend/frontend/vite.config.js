@@ -17,6 +17,7 @@ export default defineConfig({
       manifest: {
         name: 'Staff Archive Scanner',
         short_name: 'StaffArchive',
+        orientation: 'portrait',
         description: 'Offline capable QR scanner for attendance',
         theme_color: '#1E2430',
         background_color: '#F6F4EF',
