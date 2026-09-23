@@ -3,12 +3,17 @@ const router = express.Router();
 const pool = require("../db");
 const crypto = require("crypto");
 
+// Compare against wall-clock time in the org's own timezone, not the DB session's
+// timezone (which is typically UTC on hosted Postgres) — otherwise events flip to
+// "Completed" hours early or late depending on the gap between UTC and local time.
+const ORG_TIMEZONE = 'America/Los_Angeles'; // set to your organization's actual timezone
+
 // A stored status of 'Cancelled' or 'Completed' is always respected (a human set it
 // deliberately). Only 'Scheduled' gets auto-promoted once the event's end has passed.
 const EFFECTIVE_STATUS_SQL = `
   CASE
     WHEN COALESCE(event_status, 'Scheduled') <> 'Scheduled' THEN event_status
-    WHEN (event_date::date + COALESCE(end_time, '23:59:59'::time)) < LOCALTIMESTAMP THEN 'Completed'
+    WHEN (event_date::date + COALESCE(end_time, '23:59:59'::time)) < (NOW() AT TIME ZONE '${ORG_TIMEZONE}') THEN 'Completed'
     ELSE 'Scheduled'
   END`;
 
@@ -94,7 +99,7 @@ router.get("/export/csv-data", async (req, res) => {
             SELECT e.*,
                    CASE
                      WHEN COALESCE(e.event_status, 'Scheduled') <> 'Scheduled' THEN e.event_status
-                     WHEN (e.event_date::date + COALESCE(e.end_time, '23:59:59'::time)) < LOCALTIMESTAMP THEN 'Completed'
+                     WHEN (e.event_date::date + COALESCE(e.end_time, '23:59:59'::time)) < (NOW() AT TIME ZONE '${ORG_TIMEZONE}') THEN 'Completed'
                      ELSE 'Scheduled'
                    END AS computed_status,
                    COUNT(a.attendance_id)::int AS attendee_count
