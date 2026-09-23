@@ -95,6 +95,52 @@ function Attendance() {
   const [selectedEvent, setSelectedEvent] = useState("");
   const [scannedPerson, setScannedPerson] = useState(null);
   const [scannerStarted, setScannerStarted] = useState(false);
+
+  // 1. Create a reference to hold the active lock
+  const wakeLockRef = useRef(null);
+
+  // 2. Automatically request and release the lock based on the scanner state
+  useEffect(() => {
+    const requestWakeLock = async () => {
+      // Check if the browser actually supports the feature (Safari on older iOS might not)
+      if ("wakeLock" in navigator) {
+        try {
+          wakeLockRef.current = await navigator.wakeLock.request("screen");
+        } catch (err) {
+          console.warn("Wake Lock error:", err);
+        }
+      }
+    };
+
+    const releaseWakeLock = async () => {
+      if (wakeLockRef.current !== null) {
+        await wakeLockRef.current.release();
+        wakeLockRef.current = null;
+      }
+    };
+
+    if (scannerStarted) {
+      requestWakeLock();
+
+      // If the user minimizes the browser, the phone instantly drops the lock.
+      // This listener turns it back on when they open the app again.
+      const handleVisibilityChange = () => {
+        if (document.visibilityState === "visible" && scannerStarted) {
+          requestWakeLock();
+        }
+      };
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+
+      // Cleanup: release lock when scanner closes or component unmounts
+      return () => {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+        releaseWakeLock();
+      };
+    } else {
+      releaseWakeLock();
+    }
+  }, [scannerStarted]);
+  
   const [attendance, setAttendance] = useState([]);
   
   const [scanLock, setScanLock] = useState(false); 
