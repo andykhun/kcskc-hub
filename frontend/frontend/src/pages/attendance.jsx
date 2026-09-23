@@ -841,27 +841,51 @@ function Attendance() {
                   zIndex: 10
                 }}>
 
+                  {/* The Target Box */}
                   <Box sx={{
                     width: { xs: 200, sm: 250 }, 
                     height: { xs: 200, sm: 250 },
-                    border: `3px solid ${scanLock ? (scanError ? "#E57373" : palette.sage) : palette.brass}`,
-                    borderRadius: 4, position: "relative",
+                    position: "relative",
                     display: "flex", alignItems: "center", justifyContent: "center",
-                    transition: "border-color 0.3s ease",
-                    overflow: "hidden" // Keeps the laser inside the rounded corners
                   }}>
                     
-                    {/* The sweeping laser line (only shows when actively searching) */}
+                    {/* The 4 Corner Brackets (Replaces the solid border) */}
+                    {['top-left', 'top-right', 'bottom-left', 'bottom-right'].map((corner) => (
+                      <Box key={corner} sx={{
+                        position: "absolute",
+                        top: corner.includes('top') ? 0 : 'auto',
+                        bottom: corner.includes('bottom') ? 0 : 'auto',
+                        left: corner.includes('left') ? 0 : 'auto',
+                        right: corner.includes('right') ? 0 : 'auto',
+                        width: 40, 
+                        height: 40,
+                        borderTop: corner.includes('top') ? "4px solid" : "none",
+                        borderBottom: corner.includes('bottom') ? "4px solid" : "none",
+                        borderLeft: corner.includes('left') ? "4px solid" : "none",
+                        borderRight: corner.includes('right') ? "4px solid" : "none",
+                        borderColor: scanLock ? (scanError ? "#E57373" : palette.sage) : palette.brass,
+                        borderTopLeftRadius: corner === 'top-left' ? 16 : 0,
+                        borderTopRightRadius: corner === 'top-right' ? 16 : 0,
+                        borderBottomLeftRadius: corner === 'bottom-left' ? 16 : 0,
+                        borderBottomRightRadius: corner === 'bottom-right' ? 16 : 0,
+                        transition: "border-color 0.3s ease",
+                      }} />
+                    ))}
+
+                    {/* The sweeping laser line */}
                     {!scanLock && (
                       <Box sx={{
-                        position: "absolute",
-                        left: 0,
-                        right: 0,
-                        height: "2px",
+                        position: "absolute", left: 10, right: 10, height: "2px",
                         bgcolor: palette.brass,
                         boxShadow: `0 0 10px ${palette.brass}, 0 0 20px ${palette.brass}`,
-                        animation: "scanLine 2.5s infinite linear"
+                        animation: "scanLine 2.5s infinite linear",
+                        borderRadius: 2
                       }} />
+                    )}
+
+                    {/* Shutter Flash overlay on success */}
+                    {scanLock && !scanError && (
+                      <Box sx={{ position: "fixed", inset: 0, pointerEvents: "none", animation: "shutterFlash 0.4s ease-out forwards", zIndex: 999 }} />
                     )}
 
                     {scanLock && !scanError && (
@@ -936,6 +960,11 @@ function Attendance() {
                     10% { opacity: 1; }
                     90% { opacity: 1; }
                     100% { top: 100%; opacity: 0; }
+                  }
+
+                  @keyframes shutterFlash {
+                    0% { background-color: rgba(255,255,255,0.9); }
+                    100% { background-color: rgba(255,255,255,0); }
                   }
                 `}</style>
               </Box>
