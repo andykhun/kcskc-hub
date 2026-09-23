@@ -857,13 +857,28 @@ function FastTextField({ value, onChange, name, ...props }) {
     setLocalValue(value || "");
   }, [value]);
 
+  const flushValue = () => {
+    if (localValue !== value) {
+      onChange({ target: { name, value: localValue } });
+    }
+  };
+
   return (
     <TextField
       {...props}
       name={name}
       value={localValue}
       onChange={(e) => setLocalValue(e.target.value)}
-      onBlur={(e) => onChange({ target: { name, value: localValue } })}
+      onBlur={(e) => {
+        flushValue();
+        if (props.onBlur) props.onBlur(e);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          flushValue();
+        }
+        if (props.onKeyDown) props.onKeyDown(e);
+      }}
     />
   );
 }

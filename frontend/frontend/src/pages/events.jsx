@@ -86,18 +86,7 @@ const textFieldSx = {
   "& .MuiOutlinedInput-notchedOutline": 
   { borderColor: palette.rule }, 
   "& .MuiOutlinedInput-root": 
-  { borderRadius: 1.5 },
-  "& input::-webkit-calendar-picker-indicator": {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    width: "100%",
-    height: "100%",
-    opacity: 0,
-    cursor: "pointer",
-  } 
+  { borderRadius: 1.5 }
 };
 
 const emptyFormData = { event_name: "", location_place: "", event_date: "", start_time: "", end_time: "", event_status: "", target_audience: "All", service_type: [] };
@@ -721,8 +710,35 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, palette, fontBod
 
 function FastTextField({ value, onChange, name, ...props }) {
   const [localValue, setLocalValue] = useState(value || "");
-  useEffect(() => { setLocalValue(value || ""); }, [value]);
-  return <TextField {...props} name={name} value={localValue} onChange={(e) => setLocalValue(e.target.value)} onBlur={(e) => onChange({ target: { name, value: localValue } })} />;
+
+  useEffect(() => {
+    setLocalValue(value || "");
+  }, [value]);
+
+  const flushValue = () => {
+    if (localValue !== value) {
+      onChange({ target: { name, value: localValue } });
+    }
+  };
+
+  return (
+    <TextField
+      {...props}
+      name={name}
+      value={localValue}
+      onChange={(e) => setLocalValue(e.target.value)}
+      onBlur={(e) => {
+        flushValue();
+        if (props.onBlur) props.onBlur(e);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          flushValue();
+        }
+        if (props.onKeyDown) props.onKeyDown(e);
+      }}
+    />
+  );
 }
 
 function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, palette, fontBody, sectionLabelSx, textFieldSx, SERVICE_TYPES }) {
