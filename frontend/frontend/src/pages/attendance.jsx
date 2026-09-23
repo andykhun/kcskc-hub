@@ -847,19 +847,48 @@ function Attendance() {
                     border: `3px solid ${scanLock ? (scanError ? "#E57373" : palette.sage) : palette.brass}`,
                     borderRadius: 4, position: "relative",
                     display: "flex", alignItems: "center", justifyContent: "center",
-                    transition: "border-color 0.3s ease"
+                    transition: "border-color 0.3s ease",
+                    overflow: "hidden" // Keeps the laser inside the rounded corners
                   }}>
+                    
+                    {/* The sweeping laser line (only shows when actively searching) */}
+                    {!scanLock && (
+                      <Box sx={{
+                        position: "absolute",
+                        left: 0,
+                        right: 0,
+                        height: "2px",
+                        bgcolor: palette.brass,
+                        boxShadow: `0 0 10px ${palette.brass}, 0 0 20px ${palette.brass}`,
+                        animation: "scanLine 2.5s infinite linear"
+                      }} />
+                    )}
+
                     {scanLock && !scanError && (
-                      <Box sx={{ bgcolor: "rgba(92, 124, 92, 0.9)", borderRadius: "50%", p: 2, animation: "popIn 0.3s ease-out" }}>
+                      <Box sx={{ bgcolor: "rgba(92, 124, 92, 0.9)", borderRadius: "50%", p: 2, animation: "popIn 0.3s ease-out", zIndex: 2 }}>
                         <CheckCircleIcon sx={{ fontSize: 80, color: palette.paper }} />
                       </Box>
                     )}
                     {scanLock && scanError && (
-                      <Box sx={{ bgcolor: "rgba(229, 115, 115, 0.9)", borderRadius: "50%", p: 2, animation: "popIn 0.3s ease-out" }}>
+                      <Box sx={{ bgcolor: "rgba(229, 115, 115, 0.9)", borderRadius: "50%", p: 2, animation: "popIn 0.3s ease-out", zIndex: 2 }}>
                         <WarningAmberIcon sx={{ fontSize: 80, color: palette.paper }} />
                       </Box>
                     )}
                   </Box>
+
+                  {/* Instructional Text */}
+                  {!scanLock && (
+                    <Typography sx={{ 
+                      fontFamily: fontBody, 
+                      color: "rgba(255,255,255,0.7)", 
+                      mt: 3, 
+                      fontSize: 14, 
+                      fontWeight: 500,
+                      letterSpacing: "0.05em" 
+                    }}>
+                      Align QR code within frame
+                    </Typography>
+                  )}
 
                   {scanLock && scanMessage && (
                     <Typography
@@ -901,6 +930,12 @@ function Attendance() {
                     0% { transform: scale(0.5); opacity: 0; }
                     70% { transform: scale(1.1); opacity: 1; }
                     100% { transform: scale(1); opacity: 1; }
+                  }
+                  @keyframes scanLine {
+                    0% { top: 0%; opacity: 0; }
+                    10% { opacity: 1; }
+                    90% { opacity: 1; }
+                    100% { top: 100%; opacity: 0; }
                   }
                 `}</style>
               </Box>
