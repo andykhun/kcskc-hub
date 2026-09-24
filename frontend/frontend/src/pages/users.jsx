@@ -13,10 +13,20 @@ import SecurityIcon from '@mui/icons-material/Security';
 import RestoreIcon from '@mui/icons-material/Restore';
 import { useSettings } from "../contexts/SettingsContext";
 
+const palette = {
+  ink: "#1E2430",
+  inkSoft: "#4A5164",
+  paper: "#F6F4EF",
+  surface: "#FFFFFF",
+  brass: "#B8843D",
+  brassSoft: "#EFE2CC",
+  rule: "#E3DFD5",
+};
+
+const fontDisplay = "'Source Serif 4', Georgia, serif";
+const fontBody = "'Inter', system-ui, sans-serif";
+
 function Users() {
-  const { palette } = useSettings();
-  const fontDisplay = "'Source Serif 4', Georgia, serif";
-  const fontBody = "'Inter', system-ui, sans-serif";
   const [users, setUsers] = useState([]);
   const [deletedUsers, setDeletedUsers] = useState([]); 
   const [viewMode, setViewMode] = useState("active"); 

@@ -34,11 +34,40 @@ import {
   Snackbar, Alert, Autocomplete, CircularProgress, Fab
 } from "@mui/material";
 
+const palette = {
+  ink: "#1E2430", inkSoft: "#4A5164", paper: "#F6F4EF", surface: "#FFFFFF",
+  brass: "#B8843D", brassSoft: "#EFE2CC", sage: "#5C7C5C", rule: "#E3DFD5",
+};
+
+const fontDisplay = "'Source Serif 4', Georgia, serif";
+const fontBody = "'Inter', system-ui, sans-serif";
+const fontMono = "'IBM Plex Mono', 'Courier New', monospace";
+
+const sectionLabelSx = {
+  fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.08em",
+  textTransform: "uppercase", color: palette.inkSoft,
+};
+
+const textFieldSx = {
+  "& .MuiInputBase-input": { fontFamily: fontBody },
+  "& .MuiInputLabel-root": { fontFamily: fontBody },
+  "& .MuiOutlinedInput-notchedOutline": { borderColor: palette.rule },
+  "& .MuiOutlinedInput-root": { borderRadius: 1.5 },
+};
+
 const SENIOR_SERVICES_LIST = [
   "Phone Call / Text Message", "Interpretation", "Transportation", "Survey",
   "Other Food Access", "In Home Support", "Health and Wellness",
   "Education and Personal Growth", "Cultural and Celebratory", "Service Connections", "Received Information", "Recreation and Socialization"
 ];
+
+function personTypeColor(personType) {
+  if (personType === "Staff") return palette.ink;
+  if (personType === "Volunteer") return palette.sage;
+  if (personType === "Youth") return palette.brass;
+  if (personType === "Elder") return "#7A5C8F";
+  return palette.inkSoft; 
+}
 
 function calculateAge(dateOfBirth) {
   if (!dateOfBirth) return null;
@@ -62,33 +91,8 @@ function PermissionSlipStatus({ dateOfBirth, permissionSlip }) {
 }
 
 function Attendance() {
-  const { palette } = useSettings();
   const navigate = useNavigate();
   const location = useLocation();
-
-  const fontDisplay = "'Source Serif 4', Georgia, serif";
-  const fontBody = "'Inter', system-ui, sans-serif";
-  const fontMono = "'IBM Plex Mono', 'Courier New', monospace";
-
-  function personTypeColor(personType) {
-  if (personType === "Staff") return palette.ink;
-  if (personType === "Volunteer") return palette.sage;
-  if (personType === "Youth") return palette.brass;
-  if (personType === "Elder") return "#7A5C8F";
-  return palette.inkSoft; 
-}
-
-const textFieldSx = {
-  "& .MuiInputBase-input": { fontFamily: fontBody },
-  "& .MuiInputLabel-root": { fontFamily: fontBody },
-  "& .MuiOutlinedInput-notchedOutline": { borderColor: palette.rule },
-  "& .MuiOutlinedInput-root": { borderRadius: 1.5 },
-};
-
-const sectionLabelSx = {
-  fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.08em",
-  textTransform: "uppercase", color: palette.inkSoft,
-};
 
   const [events, setEvents] = useState([]);
   const [selectedEvent, setSelectedEvent] = useState(location.state?.preselectedEventId || "");

@@ -33,6 +33,18 @@ import {
   ToggleButton, ToggleButtonGroup, Pagination
 } from "@mui/material";
 
+const palette = {
+  ink: "#1E2430", inkSoft: "#4A5164", paper: "#F6F4EF", surface: "#FFFFFF",
+  brass: "#B8843D", brassSoft: "#EFE2CC", sage: "#5C7C5C", rule: "#E3DFD5",
+};
+
+const fontDisplay = "'Source Serif 4', Georgia, serif";
+const fontBody = "'Inter', system-ui, sans-serif";
+const fontMono = "'IBM Plex Mono', 'Courier New', monospace";
+
+const sectionLabelSx = { fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: palette.inkSoft };
+const textFieldSx = { "& .MuiInputBase-input": { fontFamily: fontBody }, "& .MuiInputLabel-root": { fontFamily: fontBody }, "& .MuiOutlinedInput-notchedOutline": { borderColor: palette.rule }, "& .MuiOutlinedInput-root": { borderRadius: 1.5 } };
+
 const emptyFormData = { 
   first_name: "", last_name: "", email: "", phone_number: "", 
   emergency_contact_name: "", emergency_contact_phone: "", 
@@ -162,6 +174,14 @@ async function downloadQRCodeAsPDF(person) {
 }
 
 const GROUP_ORDER = ["Staff", "Volunteer", "Youth", "Elder", "Attendee"];
+function personTypeColor(personType) {
+  if (personType === "Staff") return palette.ink;
+  if (personType === "Volunteer") return palette.sage;
+  if (personType === "Youth") return palette.brass;
+  if (personType === "Elder") return "#7A5C8F"; 
+  if (personType === "Attendee") return "#3D6E8E";
+  return palette.inkSoft; 
+}
 
 function DetailRow({ label, value, emphasize }) {
   return (
@@ -201,25 +221,7 @@ function DebouncedSearchInput({ searchTerm, setSearchTerm, sx }) {
 }
 
 export default function People() {
-  const { palette } = useSettings();
   const navigate = useNavigate();
-
-  const fontDisplay = "'Source Serif 4', Georgia, serif";
-  const fontBody = "'Inter', system-ui, sans-serif";
-  const fontMono = "'IBM Plex Mono', 'Courier New', monospace";
-
-  const sectionLabelSx = { fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: palette.inkSoft };
-  const textFieldSx = { "& .MuiInputBase-input": { fontFamily: fontBody }, "& .MuiInputLabel-root": { fontFamily: fontBody }, "& .MuiOutlinedInput-notchedOutline": { borderColor: palette.rule }, "& .MuiOutlinedInput-root": { borderRadius: 1.5 } };
-
-
-  function personTypeColor(personType) {
-    if (personType === "Staff") return palette.ink;
-    if (personType === "Volunteer") return palette.sage;
-    if (personType === "Youth") return palette.brass;
-    if (personType === "Elder") return "#7A5C8F"; 
-    if (personType === "Attendee") return "#3D6E8E";
-    return palette.inkSoft; 
-  }
   const [people, setPeople] = useState([]);
   const [deletedPeople, setDeletedPeople] = useState([]); 
   const [isLoading, setIsLoading] = useState(true);

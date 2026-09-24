@@ -5,16 +5,19 @@ import AssessmentIcon from "@mui/icons-material/Assessment";
 import ElderlyIcon from "@mui/icons-material/Elderly"; 
 import VolunteerActivismIcon from "@mui/icons-material/VolunteerActivism";
 import api from "../services/api";
-import { useSettings } from "../contexts/SettingsContext";
+
+const palette = {
+  ink: "#1E2430", inkSoft: "#4A5164", paper: "#F6F4EF", surface: "#FFFFFF",
+  brass: "#B8843D", rule: "#E3DFD5",
+};
+
+const fontDisplay = "'Source Serif 4', Georgia, serif";
+const fontBody = "'Inter', system-ui, sans-serif";
+
+const sectionLabelSx = { fontFamily: fontBody, fontSize: 11, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: palette.inkSoft };
+const textFieldSx = { "& .MuiInputBase-input": { fontFamily: fontBody }, "& .MuiOutlinedInput-notchedOutline": { borderColor: palette.rule }, "& .MuiOutlinedInput-root": { borderRadius: 1.5 } };
 
 function Reports() {
-  const { palette } = useSettings();
-
-  const fontDisplay = "'Source Serif 4', Georgia, serif";
-  const fontBody = "'Inter', system-ui, sans-serif";
-
-  const sectionLabelSx = { fontFamily: fontBody, fontSize: 11, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: palette.inkSoft };
-  const textFieldSx = { "& .MuiInputBase-input": { fontFamily: fontBody }, "& .MuiOutlinedInput-notchedOutline": { borderColor: palette.rule }, "& .MuiOutlinedInput-root": { borderRadius: 1.5 } };
   const [downloading, setDownloading] = useState(null); 
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
