@@ -8,11 +8,9 @@ import {
   Divider, Dialog, DialogTitle, DialogContent, DialogActions
 } from "@mui/material";
 import SecurityIcon from "@mui/icons-material/Security";
+import { useSettings } from "../contexts/SettingsContext";
 
-const palette = {
-  ink: "#1E2430", inkSoft: "#4A5164", paper: "#F6F4EF", surface: "#FFFFFF",
-  brass: "#B8843D", brassSoft: "#EFE2CC", rule: "#E3DFD5",
-};
+const { palette } = useSettings();
 const fontDisplay = "'Source Serif 4', Georgia, serif";
 const fontBody = "'Inter', system-ui, sans-serif";
 

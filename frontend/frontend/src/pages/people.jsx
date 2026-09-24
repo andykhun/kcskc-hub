@@ -5,7 +5,7 @@ import {
   bulkImportPeople, bulkDeletePeople, getDeletedPeople, restorePerson, hardDeletePerson, bulkRestorePeople, bulkHardDeletePeople 
 } from "../services/peopleService";
 import { FormControlLabel, Switch, Checkbox } from "@mui/material";
-
+import { useSettings } from "../contexts/SettingsContext";
 import api from "../services/api";
 import Papa from "papaparse";
 
@@ -33,10 +33,7 @@ import {
   ToggleButton, ToggleButtonGroup, Pagination
 } from "@mui/material";
 
-const palette = {
-  ink: "#1E2430", inkSoft: "#4A5164", paper: "#F6F4EF", surface: "#FFFFFF",
-  brass: "#B8843D", brassSoft: "#EFE2CC", sage: "#5C7C5C", rule: "#E3DFD5",
-};
+const { palette } = useSettings();
 
 const fontDisplay = "'Source Serif 4', Georgia, serif";
 const fontBody = "'Inter', system-ui, sans-serif";

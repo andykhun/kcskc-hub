@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from "react-router-dom";
 import { CssBaseline } from "@mui/material";
+import Settings from './pages/Settings';
 
 import NavigationBar from "./components/NavigationBar";
 import ProtectedRoute from "./components/ProtectedRoute"; 
@@ -12,6 +13,7 @@ import Login from "./pages/Login";
 import Users from "./pages/users";
 import Reports from './pages/Reports';
 import Account from "./pages/Account";
+import { SettingsProvider } from './contexts/SettingsContext';
 
 import { useState, useEffect } from 'react';
 import ServerWakeup from './components/ServerWakeup';
@@ -47,6 +49,7 @@ function App() {
   if (isServerWaking) return <ServerWakeup />;
 
   return (
+    <SettingsProvider>
     <BrowserRouter>
     <CssBaseline />
       <Routes>
@@ -61,11 +64,13 @@ function App() {
           <Route path="/users" element={<Users />} />
           <Route path="/reports" element={<Reports/>} />
           <Route path="/account" element={<Account />} />
+          <Route path="/settings" element={<Settings />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     </BrowserRouter>
+    </SettingsProvider>
   );
 }
 

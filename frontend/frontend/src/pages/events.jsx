@@ -6,6 +6,7 @@ import {
   getEventsByName, bulkUpdateEvents, bulkRestoreEvents, bulkHardDeleteEvents
 } from "../services/eventService";
 import { getAttendanceByEvent, deleteAttendance } from "../services/attendanceService";
+import { useSettings } from "../contexts/SettingsContext";
 
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import EventIcon from "@mui/icons-material/Event";
@@ -70,7 +71,7 @@ const handleExportCSV = async () => {
     } catch (error) { alert("Failed to export events. Please check the console."); }
 };
 
-const palette = { ink: "#1E2430", inkSoft: "#4A5164", paper: "#F6F4EF", surface: "#FFFFFF", brass: "#B8843D", brassSoft: "#EFE2CC", sage: "#5C7C5C", rule: "#E3DFD5" };
+const { palette } = useSettings();
 const fontDisplay = "'Source Serif 4', Georgia, serif";
 const fontBody = "'Inter', system-ui, sans-serif";
 const fontMono = "'IBM Plex Mono', 'Courier New', monospace";

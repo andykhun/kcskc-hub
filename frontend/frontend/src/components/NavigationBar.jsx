@@ -15,6 +15,7 @@ import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import LogoutIcon from "@mui/icons-material/Logout";
 import AssessmentIcon from "@mui/icons-material/Assessment";
 import api from "../services/api";
+import SettingsIcon from "@mui/icons-material/Settings";
 
 const palette = {
   ink: "#1E2430",
@@ -42,7 +43,8 @@ function NavigationBar() {
     { label: "People", path: "/people", icon: <PeopleIcon /> },
     { label: "Attendance", path: "/attendance", icon: <QrCodeScannerIcon /> },
     { label: "Reports", path: "/reports", icon: <AssessmentIcon /> },
-    { label: "Account", path: "/Account", icon: <ManageAccountsIcon/>}
+    { label: "Account", path: "/Account", icon: <ManageAccountsIcon/>},
+    { label: "Settings", path: "/settings", icon: <SettingsIcon /> }
   ];
 
   if (userRole === "admin") {

@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useRef, useMemo } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 
+import { useSettings } from "../contexts/SettingsContext";
+
 import { Scanner } from "@yudiel/react-qr-scanner";
 import { createEvent, getEvents, getFrequentEventNames, getFrequentEventLocations } from "../services/eventService";
 import { getPeople, getPersonByQR, createPerson, searchPeople } from "../services/peopleService";
@@ -32,10 +34,7 @@ import {
   Snackbar, Alert, Autocomplete, CircularProgress, Fab
 } from "@mui/material";
 
-const palette = {
-  ink: "#1E2430", inkSoft: "#4A5164", paper: "#F6F4EF", surface: "#FFFFFF",
-  brass: "#B8843D", brassSoft: "#EFE2CC", sage: "#5C7C5C", rule: "#E3DFD5",
-};
+const { palette } = useSettings();
 
 const fontDisplay = "'Source Serif 4', Georgia, serif";
 const fontBody = "'Inter', system-ui, sans-serif";

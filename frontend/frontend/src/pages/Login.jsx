@@ -5,15 +5,9 @@ import { Box, Card, CardContent, Typography, TextField, Button, Stack, InputAdor
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import logo from "../assets/logo.png";
+import { useSettings } from "../contexts/SettingsContext";
 
-const palette = {
-  ink: "#1E2430",
-  inkSoft: "#4A5164",
-  paper: "#F6F4EF",
-  surface: "#FFFFFF",
-  brass: "#B8843D",
-  rule: "#E3DFD5",
-};
+const { palette } = useSettings();
 
 const fontDisplay = "'Source Serif 4', Georgia, serif";
 const fontBody = "'Inter', system-ui, sans-serif";
