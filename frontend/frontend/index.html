@@ -19,20 +19,20 @@
       -webkit-user-select: none;
     }
 
-    /* DATE: Cover the entire box so any tap opens the calendar */
-    input[type="date"]::-webkit-calendar-picker-indicator {
+    /* 1. EVENT DATES: Cover the entire box so any tap opens the calendar */
+    input[type="date"][name="event_date"]::-webkit-calendar-picker-indicator {
       position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      width: 100%;
-      height: 100%;
-      opacity: 0;
-      cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      width: 100%; height: 100%;
+      opacity: 0; cursor: pointer;
     }
 
-    /* TIME: Completely hide the default browser icon */
+    /* 2. PERSON DATE OF BIRTH: Hide the default browser icon to allow typing */
+    input[type="date"][name="date_of_birth"]::-webkit-calendar-picker-indicator {
+      display: none;
+    }
+
+    /* 3. TIMES: Completely hide the default browser icon */
     input[type="time"]::-webkit-calendar-picker-indicator {
       display: none;
     }
