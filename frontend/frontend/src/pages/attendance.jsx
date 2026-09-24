@@ -20,6 +20,7 @@ import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import EditIcon from "@mui/icons-material/Edit"; 
 import AddCircleOutlinedIcon from "@mui/icons-material/AddCircleOutlined"; 
 import { FormControlLabel, Switch } from "@mui/material";
+import AccessTimeIcon from "@mui/icons-material/AccessTime";
 
 import DeleteIcon from "@mui/icons-material/Delete";
 
@@ -170,6 +171,9 @@ function Attendance() {
   const [attendanceDeleteTarget, setAttendanceDeleteTarget] = useState(null);
 
   const [todayOnly, setTodayOnly] = useState(false);
+
+  const startTimeRef = useRef(null);
+  const endTimeRef = useRef(null);
 
   useEffect(() => {
     if (showQuickCreate) {
@@ -1183,12 +1187,57 @@ function Attendance() {
                 </Box>
                 <Box sx={{ flex: 1 }}>
                   <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Start Time *</Typography>
-                  <TextField fullWidth type="time" value={quickEventData.start_time} onChange={(e) => setQuickEventData({ ...quickEventData, start_time: e.target.value })} sx={textFieldSx} required />
+                  <TextField 
+                  fullWidth type="time" 
+                  value={quickEventData.start_time} 
+                  onChange={(e) => setQuickEventData({ ...quickEventData, start_time: e.target.value })} 
+                  sx={textFieldSx} 
+                  required 
+                  InputProps={{
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <IconButton 
+                          edge="end" 
+                          onClick={() => {
+                            // This safely forces the mobile time wheel to pop up
+                            if (startTimeRef.current && startTimeRef.current.showPicker) {
+                              startTimeRef.current.showPicker();
+                            }
+                          }}
+                        >
+                          <AccessTimeIcon sx={{ color: palette.inkSoft }} />
+                        </IconButton>
+                      </InputAdornment>
+                    )
+                  }}
+                  />
                 </Box>
               </Stack>
               <Box>
                 <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>End Time</Typography>
-                <TextField fullWidth type="time" value={quickEventData.end_time} onChange={(e) => setQuickEventData({ ...quickEventData, end_time: e.target.value })} sx={textFieldSx} />
+                <TextField 
+                fullWidth type="time" 
+                value={quickEventData.end_time} 
+                onChange={(e) => setQuickEventData({ ...quickEventData, end_time: e.target.value })} 
+                sx={textFieldSx} 
+                InputProps={{
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton 
+                        edge="end" 
+                        onClick={() => {
+                          // This safely forces the mobile time wheel to pop up
+                          if (startTimeRef.current && startTimeRef.current.showPicker) {
+                            startTimeRef.current.showPicker();
+                          }
+                        }}
+                      >
+                        <AccessTimeIcon sx={{ color: palette.inkSoft }} />
+                      </IconButton>
+                    </InputAdornment>
+                  )
+                }}
+                />
               </Box>
               <FormControl fullWidth sx={textFieldSx}>
                 <InputLabel>Event Group</InputLabel>
