@@ -256,8 +256,7 @@ useEffect(() => {
   async function handleBulkEditSubmit() {
     setIsBulkEditing(true);
     try {
-      // Only include fields that were actively changed in the dropdowns
-      // Only include fields that were actively changed in the dropdowns/inputs
+      // 1. Figure out which fields were actually changed
       const payload = {};
       if (bulkEditData.event_status) payload.event_status = bulkEditData.event_status;
       if (bulkEditData.target_audience) payload.target_audience = bulkEditData.target_audience;
@@ -271,17 +270,35 @@ useEffect(() => {
         return; // Nothing to change
       }
 
-      await bulkUpdateEvents(Array.from(selectedIds), payload);
+      // 2. Get the full data for the selected events
+      const eventsToUpdate = events.filter(e => selectedIds.has(e.event_id));
+
+      // 3. Send a complete update for each event individually so the backend doesn't crash
+      const updatePromises = eventsToUpdate.map(event => {
+        // Merge the existing event data with the new fields you just typed in
+        const mergedData = {
+          ...event,
+          event_date: event.event_date.split("T")[0],
+          start_time: event.start_time ? event.start_time.slice(0, 5) : "",
+          end_time: event.end_time ? event.end_time.slice(0, 5) : "",
+          ...payload // This overwrites the old fields with your new changes
+        };
+        return updateEvent(event.event_id, mergedData);
+      });
+
+      // Fire them all off to the database at the exact same time
+      await Promise.all(updatePromises);
       await loadEvents();
       
       // Reset UI after success
       setSelectedIds(new Set());
       setSelectMode(false);
       setBulkEditDialogOpen(false);
-      setBulkEditData({ event_status: "", target_audience: "", service_type: [], start_time: "", end_time: "" }); // Reset times here too
+      setBulkEditData({ event_status: "", target_audience: "", service_type: [], start_time: "", end_time: "" });
       
       setSnackbar({ open: true, message: `Successfully updated ${selectedIds.size} events.`, severity: "success" });
     } catch (error) {
+      console.error(error);
       setSnackbar({ open: true, message: "Failed to update events.", severity: "error" });
     } finally {
       setIsBulkEditing(false);
