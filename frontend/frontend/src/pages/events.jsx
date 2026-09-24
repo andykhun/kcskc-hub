@@ -170,7 +170,10 @@ function Events() {
   const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "error" });
 
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);    
+  const [totalPages, setTotalPages] = useState(1);   
+  const [bulkEditDialogOpen, setBulkEditDialogOpen] = useState(false);
+  const [bulkEditData, setBulkEditData] = useState({ event_status: "", target_audience: "", service_type: [] });
+  const [isBulkEditing, setIsBulkEditing] = useState(false); 
 
   useEffect(() => { 
   if (viewMode === "active") {
@@ -244,6 +247,38 @@ useEffect(() => {
       setSnackbar({ open: true, message: "Events moved to trash.", severity: "success" });
     } catch (error) { setSnackbar({ open: true, message: "Failed to delete events.", severity: "error" }); } 
     finally { setIsBulkDeleting(false); setBulkDeleteConfirmOpen(false); }
+  }
+
+  async function handleBulkEditSubmit() {
+    setIsBulkEditing(true);
+    try {
+      // Only include fields that were actively changed in the dropdowns
+      const payload = {};
+      if (bulkEditData.event_status) payload.event_status = bulkEditData.event_status;
+      if (bulkEditData.target_audience) payload.target_audience = bulkEditData.target_audience;
+      if (bulkEditData.service_type.length > 0) payload.service_type = bulkEditData.service_type;
+
+      if (Object.keys(payload).length === 0) {
+        setBulkEditDialogOpen(false);
+        setIsBulkEditing(false);
+        return; // Nothing to change
+      }
+
+      await bulkUpdateEvents(Array.from(selectedIds), payload);
+      await loadEvents();
+      
+      // Reset UI after success
+      setSelectedIds(new Set());
+      setSelectMode(false);
+      setBulkEditDialogOpen(false);
+      setBulkEditData({ event_status: "", target_audience: "", service_type: [] });
+      
+      setSnackbar({ open: true, message: `Successfully updated ${selectedIds.size} events.`, severity: "success" });
+    } catch (error) {
+      setSnackbar({ open: true, message: "Failed to update events.", severity: "error" });
+    } finally {
+      setIsBulkEditing(false);
+    }
   }
 
   async function handleBulkRestore() {
@@ -430,7 +465,14 @@ useEffect(() => {
                   <Button size="small" onClick={() => setSelectedIds(new Set())} sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Clear</Button>
                   
                   {viewMode === "active" ? (
-                    <Button size="small" variant="contained" startIcon={<DeleteIcon fontSize="small" />} onClick={() => setBulkDeleteConfirmOpen(true)} sx={{ bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}>Move to Trash</Button>
+                    <>
+                      <Button size="small" variant="contained" startIcon={<EditIcon fontSize="small" />} onClick={() => setBulkEditDialogOpen(true)} sx={{ bgcolor: palette.surface, color: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.rule, boxShadow: "none" } }}>
+                        Edit Selected
+                      </Button>
+                      <Button size="small" variant="contained" startIcon={<DeleteIcon fontSize="small" />} onClick={() => setBulkDeleteConfirmOpen(true)} sx={{ bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C", boxShadow: "none" } }}>
+                        Move to Trash
+                      </Button>
+                    </>
                   ) : (
                     <>
                       <Button size="small" variant="contained" startIcon={<RestoreIcon fontSize="small" />} onClick={() => setBulkRestoreConfirmOpen(true)} sx={{ bgcolor: palette.sage, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#4A634A", boxShadow: "none" } }}>Restore</Button>
@@ -582,6 +624,73 @@ useEffect(() => {
               <Button disabled={isBulkHardDeleting} onClick={() => setBulkHardDeleteConfirmOpen(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
               <Button disabled={isBulkHardDeleting} variant="contained" onClick={handleBulkHardDelete} sx={{ borderRadius: 1.5, bgcolor: "#B3423A", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#8F332C" } }}>
                 {isBulkHardDeleting ? "Deleting..." : "Delete Permanently"}
+              </Button>
+            </Stack>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={bulkEditDialogOpen} onClose={() => !isBulkEditing && setBulkEditDialogOpen(false)} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
+          <DialogContent sx={{ p: 4 }}>
+            <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Bulk Edit {selectedIds.size} Events</Typography>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, mb: 3 }}>
+              Leave a field blank if you do not want to change it. Any changes made here will overwrite the existing values for all <Box component="span" sx={{ fontWeight: 700 }}>{selectedIds.size}</Box> selected events.
+            </Typography>
+
+            <Stack spacing={3}>
+              <Box>
+                <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 }}>Event Status</Typography>
+                <FormControl fullWidth sx={textFieldSx}>
+                  <Select value={bulkEditData.event_status} onChange={(e) => setBulkEditData({ ...bulkEditData, event_status: e.target.value })} displayEmpty>
+                    <MenuItem value=""><em>-- No Change --</em></MenuItem>
+                    <MenuItem value="Scheduled">Scheduled</MenuItem>
+                    <MenuItem value="Completed">Completed</MenuItem>
+                    <MenuItem value="Cancelled">Cancelled</MenuItem>
+                  </Select>
+                </FormControl>
+              </Box>
+
+              <Box>
+                <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 }}>Target Audience</Typography>
+                <FormControl fullWidth sx={textFieldSx}>
+                  <Select value={bulkEditData.target_audience} onChange={(e) => setBulkEditData({ ...bulkEditData, target_audience: e.target.value })} displayEmpty>
+                    <MenuItem value=""><em>-- No Change --</em></MenuItem>
+                    <MenuItem value="All">All</MenuItem>
+                    <MenuItem value="Youth">Youth</MenuItem>
+                    <MenuItem value="Staff">Staff</MenuItem>
+                    <MenuItem value="Elders">Elders</MenuItem>
+                    <MenuItem value="Volunteers">Volunteers</MenuItem>
+                  </Select>
+                </FormControl>
+              </Box>
+
+              <Box>
+                <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 }}>Service Types (Overwrites existing)</Typography>
+                <FormControl fullWidth sx={textFieldSx}>
+                  <Select
+                    multiple
+                    displayEmpty
+                    value={bulkEditData.service_type}
+                    onChange={(e) => setBulkEditData({ ...bulkEditData, service_type: typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value })}
+                    renderValue={(selected) => {
+                      if (selected.length === 0) return <em>-- No Change --</em>;
+                      return <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>{selected.map((v) => <Chip key={v} label={v} size="small" sx={{ bgcolor: palette.brassSoft, color: palette.brass, fontWeight: 600 }} />)}</Box>;
+                    }}
+                  >
+                    {SERVICE_TYPES.map((type) => (
+                      <MenuItem key={type} value={type}>
+                        <Checkbox checked={bulkEditData.service_type.indexOf(type) > -1} sx={{ color: palette.brass }} />
+                        <ListItemText primary={type} primaryTypographyProps={{ fontFamily: fontBody }} />
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              </Box>
+            </Stack>
+
+            <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 4 }}>
+              <Button disabled={isBulkEditing} onClick={() => setBulkEditDialogOpen(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+              <Button disabled={isBulkEditing} variant="contained" onClick={handleBulkEditSubmit} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass } }}>
+                {isBulkEditing ? "Saving..." : "Apply Changes"}
               </Button>
             </Stack>
           </DialogContent>
