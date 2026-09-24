@@ -173,8 +173,11 @@ function Events() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);   
   const [bulkEditDialogOpen, setBulkEditDialogOpen] = useState(false);
-  const [bulkEditData, setBulkEditData] = useState({ event_status: "", target_audience: "", service_type: [] });
-  const [isBulkEditing, setIsBulkEditing] = useState(false); 
+  const [bulkEditData, setBulkEditData] = useState({ event_status: "", target_audience: "", service_type: [], start_time: "", end_time: "" });
+  const [isBulkEditing, setIsBulkEditing] = useState(false);
+
+  const bulkStartTimeRef = useRef(null);
+  const bulkEndTimeRef = useRef(null);
 
   useEffect(() => { 
   if (viewMode === "active") {
@@ -254,9 +257,12 @@ useEffect(() => {
     setIsBulkEditing(true);
     try {
       // Only include fields that were actively changed in the dropdowns
+      // Only include fields that were actively changed in the dropdowns/inputs
       const payload = {};
       if (bulkEditData.event_status) payload.event_status = bulkEditData.event_status;
       if (bulkEditData.target_audience) payload.target_audience = bulkEditData.target_audience;
+      if (bulkEditData.start_time) payload.start_time = bulkEditData.start_time;
+      if (bulkEditData.end_time) payload.end_time = bulkEditData.end_time;
       if (bulkEditData.service_type.length > 0) payload.service_type = bulkEditData.service_type;
 
       if (Object.keys(payload).length === 0) {
@@ -272,7 +278,7 @@ useEffect(() => {
       setSelectedIds(new Set());
       setSelectMode(false);
       setBulkEditDialogOpen(false);
-      setBulkEditData({ event_status: "", target_audience: "", service_type: [] });
+      setBulkEditData({ event_status: "", target_audience: "", service_type: [], start_time: "", end_time: "" }); // Reset times here too
       
       setSnackbar({ open: true, message: `Successfully updated ${selectedIds.size} events.`, severity: "success" });
     } catch (error) {
@@ -638,6 +644,45 @@ useEffect(() => {
             </Typography>
 
             <Stack spacing={3}>
+
+              <Stack direction="row" spacing={2}>
+                <Box sx={{ flex: 1 }}>
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 }}>Start Time</Typography>
+                  <TextField 
+                    fullWidth type="time" inputRef={bulkStartTimeRef} 
+                    value={bulkEditData.start_time} 
+                    onChange={(e) => setBulkEditData({ ...bulkEditData, start_time: e.target.value })} 
+                    sx={textFieldSx} 
+                    InputProps={{
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <IconButton edge="end" onClick={() => bulkStartTimeRef.current?.showPicker()}>
+                            <AccessTimeIcon sx={{ color: palette.inkSoft }} />
+                          </IconButton>
+                        </InputAdornment>
+                      )
+                    }}
+                  />
+                </Box>
+                <Box sx={{ flex: 1 }}>
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 }}>End Time</Typography>
+                  <TextField 
+                    fullWidth type="time" inputRef={bulkEndTimeRef} 
+                    value={bulkEditData.end_time} 
+                    onChange={(e) => setBulkEditData({ ...bulkEditData, end_time: e.target.value })} 
+                    sx={textFieldSx} 
+                    InputProps={{
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <IconButton edge="end" onClick={() => bulkEndTimeRef.current?.showPicker()}>
+                            <AccessTimeIcon sx={{ color: palette.inkSoft }} />
+                          </IconButton>
+                        </InputAdornment>
+                      )
+                    }}
+                  />
+                </Box>
+              </Stack>
               <Box>
                 <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 }}>Event Status</Typography>
                 <FormControl fullWidth sx={textFieldSx}>
