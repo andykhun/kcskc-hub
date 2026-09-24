@@ -70,24 +70,9 @@ const handleExportCSV = async () => {
         document.body.appendChild(link); link.click(); document.body.removeChild(link);
     } catch (error) { alert("Failed to export events. Please check the console."); }
 };
-const fontDisplay = "'Source Serif 4', Georgia, serif";
-const fontBody = "'Inter', system-ui, sans-serif";
-const fontMono = "'IBM Plex Mono', 'Courier New', monospace";
 
 const locales = { "en-US": enUS };
 const localizer = dateFnsLocalizer({ format, parse, startOfWeek, getDay, locales });
-
-const sectionLabelSx = { fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: palette.inkSoft };
-const textFieldSx = { 
-  "& .MuiInputBase-input": 
-  { fontFamily: fontBody }, 
-  "& .MuiInputLabel-root": 
-  { fontFamily: fontBody }, 
-  "& .MuiOutlinedInput-notchedOutline": 
-  { borderColor: palette.rule }, 
-  "& .MuiOutlinedInput-root": 
-  { borderRadius: 1.5 }
-};
 
 const emptyFormData = { event_name: "", location_place: "", event_date: "", start_time: "", end_time: "", event_status: "", target_audience: "All", service_type: [] };
 const SERVICE_TYPES = [ "Phone Call / Text Message", "Interpretation", "Transportation", "Survey", "Other Food Access", "In Home Support", "Health and Wellness", "Education and Personal Growth", "Cultural and Celebratory", "Service Connections", "Received Information", "Recreation and Socialization" ];
@@ -103,12 +88,6 @@ function getRecurringDates(startDateStr, endDateStr, selectedDaysOfWeek) {
   }
   return dates;
 }
-
-function serviceTypeColor(type) { const colors = { "Phone Call / Text Message": "#4A90E2", "Interpretation": "#9B59B6", "Transportation": "#E67E22", "Survey": palette.inkSoft, "Other Food Access": "#E74C3C", "In Home Support": palette.sage, "Health and Wellness": "#27AE60", "Education and Personal Growth": palette.brass, "Cultural and Celebratory": "#F1C40F", "Service Connections": "#34495E", "Received Information": "#95A5A6", "Recreation and Socialization": "#16A085"}; return colors[type] || palette.inkSoft; }
-function statusColor(status) { return status === "Cancelled" ? "#B3423A" : status === "Completed" ? palette.inkSoft : palette.sage; }
-function personTypeColor(type) { const colors = { "Staff": palette.ink, "Volunteer": palette.sage, "Youth": palette.brass, "Elder": "#7A5C8F" }; return colors[type] || palette.inkSoft; }
-function audienceColor(audience) { const colors = { "Youth": palette.brass, "Staff": palette.ink, "Elders": "#7A5C8F", "Volunteers": palette.sage, "All": "#4A90E2" }; return colors[audience] || palette.inkSoft; }
-function formatTime(timeStr) { return timeStr ? new Date(`1970-01-01T${timeStr}`).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : ""; }
 
 function formatLocalDisplayDate(dbDateString) {
   if (!dbDateString) return "";
@@ -133,6 +112,28 @@ function DebouncedSearchInput({ searchTerm, setSearchTerm, sx }) {
 function Events() {
   const { palette } = useSettings();
   const navigate = useNavigate();
+
+  const fontDisplay = "'Source Serif 4', Georgia, serif";
+  const fontBody = "'Inter', system-ui, sans-serif";
+  const fontMono = "'IBM Plex Mono', 'Courier New', monospace";
+
+  const sectionLabelSx = { fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: palette.inkSoft };
+  const textFieldSx = { 
+    "& .MuiInputBase-input": 
+    { fontFamily: fontBody }, 
+    "& .MuiInputLabel-root": 
+    { fontFamily: fontBody }, 
+    "& .MuiOutlinedInput-notchedOutline": 
+    { borderColor: palette.rule }, 
+    "& .MuiOutlinedInput-root": 
+    { borderRadius: 1.5 }
+  };
+
+  function serviceTypeColor(type) { const colors = { "Phone Call / Text Message": "#4A90E2", "Interpretation": "#9B59B6", "Transportation": "#E67E22", "Survey": palette.inkSoft, "Other Food Access": "#E74C3C", "In Home Support": palette.sage, "Health and Wellness": "#27AE60", "Education and Personal Growth": palette.brass, "Cultural and Celebratory": "#F1C40F", "Service Connections": "#34495E", "Received Information": "#95A5A6", "Recreation and Socialization": "#16A085"}; return colors[type] || palette.inkSoft; }
+  function statusColor(status) { return status === "Cancelled" ? "#B3423A" : status === "Completed" ? palette.inkSoft : palette.sage; }
+  function personTypeColor(type) { const colors = { "Staff": palette.ink, "Volunteer": palette.sage, "Youth": palette.brass, "Elder": "#7A5C8F" }; return colors[type] || palette.inkSoft; }
+  function audienceColor(audience) { const colors = { "Youth": palette.brass, "Staff": palette.ink, "Elders": "#7A5C8F", "Volunteers": palette.sage, "All": "#4A90E2" }; return colors[audience] || palette.inkSoft; }
+  function formatTime(timeStr) { return timeStr ? new Date(`1970-01-01T${timeStr}`).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : ""; }
   const [events, setEvents] = useState([]);
   const [deletedEvents, setDeletedEvents] = useState([]); 
   const [isLoading, setIsLoading] = useState(true);

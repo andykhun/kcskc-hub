@@ -7,7 +7,6 @@ const fontDisplay = "'Source Serif 4', Georgia, serif";
 const fontBody = "'Inter', system-ui, sans-serif";
 
 function Settings() {
-const { palette } = useSettings();
   const { isDarkMode, setIsDarkMode, textSize, setTextSize, palette } = useSettings();
 
   const sectionLabelSx = { fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: palette.inkSoft };

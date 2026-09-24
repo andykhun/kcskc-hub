@@ -32,10 +32,6 @@ import {
   getRecentActivity,
 } from "../services/dashboardService";
 
-const fontDisplay = "'Source Serif 4', Georgia, serif";
-const fontBody = "'Inter', system-ui, sans-serif";
-const fontMono = "'IBM Plex Mono', 'Courier New', monospace";
-
 function StatCard({ label, value, icon, accent }) {
   return (
     <Card
@@ -130,6 +126,10 @@ function formatLocalDisplayDate(dbDateString) {
 function Dashboard() {
   const { palette } = useSettings();
   const navigate = useNavigate();
+
+  const fontDisplay = "'Source Serif 4', Georgia, serif";
+  const fontBody = "'Inter', system-ui, sans-serif";
+  const fontMono = "'IBM Plex Mono', 'Courier New', monospace";
 
   const [upcomingEvents, setUpcomingEvents] = useState([]);
   const [todayAttendance, setTodayAttendance] = useState(0);

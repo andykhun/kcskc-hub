@@ -7,13 +7,12 @@ import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import logo from "../assets/logo.png";
 import { useSettings } from "../contexts/SettingsContext";
 
-
-const fontDisplay = "'Source Serif 4', Georgia, serif";
-const fontBody = "'Inter', system-ui, sans-serif";
-
 function Login() {
   const { palette } = useSettings();
   const navigate = useNavigate();
+
+  const fontDisplay = "'Source Serif 4', Georgia, serif";
+  const fontBody = "'Inter', system-ui, sans-serif";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [twoFactorToken, setTwoFactorToken] = useState("");

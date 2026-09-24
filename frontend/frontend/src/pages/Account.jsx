@@ -10,12 +10,12 @@ import {
 import SecurityIcon from "@mui/icons-material/Security";
 import { useSettings } from "../contexts/SettingsContext";
 
-const fontDisplay = "'Source Serif 4', Georgia, serif";
-const fontBody = "'Inter', system-ui, sans-serif";
-
 function Account() {
   const { palette } = useSettings();
   const [account, setAccount] = useState(null);
+
+  const fontDisplay = "'Source Serif 4', Georgia, serif";
+  const fontBody = "'Inter', system-ui, sans-serif";
 
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
