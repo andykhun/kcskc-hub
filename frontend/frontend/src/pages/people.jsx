@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { 
   getPeople, createPerson, updatePerson, deletePerson, 
@@ -894,6 +894,7 @@ function FastTextField({ value, onChange, name, ...props }) {
 function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar, palette, fontBody, fontDisplay, sectionLabelSx, textFieldSx }) {
   const [formData, setFormData] = useState(emptyFormData);
   const [errors, setErrors] = useState({});
+  const dobRef = useRef(null);
 
   useEffect(() => {
     if (open) {
@@ -962,10 +963,42 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
             <Grid item xs={12} sm={6}><FastTextField fullWidth label="Phone" type="tel" name="phone_number" value={formData.phone_number} onChange={handleChange} sx={textFieldSx} /></Grid>
             
             <Grid item xs={12} sm={4}>
-              <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, color: palette.inkSoft, mb: 0.5, ml: 0.5 }}>
+              <Typography sx={{ 
+                fontFamily: 
+                fontBody, 
+                fontSize: 12, 
+                fontWeight: 600, 
+                color: palette.inkSoft, 
+                mb: 0.5, 
+                ml: 0.5 }}>
               Date of Birth
             </Typography>
-            <TextField fullWidth type="date" name="date_of_birth" value={formData.date_of_birth} onChange={handleChange} sx={textFieldSx} />
+            <TextField 
+            fullWidth type="date" 
+            name="date_of_birth" 
+            inputRef={dobRef}
+            value={formData.date_of_birth} 
+            onChange={handleChange} 
+            sx={textFieldSx}
+            InputLabelProps={{ shrink: true }} // Ensures the label doesn't overlap the typed text
+            InputProps={{
+              endAdornment: (
+                <InputAdornment position="end">
+                  <IconButton 
+                    edge="end" 
+                    onClick={() => {
+                      // Safely forces the mobile calendar wheel to pop up
+                      if (dobRef.current && dobRef.current.showPicker) {
+                        dobRef.current.showPicker();
+                      }
+                    }}
+                  >
+                    <CalendarMonthIcon sx={{ color: palette.inkSoft }} />
+                  </IconButton>
+                </InputAdornment>
+              )
+            }} 
+            />
           </Grid>
             
             <Grid item xs={12} sm={4}>
