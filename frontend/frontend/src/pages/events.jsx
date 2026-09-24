@@ -138,9 +138,6 @@ function Events() {
   const [isLoading, setIsLoading] = useState(true);
   const [viewMode, setViewMode] = useState("active"); 
   const [displayMode, setDisplayMode] = useState("list"); 
-
-  const startTimeRef = useRef(null);
-  const endTimeRef = useRef(null);
   
   const [showForm, setShowForm] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
@@ -863,11 +860,14 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
   const [recurrenceEndDate, setRecurrenceEndDate] = useState("");
   const [frequentNames, setFrequentNames] = useState([]);
   const [frequentLocations, setFrequentLocations] = useState([]);
-    const [showScopeChoice, setShowScopeChoice] = useState(false);
+  const [showScopeChoice, setShowScopeChoice] = useState(false);
   const [isBulkSaving, setIsBulkSaving] = useState(false);
   const [relatedEvents, setRelatedEvents] = useState([]);
   const [selectedRelatedIds, setSelectedRelatedIds] = useState(new Set());
   const [isLoadingRelated, setIsLoadingRelated] = useState(false);
+
+  const startTimeRef = useRef(null);
+  const endTimeRef = useRef(null);
 
     useEffect(() => {
     if (open) {
