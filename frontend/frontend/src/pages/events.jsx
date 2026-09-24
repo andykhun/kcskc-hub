@@ -138,6 +138,9 @@ function Events() {
   const [isLoading, setIsLoading] = useState(true);
   const [viewMode, setViewMode] = useState("active"); 
   const [displayMode, setDisplayMode] = useState("list"); 
+
+  const startTimeRef = useRef(null);
+  const endTimeRef = useRef(null);
   
   const [showForm, setShowForm] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
@@ -175,9 +178,6 @@ function Events() {
   const [bulkEditDialogOpen, setBulkEditDialogOpen] = useState(false);
   const [bulkEditData, setBulkEditData] = useState({ event_status: "", target_audience: "", service_type: [] });
   const [isBulkEditing, setIsBulkEditing] = useState(false); 
-
-  const startTimeRef = useRef(null);
-  const endTimeRef = useRef(null);
 
   useEffect(() => { 
   if (viewMode === "active") {
