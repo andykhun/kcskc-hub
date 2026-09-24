@@ -44,7 +44,7 @@ function NavigationBar() {
     { label: "Attendance", path: "/attendance", icon: <QrCodeScannerIcon /> },
     { label: "Reports", path: "/reports", icon: <AssessmentIcon /> },
     { label: "Account", path: "/Account", icon: <ManageAccountsIcon/>},
-    { label: "Settings", path: "/settings", icon: <SettingsIcon /> }
+    // { label: "Settings", path: "/settings", icon: <SettingsIcon /> }
   ];
 
   if (userRole === "admin") {
