@@ -378,6 +378,7 @@ function Attendance() {
   );
 
     async function loadEvents() {
+      setIsLoadingEvents(true);
       try {
         // Pass an empty string "" instead of eventSearch
         const data = await getEvents(1, 3000, "", eventFilter, audienceFilter);
@@ -386,6 +387,8 @@ function Attendance() {
       } catch (error) {
         console.error("Failed to load events", error);
         setEvents([]);
+      } finally {
+        setIsLoadingEvents(false);
       }
     }
 
@@ -405,8 +408,16 @@ function Attendance() {
       setAttendance([]);
       return;
     }
-    const data = await getAttendanceByEvent(selectedEvent);
-    setAttendance(data);
+    setIsLoadingAttendance(true);
+    try {
+      const data = await getAttendanceByEvent(selectedEvent);
+      setAttendance(data);
+    } catch (error) {
+      console.error("Failed to load attendance", error);
+      setAttendance([]);
+    } finally {
+      setIsLoadingAttendance(false);
+    }
   }
 
     useEffect(() => { loadAttendance(); }, [selectedEvent]);
@@ -466,6 +477,8 @@ function Attendance() {
 
   const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [isLoadingEvents, setIsLoadingEvents] = useState(false);
+  const [isLoadingAttendance, setIsLoadingAttendance] = useState(false);
 
   // Debounced server-side search so we search the WHOLE database,
   // not just whatever page of `people` happens to be loaded locally.
@@ -739,16 +752,17 @@ function Attendance() {
           <CardContent sx={{ p: 3 }}>
             <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Select Event</Typography>
             <Autocomplete
-              disablePortal
-              fullWidth
-              options={filteredEvents}
-              getOptionLabel={(option) => `${option.event_name} — ${formatLocalDisplayDate(option.event_date)}`}
-              isOptionEqualToValue={(option, value) => option.event_id === value.event_id}
-              value={filteredEvents.find(e => e.event_id === selectedEvent) || null}
-              onChange={(event, newValue) => {
-                setSelectedEvent(newValue ? newValue.event_id : "");
-              }}
-              renderOption={(props, option) => (
+                disablePortal
+                fullWidth
+                loading={isLoadingEvents}
+                options={filteredEvents}
+                getOptionLabel={(option) => `${option.event_name} — ${formatLocalDisplayDate(option.event_date)}`}
+                isOptionEqualToValue={(option, value) => option.event_id === value.event_id}
+                value={filteredEvents.find(e => e.event_id === selectedEvent) || null}
+                onChange={(event, newValue) => {
+                  setSelectedEvent(newValue ? newValue.event_id : "");
+                }}
+                renderOption={(props, option) => (
                 <li {...props} key={option.event_id}>
                   <Stack direction="row" alignItems="center" spacing={1.5}>
                     <Box>{option.event_name} — <Box component="span" sx={{ fontFamily: fontMono, ml: 0.5 }}>{formatLocalDisplayDate(option.event_date)}</Box></Box>
@@ -1038,12 +1052,16 @@ function Attendance() {
         )}
 
         <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
-          <CardContent sx={{ p: 3 }}>
-            <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Live Attendance</Typography>
+        <CardContent sx={{ p: 3 }}>
+          <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Live Attendance</Typography>
 
-            {attendance.length === 0 ? (
-              <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14 }}>No one checked in yet.</Typography>
-            ) : (
+          {isLoadingAttendance ? (
+            <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
+              <CircularProgress sx={{ color: palette.brass }} size={28} />
+            </Box>
+          ) : attendance.length === 0 ? (
+            <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14 }}>No one checked in yet.</Typography>
+          ) : (
               <Stack divider={<Divider sx={{ borderColor: palette.rule }} />} sx={{ mt: 1 }}>
                 {attendance.map((record) => (
                   <Stack key={record.attendance_id} direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ py: 1.5 }}>
