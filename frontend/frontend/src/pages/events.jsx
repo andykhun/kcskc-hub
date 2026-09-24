@@ -464,7 +464,15 @@ useEffect(() => {
         </Box>
 
         {selectMode && selectedIds.size > 0 && (
-          <Card sx={{ mb: 2, borderRadius: 2, bgcolor: palette.ink, boxShadow: "none" }}>
+          <Card sx={{ 
+            mb: 2, 
+            borderRadius: 2, 
+            bgcolor: palette.ink, 
+            position: "sticky", 
+            top: 16, 
+            zIndex: 1100, 
+            boxShadow: "0px 12px 24px rgba(0,0,0,0.3)"
+            }}>
             <CardContent sx={{ py: 1.5, px: 2.5, "&:last-child": { pb: 1.5 } }}>
               <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5}>
                 <Typography sx={{ fontFamily: fontBody, fontSize: 14, fontWeight: 600, color: "#fff" }}>{selectedIds.size} {selectedIds.size === 1 ? "event" : "events"} selected</Typography>
