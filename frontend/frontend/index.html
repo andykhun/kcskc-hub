@@ -32,16 +32,9 @@
       cursor: pointer;
     }
 
-    /* TIME: Only cover the right side, leaving the left open for typing */
+    /* TIME: Completely hide the default browser icon */
     input[type="time"]::-webkit-calendar-picker-indicator {
-      position: absolute;
-      right: 0;
-      top: 0;
-      bottom: 0;
-      width: 50px;
-      height: 100%;
-      opacity: 0;
-      cursor: pointer;
+      display: none;
     }
   </style>
 </html>

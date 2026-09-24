@@ -30,7 +30,7 @@ import {
   Box, Card, CardContent, Typography, Button, IconButton, TextField,
   Select, MenuItem, FormControl, InputLabel, Stack, Divider, Chip, Grid,
   Dialog, DialogContent, InputAdornment, ToggleButton, ToggleButtonGroup, Checkbox, ListItemText,
-  FormControlLabel, Switch, Snackbar, Alert, CircularProgress, Pagination, Autocomplete
+  FormControlLabel, Switch, Snackbar, Alert, CircularProgress, Pagination, Autocomplete, AccessTimeIcon
 } from "@mui/material";
 
 import { Calendar, dateFnsLocalizer } from "react-big-calendar";
@@ -174,6 +174,9 @@ function Events() {
   const [bulkEditDialogOpen, setBulkEditDialogOpen] = useState(false);
   const [bulkEditData, setBulkEditData] = useState({ event_status: "", target_audience: "", service_type: [] });
   const [isBulkEditing, setIsBulkEditing] = useState(false); 
+
+  const startTimeRef = useRef(null);
+  const endTimeRef = useRef(null);
 
   useEffect(() => { 
   if (viewMode === "active") {
@@ -1023,12 +1026,62 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
             
             <Grid item xs={12} sm={4}>
               <Typography sx={formLabelSx}>Start Time *</Typography>
-              <TextField required fullWidth type="time" name="start_time" value={formData.start_time} onChange={handleChange} error={!!errors.start_time} sx={textFieldSx} />
+              <TextField 
+              required fullWidth type="time" 
+              inputRef={startTimeRef}
+              name="start_time" 
+              value={formData.start_time} 
+              onChange={handleChange} 
+              error={!!errors.start_time} 
+              sx={textFieldSx} 
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton 
+                      edge="end" 
+                      onClick={() => {
+                        // This safely forces the mobile time wheel to pop up
+                        if (startTimeRef.current && startTimeRef.current.showPicker) {
+                          startTimeRef.current.showPicker();
+                        }
+                      }}
+                    >
+                      <AccessTimeIcon sx={{ color: palette.inkSoft }} />
+                    </IconButton>
+                  </InputAdornment>
+                )
+              }}
+              />
             </Grid>
             
             <Grid item xs={12} sm={4}>
               <Typography sx={formLabelSx}>End Time *</Typography>
-              <TextField required fullWidth type="time" name="end_time" value={formData.end_time} onChange={handleChange} error={!!errors.end_time} sx={textFieldSx} />
+              <TextField 
+              required fullWidth type="time" 
+              inputRef={startTimeRef}
+              name="end_time" 
+              value={formData.end_time} 
+              onChange={handleChange} 
+              error={!!errors.end_time} 
+              sx={textFieldSx} 
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton 
+                      edge="end" 
+                      onClick={() => {
+                        // This safely forces the mobile time wheel to pop up
+                        if (startTimeRef.current && startTimeRef.current.showPicker) {
+                          startTimeRef.current.showPicker();
+                        }
+                      }}
+                    >
+                      <AccessTimeIcon sx={{ color: palette.inkSoft }} />
+                    </IconButton>
+                  </InputAdornment>
+                )
+              }}
+              />
             </Grid>
             
             <Grid item xs={12} sm={6}>
