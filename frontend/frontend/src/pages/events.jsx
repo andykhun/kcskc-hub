@@ -70,8 +70,6 @@ const handleExportCSV = async () => {
         document.body.appendChild(link); link.click(); document.body.removeChild(link);
     } catch (error) { alert("Failed to export events. Please check the console."); }
 };
-
-const { palette } = useSettings();
 const fontDisplay = "'Source Serif 4', Georgia, serif";
 const fontBody = "'Inter', system-ui, sans-serif";
 const fontMono = "'IBM Plex Mono', 'Courier New', monospace";
@@ -133,6 +131,7 @@ function DebouncedSearchInput({ searchTerm, setSearchTerm, sx }) {
 }
 
 function Events() {
+  const { palette } = useSettings();
   const navigate = useNavigate();
   const [events, setEvents] = useState([]);
   const [deletedEvents, setDeletedEvents] = useState([]); 

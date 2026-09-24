@@ -10,11 +10,11 @@ import {
 import SecurityIcon from "@mui/icons-material/Security";
 import { useSettings } from "../contexts/SettingsContext";
 
-const { palette } = useSettings();
 const fontDisplay = "'Source Serif 4', Georgia, serif";
 const fontBody = "'Inter', system-ui, sans-serif";
 
 function Account() {
+  const { palette } = useSettings();
   const [account, setAccount] = useState(null);
 
   const [username, setUsername] = useState("");

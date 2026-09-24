@@ -13,12 +13,11 @@ import SecurityIcon from '@mui/icons-material/Security';
 import RestoreIcon from '@mui/icons-material/Restore';
 import { useSettings } from "../contexts/SettingsContext";
 
-const { palette } = useSettings();
-
 const fontDisplay = "'Source Serif 4', Georgia, serif";
 const fontBody = "'Inter', system-ui, sans-serif";
 
 function Users() {
+  const { palette } = useSettings();
   const [users, setUsers] = useState([]);
   const [deletedUsers, setDeletedUsers] = useState([]); 
   const [viewMode, setViewMode] = useState("active"); 

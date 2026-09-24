@@ -34,8 +34,6 @@ import {
   Snackbar, Alert, Autocomplete, CircularProgress, Fab
 } from "@mui/material";
 
-const { palette } = useSettings();
-
 const fontDisplay = "'Source Serif 4', Georgia, serif";
 const fontBody = "'Inter', system-ui, sans-serif";
 const fontMono = "'IBM Plex Mono', 'Courier New', monospace";
@@ -88,6 +86,7 @@ function PermissionSlipStatus({ dateOfBirth, permissionSlip }) {
 }
 
 function Attendance() {
+  const { palette } = useSettings();
   const navigate = useNavigate();
   const location = useLocation();
 
