@@ -17,21 +17,11 @@ import AssessmentIcon from "@mui/icons-material/Assessment";
 import api from "../services/api";
 import SettingsIcon from "@mui/icons-material/Settings";
 
-const palette = {
-  ink: "#1E2430",
-  inkSoft: "#4A5164",
-  paper: "#F6F4EF",
-  surface: "#FFFFFF",
-  brass: "#B8843D",
-  brassSoft: "#EFE2CC",
-  sage: "#5C7C5C",
-  rule: "#E3DFD5",
-};
-
-const fontBody = "'Inter', system-ui, sans-serif";
 
 function NavigationBar() {
+  const { palette } = useSettings();
   const navigate = useNavigate();
+  const fontBody = "'Inter', system-ui, sans-serif";
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
