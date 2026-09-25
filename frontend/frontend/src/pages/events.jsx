@@ -7,6 +7,8 @@ import {
 } from "../services/eventService";
 import { getAttendanceByEvent, deleteAttendance } from "../services/attendanceService";
 
+import { eventMemory } from "../utils/filterMemory";
+
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import EventIcon from "@mui/icons-material/Event";
 import EditIcon from "@mui/icons-material/Edit";
@@ -136,17 +138,17 @@ function Events() {
   const [events, setEvents] = useState([]);
   const [deletedEvents, setDeletedEvents] = useState([]); 
   const [isLoading, setIsLoading] = useState(true);
-  const [viewMode, setViewMode] = useState("active"); 
+  const [viewMode, setViewMode] = useState(eventMemory.viewMode);
   const [displayMode, setDisplayMode] = useState("list"); 
   
   const [showForm, setShowForm] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
   const [detailsEvent, setDetailsEvent] = useState(null);
   
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [audienceFilter, setAudienceFilter] = useState("Any");
-  const [serviceTypeFilter, setServiceTypeFilter] = useState("All"); 
-  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState(eventMemory.statusFilter);
+  const [audienceFilter, setAudienceFilter] = useState(eventMemory.audienceFilter);
+  const [serviceTypeFilter, setServiceTypeFilter] = useState(eventMemory.serviceTypeFilter);
+  const [searchTerm, setSearchTerm] = useState(eventMemory.searchTerm);
   
   const [deleteTarget, setDeleteTarget] = useState(null); 
   const [hardDeleteTarget, setHardDeleteTarget] = useState(null); 
@@ -186,6 +188,14 @@ function Events() {
     loadDeletedEvents();
   }
 }, [page, searchTerm, statusFilter, audienceFilter, serviceTypeFilter, viewMode]);
+
+useEffect(() => {
+    eventMemory.viewMode = viewMode;
+    eventMemory.statusFilter = statusFilter;
+    eventMemory.audienceFilter = audienceFilter;
+    eventMemory.serviceTypeFilter = serviceTypeFilter;
+    eventMemory.searchTerm = searchTerm;
+  }, [viewMode, statusFilter, audienceFilter, serviceTypeFilter, searchTerm]);
 
 // Reset to Page 1 when any filter changes
 useEffect(() => {

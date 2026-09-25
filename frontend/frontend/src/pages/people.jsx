@@ -4,6 +4,7 @@ import {
   getPeople, createPerson, updatePerson, deletePerson, 
   bulkImportPeople, bulkDeletePeople, getDeletedPeople, restorePerson, hardDeletePerson, bulkRestorePeople, bulkHardDeletePeople 
 } from "../services/peopleService";
+import { peopleMemory } from "../utils/filterMemory";
 import { FormControlLabel, Switch, Checkbox } from "@mui/material";
 import { useSettings } from "../contexts/SettingsContext";
 import api from "../services/api";
@@ -225,16 +226,16 @@ export default function People() {
   const [people, setPeople] = useState([]);
   const [deletedPeople, setDeletedPeople] = useState([]); 
   const [isLoading, setIsLoading] = useState(true);
-  const [viewMode, setViewMode] = useState("active"); 
+  const [viewMode, setViewMode] = useState(peopleMemory.viewMode); 
   
   const [selectedPerson, setSelectedPerson] = useState(null); 
   const [detailsPerson, setDetailsPerson] = useState(null); 
   const [showForm, setShowForm] = useState(false);
   const [editingPerson, setEditingPerson] = useState(null);
   
-  const [personTypeFilter, setPersonTypeFilter] = useState("All");
+  const [personTypeFilter, setPersonTypeFilter] = useState(peopleMemory.personTypeFilter);
   const [deleteTarget, setDeleteTarget] = useState(null); 
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchTerm, setSearchTerm] = useState(peopleMemory.searchTerm);
 
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState(new Set());
@@ -262,6 +263,12 @@ export default function People() {
         setSnackbar({ open: true, message: "Failed to permanently delete person.", severity: "error" });
     }
   }
+
+  useEffect(() => {
+    peopleMemory.viewMode = viewMode;
+    peopleMemory.personTypeFilter = personTypeFilter;
+    peopleMemory.searchTerm = searchTerm;
+  }, [viewMode, personTypeFilter, searchTerm]);
 
   useEffect(() => { 
     if (viewMode === "active") {
