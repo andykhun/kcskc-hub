@@ -95,7 +95,10 @@ function Attendance() {
   const location = useLocation();
 
   const [events, setEvents] = useState([]);
-  const [selectedEvent, setSelectedEvent] = useState(location.state?.preselectedEventId || "");
+  const [selectedEvent, setSelectedEvent] = useState(() => {
+  if (location.state?.preselectedEventId) return location.state.preselectedEventId;
+    return sessionStorage.getItem("activeCheckInEvent") || "";
+  });
   const [scannedPerson, setScannedPerson] = useState(null);
   const [scannerStarted, setScannerStarted] = useState(false);
 
@@ -114,6 +117,14 @@ function Attendance() {
         }
       }
     };
+
+    useEffect(() => {
+      if (selectedEvent) {
+        sessionStorage.setItem("activeCheckInEvent", selectedEvent);
+      } else {
+        sessionStorage.removeItem("activeCheckInEvent");
+      }
+    }, [selectedEvent]);
 
     const releaseWakeLock = async () => {
       if (wakeLockRef.current !== null) {
