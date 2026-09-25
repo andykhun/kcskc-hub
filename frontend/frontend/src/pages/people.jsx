@@ -4,7 +4,7 @@ import {
   getPeople, createPerson, updatePerson, deletePerson, 
   bulkImportPeople, bulkDeletePeople, getDeletedPeople, restorePerson, hardDeletePerson, bulkRestorePeople, bulkHardDeletePeople 
 } from "../services/peopleService";
-import { peopleMemory } from "../utils/filterMemory";
+import { peopleMemory } from "../services/filterMemory";
 import { FormControlLabel, Switch, Checkbox } from "@mui/material";
 import { useSettings } from "../contexts/SettingsContext";
 import api from "../services/api";

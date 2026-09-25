@@ -7,7 +7,7 @@ import {
 } from "../services/eventService";
 import { getAttendanceByEvent, deleteAttendance } from "../services/attendanceService";
 
-import { eventMemory } from "../utils/filterMemory";
+import { eventMemory } from "../services/filterMemory";
 
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import EventIcon from "@mui/icons-material/Event";

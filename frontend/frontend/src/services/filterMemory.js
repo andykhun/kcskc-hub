@@ -1,4 +1,3 @@
-// src/utils/filterMemory.js
 export const peopleMemory = {
   viewMode: "active",
   personTypeFilter: "All",
