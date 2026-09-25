@@ -549,8 +549,8 @@ useEffect(() => {
                     const isSelected = selectedIds.has(event.event_id);
                     return (
                       <Stack key={event.event_id} direction="row" alignItems="center" justifyContent="space-between" gap={1.5} onClick={() => selectMode ? toggleSelected(event.event_id) : (viewMode === "active" ? setDetailsEvent(event) : null)} sx={{ py: 2, px: isSelected ? 1.5 : 0, cursor: selectMode || viewMode === "active" ? "pointer" : "default", bgcolor: isSelected ? palette.brassSoft + "80" : "transparent", borderRadius: 1.5, transition: "all 0.2s ease", "&:hover .event-name": { color: selectMode || viewMode === "active" ? palette.brass : palette.ink }, flexWrap: "wrap"}}>
-  <Stack direction="row" alignItems="center" spacing={1.5} sx={{ minWidth: 0, flex: "1 1 auto" }}>
-  {selectMode && <Checkbox checked={isSelected} onChange={() => toggleSelected(event.event_id)} onClick={(e) => e.stopPropagation()} sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass }, p: 0 }} />}
+                      <Stack direction="row" alignItems="center" spacing={1.5} sx={{ minWidth: 0, flex: "1 1 auto" }}>
+                      {selectMode && <Checkbox checked={isSelected} onChange={() => toggleSelected(event.event_id)} onClick={(e) => e.stopPropagation()} sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass }, p: 0 }} />}
                         <Box sx={{ opacity: viewMode === "trash" ? 0.6 : 1, minWidth: 0, flex: 1 }}>
                             <Stack direction="row" alignItems="center" sx={{ flexWrap: "wrap", gap: 1, minWidth: 0 }}>
                               <Typography className="event-name" sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 18, color: palette.ink, transition: "color 0.15s" }}>{event.event_name}</Typography>

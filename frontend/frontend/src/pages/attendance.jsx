@@ -518,20 +518,47 @@ function Attendance() {
       return;
     }
     setManualCheckInId(person.person_id);
+
+    // 1. OPTIMISTIC UI: Create a temporary record instantly
+    const tempId = `temp-${Date.now()}`;
+    const optimisticRecord = {
+      attendance_id: tempId,
+      first_name: person.first_name,
+      last_name: person.last_name,
+      person_type: person.person_type,
+      date_of_birth: person.date_of_birth,
+      permission_slip: person.permission_slip,
+      qr_token: person.qr_token,
+      person_id: person.person_id,
+      check_in_time: new Date().toISOString(),
+      additional_services: []
+    };
+
+    // 2. Instantly update UI and clear the search bar so they can keep typing!
+    setAttendance(prev => [optimisticRecord, ...prev]);
+    setPersonSearch("");
+    setScanMessage("✅ Checked in successfully");
+    setScanError(false);
+    setScannedPerson(person);
+    
+    setTimeout(() => { setScanMessage(""); }, 3000);
+    setTimeout(() => { setScannedPerson(null); }, 3000);
+
     try {
+      // 3. Fire real request in background
       await createAttendance(person.qr_token, selectedEvent);
-      setScanMessage("✅ Checked in successfully");
-      setScanError(false);
-      setTimeout(() => { setScanMessage(""); }, 3000);
-      setScannedPerson(person);
-      await loadAttendance();
-      setPersonSearch("");
-      setTimeout(() => { setScannedPerson(null); }, 3000);
+      // 4. Quietly refresh to replace tempId with real database ID
+      loadAttendance();
     } catch (error) {
-        if (error.response?.status === 409) {
-            setScanMessage("Already checked in.");
-            setScanError(true);
-        }
+      // 5. THE ROLLBACK: If it failed, silently remove the fake record and show error
+      setAttendance(prev => prev.filter(record => record.attendance_id !== tempId));
+      if (error.response?.status === 409) {
+        setScanMessage("Already checked in.");
+      } else {
+        setScanMessage("Failed to check in.");
+      }
+      setScanError(true);
+      setScannedPerson(null); // Hide the success popup
     } finally {
       setManualCheckInId(null);
     }
@@ -556,28 +583,41 @@ function Attendance() {
   }
 
  const handleScan = async (detectedCodes) => {
-  if (processingRef.current || !detectedCodes || detectedCodes.length === 0) return;
-  
-  const decodedText = detectedCodes[0].rawValue;
-  if (!decodedText) return;
-  
-  // Lock the scanner immediately
-  processingRef.current = true;
-  setScanLock(true);
-  setScanError(false); 
-  setScanMessage("");  
+    if (processingRef.current || !detectedCodes || detectedCodes.length === 0) return;
+    
+    const decodedText = detectedCodes[0].rawValue;
+    if (!decodedText) return;
+    
+    processingRef.current = true;
+    setScanLock(true);
+    setScanError(false);  
+    setScanMessage("");  
 
-  // Double-pulse vibration for a satisfying 'success' feel
-  if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+    if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+
+    // OPTIMISTIC UI: Try to find them in our local memory instantly
+    const localPerson = people.find(p => p.qr_token === decodedText);
+    const tempId = `temp-${Date.now()}`;
+
+    if (localPerson) {
+       const optimisticRecord = {
+         ...localPerson,
+         attendance_id: tempId,
+         check_in_time: new Date().toISOString(),
+         additional_services: []
+       };
+       // Instantly drop them in the list and pop up their badge!
+       setAttendance(prev => [optimisticRecord, ...prev]);
+       setScannedPerson(localPerson);
+       setScanMessage("✅ Checked in successfully");
+    }
 
     if (!navigator.onLine) {
       try {
-        console.warn("Offline detected. Storing scan locally.");
         await addScanToQueue(decodedText, selectedEvent);
-        setScanMessage("📶 Offline: Scan saved to phone");
-        setScanError(false);
+        if (!localPerson) setScanMessage("📶 Offline: Scan saved to phone");
       } catch (queueError) {
-        console.error("Failed to save to offline queue:", queueError);
+        if (localPerson) setAttendance(prev => prev.filter(r => r.attendance_id !== tempId)); // Rollback
         setScanMessage("❌ Failed to save scan offline");
         setScanError(true);
       } finally {
@@ -587,24 +627,29 @@ function Attendance() {
       return;
     }
 
-    // Otherwise, we are online try the live server call as normal
+    // Online Mode
     try {
       await api.post('/attendance/scan', { qr_token: decodedText, event_id: selectedEvent });
       
-      const person = await getPersonByQR(decodedText);
-      setScannedPerson(person);
-      setScanMessage("✅ Checked in successfully");
+      // If they were a brand new person synced from elsewhere and not in our local memory yet
+      if (!localPerson) {
+        const person = await getPersonByQR(decodedText);
+        setScannedPerson(person);
+        setScanMessage("✅ Checked in successfully");
+      }
+      
       setScanError(false);
-      await loadAttendance();
-
+      loadAttendance(); // Refresh to get real DB IDs
     } catch (error) {
+      if (localPerson) setAttendance(prev => prev.filter(r => r.attendance_id !== tempId)); // Rollback
+      
       if (error.response?.status === 409) {
         setScanMessage("⚠️ Already checked in");
-        setScanError(true);
       } else {
         setScanMessage("❌ Unable to check in");
-        setScanError(true);
       }
+      setScanError(true);
+      setScannedPerson(null);
     } finally {
       setTimeout(() => { setScannedPerson(null); setScanMessage(""); }, 3000);
       setTimeout(() => { processingRef.current = false; setScanLock(false); }, 2000); 
