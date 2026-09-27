@@ -105,6 +105,15 @@ function Attendance() {
     // 1. Create a reference to hold the active lock
   const wakeLockRef = useRef(null);
 
+  // Persist the active event to sessionStorage independently of the wake lock
+  useEffect(() => {
+    if (selectedEvent) {
+      sessionStorage.setItem("activeCheckInEvent", selectedEvent);
+    } else {
+      sessionStorage.removeItem("activeCheckInEvent");
+    }
+  }, [selectedEvent]);
+
   // 2. Automatically request and release the lock based on the scanner state
   useEffect(() => {
     const requestWakeLock = async () => {
@@ -117,14 +126,6 @@ function Attendance() {
         }
       }
     };
-
-    useEffect(() => {
-      if (selectedEvent) {
-        sessionStorage.setItem("activeCheckInEvent", selectedEvent);
-      } else {
-        sessionStorage.removeItem("activeCheckInEvent");
-      }
-    }, [selectedEvent]);
 
     const releaseWakeLock = async () => {
       if (wakeLockRef.current !== null) {
