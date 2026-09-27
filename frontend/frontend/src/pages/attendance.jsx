@@ -102,7 +102,7 @@ function Attendance() {
   const [scannedPerson, setScannedPerson] = useState(null);
   const [scannerStarted, setScannerStarted] = useState(false);
 
-  // 1. Create a reference to hold the active lock
+    // 1. Create a reference to hold the active lock
   const wakeLockRef = useRef(null);
 
   // 2. Automatically request and release the lock based on the scanner state
