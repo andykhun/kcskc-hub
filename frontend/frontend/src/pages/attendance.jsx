@@ -815,16 +815,16 @@ function Attendance() {
           <CardContent sx={{ p: 3 }}>
             <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Select Event</Typography>
             <Autocomplete
-                disablePortal
-                fullWidth
-                loading={isLoadingEvents}
-                options={filteredEvents}
-                getOptionLabel={(option) => `${option.event_name} — ${formatLocalDisplayDate(option.event_date)}`}
-                isOptionEqualToValue={(option, value) => option.event_id === value.event_id}
-                value={filteredEvents.find(e => e.event_id === selectedEvent) || null}
-                onChange={(event, newValue) => {
-                  setSelectedEvent(newValue ? newValue.event_id : "");
-                }}
+              disablePortal
+              fullWidth
+              loading={isLoadingEvents}
+              options={filteredEvents}
+              getOptionLabel={(option) => `${option.event_name} — ${formatLocalDisplayDate(option.event_date)}`}
+              isOptionEqualToValue={(option, value) => option.event_id === value.event_id}
+              value={filteredEvents.find(e => e.event_id === selectedEvent) || events.find(e => e.event_id === selectedEvent) || null}
+              onChange={(event, newValue) => {
+                setSelectedEvent(newValue ? newValue.event_id : "");
+              }}
                 renderOption={(props, option) => (
                 <li {...props} key={option.event_id}>
                   <Stack direction="row" alignItems="center" spacing={1.5}>
