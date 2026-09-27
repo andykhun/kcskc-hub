@@ -183,11 +183,28 @@ function Attendance() {
   const [frequentEventLocations, setFrequentEventLocations] = useState([]);
 
   const [attendanceDeleteTarget, setAttendanceDeleteTarget] = useState(null);
+  const [persistedEventData, setPersistedEventData] = useState(null);
 
   const [todayOnly, setTodayOnly] = useState(false);
 
   const startTimeRef = useRef(null);
   const endTimeRef = useRef(null);
+
+  useEffect(() => {
+  if (!selectedEvent) {
+    setPersistedEventData(null);
+    return;
+  }
+  const alreadyLoaded = events.find(e => e.event_id === selectedEvent);
+  if (alreadyLoaded) {
+    setPersistedEventData(null); // no need for a separate copy, it's in the list
+    return;
+  }
+  // Not in the currently-filtered list (e.g. it became Completed) — fetch it directly
+  api.get(`/events/${selectedEvent}`)
+    .then(res => setPersistedEventData(res.data))
+    .catch(() => setPersistedEventData(null));
+}, [selectedEvent, events]);
 
   useEffect(() => {
     if (showQuickCreate) {
@@ -391,8 +408,10 @@ function Attendance() {
 : [];
 
   const selectedEventDetails = useMemo(
-    () => filteredEvents.find((e) => e.event_id === selectedEvent) || events.find((e) => e.event_id === selectedEvent),
-    [filteredEvents, events, selectedEvent]
+    () => filteredEvents.find((e) => e.event_id === selectedEvent) 
+      || events.find((e) => e.event_id === selectedEvent) 
+      || persistedEventData,
+    [filteredEvents, events, selectedEvent, persistedEventData]
   );
 
     async function loadEvents() {
@@ -821,7 +840,12 @@ function Attendance() {
               options={filteredEvents}
               getOptionLabel={(option) => `${option.event_name} — ${formatLocalDisplayDate(option.event_date)}`}
               isOptionEqualToValue={(option, value) => option.event_id === value.event_id}
-              value={filteredEvents.find(e => e.event_id === selectedEvent) || events.find(e => e.event_id === selectedEvent) || null}
+              value={
+                filteredEvents.find(e => e.event_id === selectedEvent) 
+                || events.find(e => e.event_id === selectedEvent) 
+                || persistedEventData 
+                || null
+              }
               onChange={(event, newValue) => {
                 setSelectedEvent(newValue ? newValue.event_id : "");
               }}
