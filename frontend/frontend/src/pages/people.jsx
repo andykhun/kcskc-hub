@@ -849,6 +849,7 @@ function PersonDetailsDialog({ detailsPerson, onClose, palette, fontBody, fontDi
             <DetailRow label="Enrollment Date" value={detailsPerson.enrollment_date ? detailsPerson.enrollment_date.split("T")[0] : "Not set"} emphasize={false} />
             <DetailRow label="Total Events Attended" value={detailsPerson.attendance_count || "0"} emphasize />
             <DetailRow label="Member ID" value={detailsPerson.member_id} emphasize={false} />
+            <DetailRow label="Date of Birth" value={detailsPerson.date_of_birth ? detailsPerson.date_of_birth.split("T")[0] : ""} emphasize />
             <DetailRow label="Gender" value={detailsPerson.gender} emphasize={false} />
             <DetailRow label="Address" value={[detailsPerson.address, detailsPerson.city, detailsPerson.zip_code].filter(Boolean).join(", ")} emphasize={false} />
             {detailsPerson.person_type === "Youth" && (<DetailRow label="Permission Slip" value={detailsPerson.permission_slip ? "Yes — On File" : "No — Missing"} emphasize />)}
