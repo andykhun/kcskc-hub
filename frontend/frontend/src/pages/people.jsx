@@ -874,7 +874,7 @@ function PersonDetailsDialog({ detailsPerson, onClose, onExport, palette, fontBo
                           Last: {e.last_attended ? String(e.last_attended).split("T")[0] : "—"}
                         </Typography>
                       </Box>
-                      <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{e.count}</Typography>
+                      <Typography sx={{ fontFamily: fontMono, fontSize: 13, fontWeight: 700, color: palette.ink }}>{e.count}</Typography>
                     </Stack>
                   ))}
                 </Box>
