@@ -837,7 +837,23 @@ export default function People() {
   );
 }
 
-function PersonDetailsDialog({ detailsPerson, onClose, palette, fontBody, fontDisplay, fontMono, sectionLabelSx }) {
+function PersonDetailsDialog({ detailsPerson, onClose, onExport, palette, fontBody, fontDisplay, fontMono, sectionLabelSx }) {
+  const [eventCounts, setEventCounts] = useState([]);
+  const [loadingCounts, setLoadingCounts] = useState(false);
+
+  useEffect(() => {
+    if (!detailsPerson) { setEventCounts([]); return; }
+    let cancelled = false;
+    setLoadingCounts(true);
+    api.get(`/people/${detailsPerson.person_id}/event-counts`)
+      .then(({ data }) => { if (!cancelled) setEventCounts(Array.isArray(data) ? data : []); })
+      .catch((err) => { console.error(err); if (!cancelled) setEventCounts([]); })
+      .finally(() => { if (!cancelled) setLoadingCounts(false); });
+    return () => { cancelled = true; };
+  }, [detailsPerson]);
+
+  const totalEvents = eventCounts.reduce((sum, e) => sum + e.count, 0);
+
   return (
     <Dialog open={Boolean(detailsPerson)} onClose={onClose} fullWidth maxWidth="xs" PaperProps={{ sx: { borderRadius: 3 } }}>
       <DialogContent sx={{ p: 4, position: "relative" }}>
@@ -847,7 +863,22 @@ function PersonDetailsDialog({ detailsPerson, onClose, palette, fontBody, fontDi
             <Typography sx={{ ...sectionLabelSx, mb: 0.5 }}>Person Details</Typography>
             <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 22, color: palette.ink, mb: 3 }}>{detailsPerson.first_name} {detailsPerson.last_name}</Typography>
             <DetailRow label="Enrollment Date" value={detailsPerson.enrollment_date ? detailsPerson.enrollment_date.split("T")[0] : "Not set"} emphasize={false} />
-            <DetailRow label="Total Events Attended" value={detailsPerson.attendance_count || "0"} emphasize />
+            <DetailRow label="Total Events Attended" value={loadingCounts ? "Loading..." : String(totalEvents)} emphasize />
+              {eventCounts.length > 0 && (
+                <Box sx={{ mb: 2, ml: 1.5, pl: 1.5, borderLeft: `2px solid ${palette.rule}` }}>
+                  {eventCounts.map((e) => (
+                    <Stack key={e.event_name} direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ py: 0.5 }}>
+                      <Box>
+                        <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.ink }}>{e.event_name}</Typography>
+                        <Typography sx={{ fontFamily: fontMono, fontSize: 11, color: palette.inkSoft }}>
+                          Last: {e.last_attended ? String(e.last_attended).split("T")[0] : "—"}
+                        </Typography>
+                      </Box>
+                      <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{e.count}</Typography>
+                    </Stack>
+                  ))}
+                </Box>
+              )}
             <DetailRow label="Member ID" value={detailsPerson.member_id} emphasize={false} />
             <DetailRow label="Date of Birth" value={detailsPerson.date_of_birth ? detailsPerson.date_of_birth.split("T")[0] : ""} emphasize />
             <DetailRow label="Gender" value={detailsPerson.gender} emphasize={false} />

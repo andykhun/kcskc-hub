@@ -160,6 +160,27 @@ router.get("/qr/:token", async (req, res) => {
   }
 });
 
+router.get("/:id/event-counts", async (req, res) => {
+    try {
+        const { id } = req.params;
+        const result = await pool.query(
+            `SELECT e.event_name,
+                    COUNT(*)::int AS count,
+                    MAX(e.event_date) AS last_attended
+             FROM attendance a
+             JOIN events e ON e.event_id = a.event_id
+             WHERE a.person_id = $1 AND e.deleted_at IS NULL
+             GROUP BY e.event_name
+             ORDER BY count DESC, e.event_name ASC`,
+            [id]
+        );
+        res.json(result.rows);
+    } catch (error) {
+        console.error("Event counts error:", error);
+        res.status(500).send("Database error");
+    }
+});
+
 // Get one person
 router.get("/:id", async (req, res) => {
     try {
