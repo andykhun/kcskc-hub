@@ -163,6 +163,14 @@ router.post("/bulk", async (req, res) => {
             }
 
             if (!eventName || !eventDate) { eventsSkipped++; continue; }
+            // CiviCRM often marks future activities "Completed"; only trust that if the date has passed
+            if (eventStatus === "Completed") {
+                const f = await pool.query(
+                    `SELECT ($1::date + '23:59:59'::time) > (NOW() AT TIME ZONE '${ORG_TIMEZONE}') AS is_future`,
+                    [eventDate]
+                );
+                if (f.rows[0].is_future) eventStatus = "Scheduled";
+            }
 
             // Audience Category
             const lowerName = eventName.toLowerCase();
