@@ -241,9 +241,9 @@ router.post("/", async (req, res) => {
         // 2. If no duplicate, proceed with creation
         const nextMemberId = await getNextAvailableMemberId();
         const newPerson = await pool.query(
-            `INSERT INTO people 
-            (first_name, last_name, email, phone_number, date_of_birth, person_type, address, gender, emergency_contact_name, emergency_contact_phone, health_concerns, qr_token, permission_slip, member_id, enrollment_date, city, state, zip_code) 
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) 
+            `INSERT INTO people
+            (first_name, last_name, email, phone_number, date_of_birth, person_type, address, gender, emergency_contact_name, emergency_contact_phone, health_concerns, qr_token, permission_slip, member_id, enrollment_date, city, state, zip_code, preferred_language)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
             RETURNING *`,
             [
                 data.first_name, 
@@ -263,7 +263,8 @@ router.post("/", async (req, res) => {
                 data.enrollment_date || null, 
                 data.city || null, 
                 data.state || null, 
-                data.zip_code || null
+                data.zip_code || null,
+                data.preferred_language === "Khmer" ? "Khmer" : "English"
             ]
         );
         res.status(201).json(newPerson.rows[0]);
@@ -284,13 +285,14 @@ router.put("/:id", async (req, res) => {
         } = req.body;
 
         const updatePerson = await pool.query(
-            `UPDATE people SET 
-                first_name = $1, last_name = $2, email = $3, phone_number = $4, 
-                emergency_contact_name = $5, emergency_contact_phone = $6, 
-                health_concerns = $7, person_type = $8, date_of_birth = $9, 
-                member_id = $10, permission_slip = $11, gender = $12, 
-                address = $13, city = $14, zip_code = $15, state = $16, enrollment_date = $17
-            WHERE person_id = $18 AND deleted_at IS NULL
+            `UPDATE people SET
+                first_name = $1, last_name = $2, email = $3, phone_number = $4,
+                emergency_contact_name = $5, emergency_contact_phone = $6,
+                health_concerns = $7, person_type = $8, date_of_birth = $9,
+                member_id = $10, permission_slip = $11, gender = $12,
+                address = $13, city = $14, zip_code = $15, state = $16, enrollment_date = $17,
+                preferred_language = $18
+            WHERE person_id = $19 AND deleted_at IS NULL
             RETURNING *;`,
             [
                 first_name, last_name, email || null, phone_number || null, 

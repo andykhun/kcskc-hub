@@ -152,11 +152,6 @@ router.post("/bulk", async (req, res) => {
                 serviceTypes = safeItem["service types"].split(',').map(s => s.trim()).filter(Boolean);
             }
 
-            const activityType = (safeItem["activity type"] || "").toString().trim().toLowerCase();
-                if (activityType.includes("contribution") && !serviceTypes.some(s => s.toLowerCase() === "contributions")) {
-                    serviceTypes.push("Contributions");
-                }
-
             let rawStatus = (safeItem["activity status"] || safeItem.event_status || "Scheduled").toString().trim();
             let eventStatus = rawStatus ? rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1).toLowerCase() : "Scheduled";
 

@@ -890,6 +890,7 @@ function PersonDetailsDialog({ detailsPerson, onClose, onExport, palette, fontBo
             <DetailRow label="Emergency Contact Name" value={detailsPerson.emergency_contact_name} emphasize={false} />
             <DetailRow label="Emergency Contact Phone" value={detailsPerson.emergency_contact_phone} emphasize />
             <Divider sx={{ borderColor: palette.rule, my: 2 }} />
+            <DetailRow label="Preferred Language" value={detailsPerson.preferred_language || "English"} emphasize={false} />
             <DetailRow label="Other" value={detailsPerson.health_concerns} emphasize={false} />
           </>
         )}
@@ -1089,6 +1090,18 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
                 Enrollment Date
               </Typography>
               <TextField fullWidth type="date" name="enrollment_date" value={formData.enrollment_date} onChange={handleChange} sx={textFieldSx} />
+            </Grid>
+
+            <Grid item xs={12} sm={6}>
+              <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, color: palette.inkSoft, mb: 0.5, ml: 0.5 }}>
+                Preferred Language
+              </Typography>
+              <FormControl fullWidth sx={textFieldSx}>
+                <Select name="preferred_language" value={formData.preferred_language} onChange={handleChange}>
+                  <MenuItem value="English">English</MenuItem>
+                  <MenuItem value="Khmer">Khmer (ភាសាខ្មែរ)</MenuItem>
+                </Select>
+              </FormControl>
             </Grid>
             
             {formData.person_type === "Youth" && (
