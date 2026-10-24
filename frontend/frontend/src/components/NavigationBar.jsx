@@ -15,7 +15,6 @@ import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import LogoutIcon from "@mui/icons-material/Logout";
 import AssessmentIcon from "@mui/icons-material/Assessment";
 import api from "../services/api";
-import SettingsIcon from "@mui/icons-material/Settings";
 
 const palette = {
   ink: "#1E2430",
