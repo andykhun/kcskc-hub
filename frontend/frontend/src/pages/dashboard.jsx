@@ -261,7 +261,7 @@ function Dashboard() {
                   color: palette.brass,
                 }}
               >
-                KCSKC Staff Hub
+                KCSKCData
               </Typography>
                 <Typography
                 sx={{

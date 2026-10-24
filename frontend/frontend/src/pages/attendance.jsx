@@ -705,7 +705,7 @@ function Attendance() {
           <Box sx={{ position: "absolute", top: 0, left: 0, width: 4, height: "100%", bgcolor: palette.brass }} />
           <CardContent sx={{ py: 4, px: 4 }}>
             <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: palette.brass }}>
-              KCSKC Staff
+              KCSKCData
             </Typography>
             <Typography sx={{ fontFamily: fontDisplay, fontSize: { xs: 26, md: 32 }, fontWeight: 700, mt: 1 }}>
               Attendance

@@ -70,7 +70,7 @@ function Reports() {
           <CardContent sx={{ py: 4, px: 4 }}>
             <Box>
               <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: palette.brass }}>
-                KCSKC Staff Hub
+                KCSKCData
               </Typography>
               <Typography sx={{ fontFamily: fontDisplay, fontSize: { xs: 26, md: 32 }, fontWeight: 700, mt: 1 }}>
                 Data & Reporting
