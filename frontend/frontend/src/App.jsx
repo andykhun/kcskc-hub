@@ -3,6 +3,7 @@ import { CssBaseline } from "@mui/material";
 
 import NavigationBar from "./components/NavigationBar";
 import ProtectedRoute from "./components/ProtectedRoute"; 
+import Settings from "./pages/Settings";
 
 import Dashboard from "./pages/dashboard";
 import Events from "./pages/events";
