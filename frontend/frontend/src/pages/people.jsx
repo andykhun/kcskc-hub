@@ -966,13 +966,10 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
   async function handleSubmit(e) {
     e.preventDefault();
     const newErrors = {};
-    if (!formData.first_name.trim()) newErrors.first_name = "Required";
-    if (!formData.last_name.trim()) newErrors.last_name = "Required";
-    if (!formData.person_type) newErrors.person_type = "Required";
-    if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
     
     const finalData = { ...formData };
     if (!finalData.enrollment_date) finalData.enrollment_date = null;
+    if (!finalData.date_of_birth) finalData.date_of_birth = null;
 
     try {
       if (editingPerson) {
@@ -1001,8 +998,8 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
           
           <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Basic Information</Typography>
           <Grid container spacing={2} sx={{ mb: 4 }}>
-            <Grid item xs={12} sm={6}><FastTextField fullWidth label="First Name *" name="first_name" value={formData.first_name} onChange={handleChange} error={Boolean(errors.first_name)} sx={textFieldSx} /></Grid>
-            <Grid item xs={12} sm={6}><FastTextField fullWidth label="Last Name *" name="last_name" value={formData.last_name} onChange={handleChange} error={Boolean(errors.last_name)} sx={textFieldSx} /></Grid>
+            <Grid item xs={12} sm={6}><FastTextField fullWidth label="First Name " name="first_name" value={formData.first_name} onChange={handleChange} error={Boolean(errors.first_name)} sx={textFieldSx} /></Grid>
+            <Grid item xs={12} sm={6}><FastTextField fullWidth label="Last Name " name="last_name" value={formData.last_name} onChange={handleChange} error={Boolean(errors.last_name)} sx={textFieldSx} /></Grid>
             <Grid item xs={12} sm={6}><FastTextField fullWidth label="Email" type="email" name="email" value={formData.email} onChange={handleChange} sx={textFieldSx} /></Grid>
             <Grid item xs={12} sm={6}><FastTextField fullWidth label="Phone" type="tel" name="phone_number" value={formData.phone_number} onChange={handleChange} sx={textFieldSx} /></Grid>
             
@@ -1059,7 +1056,7 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
             <Grid item xs={12} sm={4}>
               <FormControl fullWidth error={Boolean(errors.person_type)} sx={textFieldSx}>
                 <Select name="person_type" value={formData.person_type} onChange={handleChange} displayEmpty>
-                  <MenuItem value="" disabled>Select Person Type *</MenuItem>
+                  <MenuItem value="" disabled>Select Person Type </MenuItem>
                   <MenuItem value="Volunteer">Volunteer</MenuItem>
                   <MenuItem value="Staff">Staff</MenuItem>
                   <MenuItem value="Youth">Youth</MenuItem>

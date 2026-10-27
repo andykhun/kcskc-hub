@@ -214,6 +214,10 @@ router.post("/", async (req, res) => {
         const safeEmail = data.email && data.email.trim() !== "" ? data.email.trim().toLowerCase() : null;
         const safeDob = data.date_of_birth && data.date_of_birth.trim() !== "" ? data.date_of_birth : null;
 
+        const firstName = data.first_name?.trim() || "Unknown";
+        const lastName = data.last_name?.trim() || "Unknown";
+        const personType = data.person_type || "Attendee";
+
         // 1. Check for existing duplicate by Name AND Email (case-insensitive) AND Date of Birth
         const checkExist = await pool.query(
             `SELECT person_id FROM people 
@@ -222,19 +226,14 @@ router.post("/", async (req, res) => {
                AND (email ILIKE $3 OR ($3::text IS NULL AND email IS NULL))
                AND (date_of_birth = $4 OR ($4::date IS NULL AND date_of_birth IS NULL))
                AND deleted_at IS NULL`,
-            [
-                data.first_name, 
-                data.last_name, 
-                safeEmail, 
-                safeDob
-            ]
+            [firstName, lastName, safeEmail, safeDob]
         );
 
         if (checkExist.rows.length > 0) {
             // 409 Conflict: A record matches perfectly
             return res.status(409).json({ 
                 error: "Duplicate found", 
-                message: `${data.first_name} ${data.last_name} is already registered in the system.` 
+                message: `${firstName} ${lastName} is already registered in the system.`
             });
         }
 
@@ -246,12 +245,12 @@ router.post("/", async (req, res) => {
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
             RETURNING *`,
             [
-                data.first_name, 
-                data.last_name, 
+                firstName,  
+                lastName, 
                 safeEmail, // Now explicitly saved as lowercase
                 data.phone_number || null, 
                 safeDob, 
-                data.person_type, 
+                personType,            
                 data.address || null, 
                 data.gender || null, 
                 data.emergency_contact_name || null, 
@@ -287,6 +286,10 @@ router.put("/:id", async (req, res) => {
 
         const safeDob = date_of_birth && String(date_of_birth).trim() !== "" ? date_of_birth : null;
         const safeEmail = email && email.trim() !== "" ? email.trim().toLowerCase() : null;
+    
+        const safeFirst = first_name?.trim() || "Unknown";
+        const safeLast = last_name?.trim() || "Unknown";
+        const safeType = person_type || "Attendee";
 
         const result = await pool.query(
             `UPDATE people SET
@@ -299,9 +302,9 @@ router.put("/:id", async (req, res) => {
             WHERE person_id = $19 AND deleted_at IS NULL
             RETURNING *;`,
             [
-                first_name, last_name, safeEmail, phone_number || null,
+                safeFirst, safeLast, safeEmail, phone_number || null,
                 emergency_contact_name || null, emergency_contact_phone || null,
-                health_concerns || null, person_type, safeDob,
+                health_concerns || null, safeType, safeDob,
                 member_id || null, permission_slip || false,
                 gender || null, address || null, city || null, zip_code || null,
                 state || null, enrollment_date || null,
