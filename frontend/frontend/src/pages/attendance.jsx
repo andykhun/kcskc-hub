@@ -1468,6 +1468,7 @@ function Attendance() {
             </Snackbar>
     </Box>
   );
+  }
 }
 
 export default Attendance;
