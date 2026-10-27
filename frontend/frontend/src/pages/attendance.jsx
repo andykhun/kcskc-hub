@@ -286,12 +286,6 @@ function Attendance() {
 
   async function handleQuickAddPerson() {
     setAddPersonError(""); 
-    const { first_name, last_name, email, phone_number, date_of_birth, person_type, address, city, zip_code, gender } = newPersonData;
-
-    if (!first_name || !last_name || !email || !phone_number || !date_of_birth || !person_type || !address || !gender) {
-      setAddPersonError("Please fill out all required fields: Name, Email, Phone, DOB, Person Type, Street Address, and Gender.");
-      return; 
-    }
 
     try {
       const generatedToken = "QR-" + crypto.randomUUID();
@@ -320,8 +314,11 @@ function Attendance() {
       await loadAttendance(); 
     } catch (error) {
       console.error("Error creating and checking in person:", error);
-      setAddPersonError("Failed to save. Please try again.");
-    }
+      if (error.response?.status === 409) {
+        setAddPersonError(error.response.data?.message || "This person already exists.");
+      } else {
+        setAddPersonError("Failed to save. Please try again.");
+      }
   }
 
   async function handleDeleteAttendance() {
@@ -1411,8 +1408,8 @@ function Attendance() {
           {addPersonError && ( <Box sx={{ mb: 3, p: 2, borderRadius: 2, bgcolor: "#FDECEC", border: "1px solid #E57373" }}><Typography sx={{ fontFamily: fontBody, fontWeight: 600, color: "#C62828", fontSize: 14 }}>⚠️ {addPersonError}</Typography></Box> )}
           <Box component="form">
             <Grid container spacing={2}>
-              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label="First Name" name="first_name" value={newPersonData.first_name} onChange={handleNewPersonChange} sx={textFieldSx} required /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label="Last Name" name="last_name" value={newPersonData.last_name} onChange={handleNewPersonChange} sx={textFieldSx} required /></Grid>
+              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label="First Name" name="first_name" value={newPersonData.first_name} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
+              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label="Last Name" name="last_name" value={newPersonData.last_name} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
               <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth type="email" label="Email" name="email" value={newPersonData.email} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
               <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth type="tel" label="Phone Number" name="phone_number" value={newPersonData.phone_number} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
               <Grid size={{ xs: 12, sm: 6 }}><Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Date of Birth</Typography><TextField fullWidth type="date" name="date_of_birth" value={newPersonData.date_of_birth} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
