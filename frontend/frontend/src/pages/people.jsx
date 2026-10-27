@@ -51,7 +51,8 @@ const emptyFormData = {
   emergency_contact_name: "", emergency_contact_phone: "", 
   health_concerns: "", person_type: "", date_of_birth: "", 
   member_id: "", permission_slip: false, gender: "", 
-  address: "", city: "", zip_code: "", enrollment_date: ""
+  address: "", city: "", zip_code: "", enrollment_date: "",
+  preferred_language: "English"
 };
 
 const handleExportCSV = async () => {
@@ -418,7 +419,8 @@ export default function People() {
                           const reader = new FileReader();
                           reader.onload = async (event) => {
                             try {
-                              const result = await bulkImportPeople(parseCSV(event.target.result));
+                              const rows = Papa.parse(event.target.result, { header: true, skipEmptyLines: true }).data;
+                              const result = await bulkImportPeople(rows);
                               alert(`Import complete! Added: ${result.added}, Skipped: ${result.skipped}`);
                               loadPeople(); 
                             } catch (err) { alert("Failed to import CSV."); }
@@ -946,6 +948,7 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
           person_type: editingPerson.person_type || "", member_id: editingPerson.member_id || "", date_of_birth: editingPerson.date_of_birth ? editingPerson.date_of_birth.split("T")[0] : "",
           permission_slip: editingPerson.permission_slip || false, gender: editingPerson.gender || "", address: editingPerson.address || "", city: editingPerson.city || "", zip_code: editingPerson.zip_code || "",
           enrollment_date: editingPerson.enrollment_date ? editingPerson.enrollment_date.split("T")[0] : "",
+          preferred_language: editingPerson.preferred_language || "English",
         });
       } else {
         setFormData(emptyFormData);

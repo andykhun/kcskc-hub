@@ -281,32 +281,40 @@ router.put("/:id", async (req, res) => {
         const {
             first_name, last_name, email, phone_number, emergency_contact_name,
             emergency_contact_phone, health_concerns, person_type, date_of_birth,
-            member_id, permission_slip, gender, address, city, state, zip_code, enrollment_date 
+            member_id, permission_slip, gender, address, city, state, zip_code,
+            enrollment_date, preferred_language
         } = req.body;
 
-        const updatePerson = await pool.query(
+        const safeDob = date_of_birth && String(date_of_birth).trim() !== "" ? date_of_birth : null;
+        const safeEmail = email && email.trim() !== "" ? email.trim().toLowerCase() : null;
+
+        const result = await pool.query(
             `UPDATE people SET
                 first_name = $1, last_name = $2, email = $3, phone_number = $4,
                 emergency_contact_name = $5, emergency_contact_phone = $6,
                 health_concerns = $7, person_type = $8, date_of_birth = $9,
                 member_id = $10, permission_slip = $11, gender = $12,
-                address = $13, city = $14, zip_code = $15, state = $16, enrollment_date = $17,
-                preferred_language = $18
+                address = $13, city = $14, zip_code = $15, state = $16,
+                enrollment_date = $17, preferred_language = $18
             WHERE person_id = $19 AND deleted_at IS NULL
             RETURNING *;`,
             [
-                first_name, last_name, email || null, phone_number || null, 
-                emergency_contact_name || null, emergency_contact_phone || null, 
-                health_concerns || null, person_type, date_of_birth, 
+                first_name, last_name, safeEmail, phone_number || null,
+                emergency_contact_name || null, emergency_contact_phone || null,
+                health_concerns || null, person_type, safeDob,
                 member_id || null, permission_slip || false,
-                gender || null, address || null, city || null, zip_code || null, 
-                state || null, enrollment_date || null, id
+                gender || null, address || null, city || null, zip_code || null,
+                state || null, enrollment_date || null,
+                preferred_language === "Khmer" ? "Khmer" : "English", id
             ]
         );
 
-        res.json(updatePerson.rows[0]);
+        if (result.rows.length === 0) {
+            return res.status(404).json({ message: "Person not found." });
+        }
+        res.json(result.rows[0]);
     } catch (err) {
-        console.error(err.message);
+        console.error("Update person error:", err.message);
         res.status(500).send("Server Error");
     }
 });
@@ -346,13 +354,13 @@ router.post("/bulk", async (req, res) => {
             firstName = firstName || safePerson["first name"] || safePerson.first_name || "Unknown";
             lastName = lastName || safePerson["last name"] || safePerson.last_name || "Unknown";
             
-            const email = safePerson["email"] || null;
+            const email = safePerson["email"] ? safePerson["email"].trim().toLowerCase() : null;
             const phone = safePerson["phone"] || safePerson.phone_number || null;
 
-            let safeDOB = safePerson["birth date"] || safePerson.date_of_birth;
+            let safeDOB = safePerson["birth date"] || safePerson.date_of_birth || null;
             if (safeDOB && isNaN(Date.parse(safeDOB))) safeDOB = null;
 
-            let safeEnrollment = safePerson["registration date"] || safePerson.enrollment_date;
+            let safeEnrollment = safePerson["registration date"] || safePerson.enrollment_date || null;
             if (safeEnrollment && isNaN(Date.parse(safeEnrollment))) safeEnrollment = null;
 
             const rawRole = (safePerson["role"] || safePerson.person_type || "").trim();
@@ -382,10 +390,10 @@ router.post("/bulk", async (req, res) => {
                 AND (date_of_birth = $4 OR ($4::date IS NULL AND date_of_birth IS NULL))
                 AND deleted_at IS NULL`,
                 [
-                    data.first_name, 
-                    data.last_name, 
-                    data.email || null, 
-                    data.date_of_birth || null
+                    firstName,
+                    lastName,
+                    email,
+                    safeDOB || null
                 ]
             );
 
