@@ -288,6 +288,7 @@ function Attendance() {
     setAddPersonError(""); 
 
     try {
+      const { address, city, zip_code } = newPersonData;
       const generatedToken = "QR-" + crypto.randomUUID();
       const finalAddress = [address, city, zip_code].filter(Boolean).join(", ");
 
@@ -320,6 +321,7 @@ function Attendance() {
         setAddPersonError("Failed to save. Please try again.");
       }
   }
+}
 
   async function handleDeleteAttendance() {
     if (!attendanceDeleteTarget) return;
@@ -1469,6 +1471,5 @@ function Attendance() {
     </Box>
   );
   }
-}
 
 export default Attendance;
