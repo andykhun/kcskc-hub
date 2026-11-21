@@ -25,6 +25,17 @@ function withEffectiveStatus(rows) {
   }));
 }
 
+// target_audience is a text[] column, e.g. ['Youth', 'Elders'].
+// Accepts an array or a single string (older clients / cached data) and always
+// returns a clean array. "All" can't be combined with specific groups, and an
+// empty selection falls back to ['All'].
+function normalizeAudience(value) {
+  let list = Array.isArray(value) ? value : (typeof value === "string" && value.trim() ? value.split(",") : []);
+  list = [...new Set(list.map((a) => String(a).trim()).filter(Boolean))];
+  if (list.length > 1) list = list.filter((a) => a !== "All");
+  return list.length > 0 ? list : ["All"];
+}
+
 async function getNextAvailableMemberId() {
     while (true) {
         const seqResult = await pool.query("SELECT nextval('people_member_id_seq') AS id");
@@ -116,7 +127,7 @@ router.get("/export/csv-data", async (req, res) => {
             "Event Title": event.event_name || "",
             "Event Start Date": event.event_date ? new Date(event.event_date).toISOString().split("T")[0] : "",
             "Status": event.computed_status || "",
-            "Target Audience": event.target_audience || "",
+            "Target Audience": Array.isArray(event.target_audience) ? event.target_audience.join(", ") : (event.target_audience || ""),
             "Location": event.location_place || "",
             "Description": event.details || "",
             "Total Attendees": event.attendee_count || 0
@@ -216,9 +227,11 @@ router.post("/bulk", async (req, res) => {
                 }
             }
 
-            let finalAudience = "All";
-            if (isYouthEvent && !isElderEvent) { finalAudience = "Youth"; } 
-            else if (isElderEvent && !isYouthEvent) { finalAudience = "Elders"; }
+            // Tag every group detected; an event for both youth and elders gets both tags
+            const detectedAudiences = [];
+            if (isYouthEvent) detectedAudiences.push("Youth");
+            if (isElderEvent) detectedAudiences.push("Elders");
+            const finalAudience = normalizeAudience(detectedAudiences); // none detected -> ['All']
 
             // Find or Create Event (Ignoring trash)
             const checkEvent = await pool.query(
@@ -275,7 +288,7 @@ router.put("/bulk-update", async (req, res) => {
         event_status = $5, target_audience = $6, service_type = $7, details = $8
       WHERE event_id = ANY($9::int[]) AND deleted_at IS NULL
       RETURNING *;`,
-      [event_name, location_place, start_time, end_time, event_status, target_audience, service_type, details, eventIds]
+      [event_name, location_place, start_time, end_time, event_status, normalizeAudience(target_audience), service_type, details, eventIds]
     );
 
     res.json({ message: `${result.rows.length} events updated.`, updatedCount: result.rows.length, events: result.rows });
@@ -342,7 +355,8 @@ router.get("/", async (req, res) => {
       paramIndex++;
     }
     if (audience !== "Any") {
-      baseQuery += ` AND target_audience = $${paramIndex}`;
+      // Matches any event whose audience list includes this group
+      baseQuery += ` AND $${paramIndex} = ANY(target_audience)`;
       queryParams.push(audience);
       paramIndex++;
     }
@@ -453,7 +467,7 @@ router.post("/", async (req, res) => {
         const { location_place, event_name, event_date, start_time, end_time, event_status, target_audience, service_type, details } = req.body;
         const newEvent = await pool.query(
             `INSERT INTO events (location_place, event_name, event_date, start_time, end_time, event_status, target_audience, service_type, details) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
-            [location_place, event_name, event_date, start_time, end_time, event_status, target_audience, service_type || [], details || null]
+            [location_place, event_name, event_date, start_time, end_time, event_status, normalizeAudience(target_audience), service_type || [], details || null]
         );
         res.json(newEvent.rows[0]);
     } catch (error) {
@@ -469,7 +483,7 @@ router.put("/:id", async (req, res) => {
     const { event_name, location_place, event_date, start_time, end_time, event_status, target_audience, service_type, details } = req.body;
     const updatedEvent = await pool.query(
       `UPDATE events SET event_name = $1, location_place = $2, event_date = $3, start_time = $4, end_time = $5, event_status = $6, target_audience = $7, service_type = $8, details = $9 WHERE event_id = $10 AND deleted_at IS NULL RETURNING *;`,
-      [event_name, location_place, event_date, start_time, end_time, event_status, target_audience, service_type, details, req.params.id]
+      [event_name, location_place, event_date, start_time, end_time, event_status, normalizeAudience(target_audience), service_type, details, req.params.id]
     );
     res.json(updatedEvent.rows[0]);
   } catch (error) {

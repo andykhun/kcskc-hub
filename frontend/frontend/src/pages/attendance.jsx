@@ -61,6 +61,25 @@ const SENIOR_SERVICES_LIST = [
   "Education and Personal Growth", "Cultural and Celebratory", "Service Connections", "Received Information", "Recreation and Socialization"
 ];
 
+const AUDIENCES = ["All", "Youth", "Staff", "Elders", "Volunteers"];
+
+// Events can have several audiences. Always work with an array, even if older
+// or cached data still has a single string like "Youth".
+function toAudienceArray(value) {
+  if (Array.isArray(value)) return value.length > 0 ? value : ["All"];
+  if (typeof value === "string" && value.trim()) return [value];
+  return ["All"];
+}
+
+// "All" can't be combined with specific groups:
+// picking "All" clears the others; picking a group removes "All".
+function applyAudienceSelection(prev, next) {
+  const added = next.filter((a) => !prev.includes(a));
+  if (added.includes("All")) return ["All"];
+  const specific = next.filter((a) => a !== "All");
+  return specific.length > 0 ? specific : ["All"];
+}
+
 function personTypeColor(personType) {
   if (personType === "Staff") return palette.ink;
   if (personType === "Volunteer") return palette.sage;
@@ -223,7 +242,7 @@ function Attendance() {
 
   const [quickEventData, setQuickEventData] = useState({
     event_name: "", location_place: "TBD", event_date: getLocalDateString(), 
-    start_time: "", end_time: "", event_type: "Practice", event_status: "Scheduled", target_audience: "All",
+    start_time: "", end_time: "", event_type: "Practice", event_status: "Scheduled", target_audience: ["All"],
     service_type: []
   });
 
@@ -379,7 +398,7 @@ function Attendance() {
       }
       
       setQuickEventData({
-        ...quickEventData, event_name: "", location_place: "TBD", end_time: "", target_audience: "All", service_type: []
+        ...quickEventData, event_name: "", location_place: "TBD", end_time: "", target_audience: ["All"], service_type: []
       });
       setShowQuickCreate(false);
       
@@ -739,13 +758,14 @@ function Attendance() {
                     <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: "rgba(255,255,255,0.7)" }}>
                       {formatLocalDisplayDate(selectedEventDetails.event_date)}
                     </Typography>
-                    {selectedEventDetails.target_audience && (
+                    {toAudienceArray(selectedEventDetails.target_audience).map((aud) => (
                       <Chip
-                        label={selectedEventDetails.target_audience}
+                        key={aud}
+                        label={aud}
                         size="small"
-                        sx={{ bgcolor: audienceColor(selectedEventDetails.target_audience) + "33", color: "#fff", fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }}
+                        sx={{ bgcolor: audienceColor(aud) + "33", color: "#fff", fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }}
                       />
-                    )}
+                    ))}
                   </Stack>
                 </Box>
               </Stack>
@@ -852,9 +872,9 @@ function Attendance() {
                 <li {...props} key={option.event_id}>
                   <Stack direction="row" alignItems="center" spacing={1.5}>
                     <Box>{option.event_name} — <Box component="span" sx={{ fontFamily: fontMono, ml: 0.5 }}>{formatLocalDisplayDate(option.event_date)}</Box></Box>
-                    {option.target_audience && (
-                      <Chip label={option.target_audience} size="small" sx={{ bgcolor: audienceColor(option.target_audience) + "1A", color: audienceColor(option.target_audience), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
-                    )}
+                    {toAudienceArray(option.target_audience).map((aud) => (
+                      <Chip key={aud} label={aud} size="small" sx={{ bgcolor: audienceColor(aud) + "1A", color: audienceColor(aud), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
+                    ))}
                   </Stack>
                 </li>
               )}
@@ -1323,8 +1343,30 @@ function Attendance() {
               </Box>
               <FormControl fullWidth sx={textFieldSx}>
                 <InputLabel>Event Group</InputLabel>
-                <Select name="target_audience" label="Event Group" value={quickEventData.target_audience || "All"} onChange={(e) => setQuickEventData({ ...quickEventData, target_audience: e.target.value })} sx={{ borderRadius: 1.5 }}>
-                  <MenuItem value="All">All</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Elders">Elders</MenuItem><MenuItem value="Volunteers">Volunteers</MenuItem>
+                <Select
+                  multiple
+                  name="target_audience"
+                  value={toAudienceArray(quickEventData.target_audience)}
+                  onChange={(e) => {
+                    const next = typeof e.target.value === "string" ? e.target.value.split(",") : e.target.value;
+                    setQuickEventData((prev) => ({ ...prev, target_audience: applyAudienceSelection(toAudienceArray(prev.target_audience), next) }));
+                  }}
+                  input={<OutlinedInput label="Event Group" />}
+                  renderValue={(selected) => (
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                      {selected.map((v) => (
+                        <Chip key={v} label={v} size="small" sx={{ bgcolor: audienceColor(v) + "1A", color: audienceColor(v), fontWeight: 600 }} />
+                      ))}
+                    </Box>
+                  )}
+                  sx={{ borderRadius: 1.5 }}
+                >
+                  {AUDIENCES.map((aud) => (
+                    <MenuItem key={aud} value={aud}>
+                      <Checkbox checked={toAudienceArray(quickEventData.target_audience).indexOf(aud) > -1} sx={{ color: palette.brass, '&.Mui-checked': { color: palette.brass } }} />
+                      <ListItemText primary={aud} primaryTypographyProps={{ fontFamily: fontBody }} />
+                    </MenuItem>
+                  ))}
                 </Select>
               </FormControl>
 

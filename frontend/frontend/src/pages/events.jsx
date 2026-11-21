@@ -93,7 +93,26 @@ const textFieldSx = {
   { borderRadius: 1.5 }
 };
 
-const emptyFormData = { event_name: "", location_place: "", event_date: "", start_time: "", end_time: "", event_status: "", target_audience: "All", service_type: [] };
+const emptyFormData = { event_name: "", location_place: "", event_date: "", start_time: "", end_time: "", event_status: "", target_audience: ["All"], service_type: [] };
+const AUDIENCES = ["All", "Youth", "Staff", "Elders", "Volunteers"];
+
+// Events can have several audiences. Always work with an array, even if older
+// or cached data still has a single string like "Youth".
+function toAudienceArray(value) {
+  if (Array.isArray(value)) return value.length > 0 ? value : ["All"];
+  if (typeof value === "string" && value.trim()) return [value];
+  return ["All"];
+}
+
+// "All" can't be combined with specific groups:
+// picking "All" clears the others; picking a group removes "All".
+function applyAudienceSelection(prev, next, { allowEmpty = false } = {}) {
+  const added = next.filter((a) => !prev.includes(a));
+  if (added.includes("All")) return ["All"];
+  const specific = next.filter((a) => a !== "All");
+  if (specific.length > 0) return specific;
+  return allowEmpty ? [] : ["All"];
+}
 const SERVICE_TYPES = [ "Phone Call / Text Message", "Interpretation", "Transportation", "Survey", "Other Food Access", "In Home Support", "Health and Wellness", "Education and Personal Growth", "Cultural and Celebratory", "Service Connections", "Received Information", "Recreation and Socialization" ];
 
 function getRecurringDates(startDateStr, endDateStr, selectedDaysOfWeek) {
@@ -233,7 +252,7 @@ function Events() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);   
   const [bulkEditDialogOpen, setBulkEditDialogOpen] = useState(false);
-  const [bulkEditData, setBulkEditData] = useState({ event_status: "", target_audience: "", service_type: [], start_time: "", end_time: "" });
+  const [bulkEditData, setBulkEditData] = useState({ event_status: "", target_audience: [], service_type: [], start_time: "", end_time: "" });
   const [isBulkEditing, setIsBulkEditing] = useState(false);
 
   const bulkStartTimeRef = useRef(null);
@@ -297,7 +316,7 @@ useEffect(() => {
   return displayedDataset.filter((event) => {
     const matchesStatus = statusFilter === "All" || event.event_status === statusFilter;
     const matchesSearch = event.event_name.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesAudience = audienceFilter === "Any" || event.target_audience === audienceFilter;
+    const matchesAudience = audienceFilter === "Any" || toAudienceArray(event.target_audience).includes(audienceFilter);
     const matchesService = serviceTypeFilter === "All" || (Array.isArray(event.service_type) && event.service_type.includes(serviceTypeFilter));
     const eventDay = event.event_date.split("T")[0];
     const matchesToday = !todayOnly || eventDay === getLocalDateString();
@@ -341,7 +360,7 @@ useEffect(() => {
       // 1. Figure out which fields were actually changed
       const payload = {};
       if (bulkEditData.event_status) payload.event_status = bulkEditData.event_status;
-      if (bulkEditData.target_audience) payload.target_audience = bulkEditData.target_audience;
+      if (bulkEditData.target_audience.length > 0) payload.target_audience = bulkEditData.target_audience;
       if (bulkEditData.start_time) payload.start_time = bulkEditData.start_time;
       if (bulkEditData.end_time) payload.end_time = bulkEditData.end_time;
       if (bulkEditData.service_type.length > 0) payload.service_type = bulkEditData.service_type;
@@ -376,7 +395,7 @@ useEffect(() => {
       setSelectedIds(new Set());
       setSelectMode(false);
       setBulkEditDialogOpen(false);
-      setBulkEditData({ event_status: "", target_audience: "", service_type: [], start_time: "", end_time: "" });
+      setBulkEditData({ event_status: "", target_audience: [], service_type: [], start_time: "", end_time: "" });
       
       setSnackbar({ open: true, message: `Successfully updated ${selectedIds.size} events.`, severity: "success" });
     } catch (error) {
@@ -718,7 +737,7 @@ useEffect(() => {
         ) : displayMode === "calendar" && viewMode === "active" ? (
           <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none", height: 600 }}>
             <CardContent sx={{ p: 2, height: "100%" }}>
-              <Calendar localizer={localizer} events={calendarEvents} startAccessor="start" endAccessor="end" date={currentDate} onNavigate={(newDate) => setCurrentDate(newDate)} view={calendarView} onView={(newView) => setCalendarView(newView)} style={{ height: "100%", fontFamily: fontBody }} onSelectEvent={(calEvent) => setDetailsEvent(calEvent.resource)} eventPropGetter={(event) => { const bgColor = event.resource.target_audience ? audienceColor(event.resource.target_audience) : palette.inkSoft; return { style: { backgroundColor: bgColor, border: "none", borderRadius: "4px", fontSize: "12px", fontWeight: 600, color: "#fff" } }; }} />
+              <Calendar localizer={localizer} events={calendarEvents} startAccessor="start" endAccessor="end" date={currentDate} onNavigate={(newDate) => setCurrentDate(newDate)} view={calendarView} onView={(newView) => setCalendarView(newView)} style={{ height: "100%", fontFamily: fontBody }} onSelectEvent={(calEvent) => setDetailsEvent(calEvent.resource)} eventPropGetter={(event) => { const bgColor = audienceColor(toAudienceArray(event.resource.target_audience)[0]); return { style: { backgroundColor: bgColor, border: "none", borderRadius: "4px", fontSize: "12px", fontWeight: 600, color: "#fff" } }; }} />
             </CardContent>
           </Card>
         ) : (
@@ -739,7 +758,7 @@ useEffect(() => {
                             <Stack direction="row" alignItems="center" sx={{ flexWrap: "wrap", gap: 1, minWidth: 0 }}>
                               <Typography className="event-name" sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 18, color: palette.ink, transition: "color 0.15s" }}>{event.event_name}</Typography>
                               {event.event_status && <Chip label={event.event_status} size="small" sx={{ bgcolor: statusColor(event.event_status) + "1A", color: statusColor(event.event_status), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} />}
-                              {event.target_audience && <Chip label={event.target_audience} size="small" sx={{ bgcolor: audienceColor(event.target_audience) + "1A", color: audienceColor(event.target_audience), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} />}
+                              {toAudienceArray(event.target_audience).map((aud) => ( <Chip key={aud} label={aud} size="small" sx={{ bgcolor: audienceColor(aud) + "1A", color: audienceColor(aud), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} /> ))}
                               {Array.isArray(event.service_type) && event.service_type.map((type) => ( <Chip key={type} label={type} size="small" sx={{ bgcolor: serviceTypeColor(type) + "1A", color: serviceTypeColor(type), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} /> ))}
                             </Stack>
                             <Stack direction="row" alignItems="center" spacing={2} sx={{ mt: 1 }}>
@@ -915,15 +934,27 @@ useEffect(() => {
               </Box>
 
               <Box>
-                <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 }}>Target Audience</Typography>
+                <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 }}>Target Audience (Overwrites existing)</Typography>
                 <FormControl fullWidth sx={textFieldSx}>
-                  <Select value={bulkEditData.target_audience} onChange={(e) => setBulkEditData({ ...bulkEditData, target_audience: e.target.value })} displayEmpty>
-                    <MenuItem value=""><em>-- No Change --</em></MenuItem>
-                    <MenuItem value="All">All</MenuItem>
-                    <MenuItem value="Youth">Youth</MenuItem>
-                    <MenuItem value="Staff">Staff</MenuItem>
-                    <MenuItem value="Elders">Elders</MenuItem>
-                    <MenuItem value="Volunteers">Volunteers</MenuItem>
+                  <Select
+                    multiple
+                    displayEmpty
+                    value={bulkEditData.target_audience}
+                    onChange={(e) => {
+                      const next = typeof e.target.value === "string" ? e.target.value.split(",") : e.target.value;
+                      setBulkEditData((prev) => ({ ...prev, target_audience: applyAudienceSelection(prev.target_audience, next, { allowEmpty: true }) }));
+                    }}
+                    renderValue={(selected) => {
+                      if (selected.length === 0) return <em>-- No Change --</em>;
+                      return <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>{selected.map((v) => <Chip key={v} label={v} size="small" sx={{ bgcolor: audienceColor(v) + "1A", color: audienceColor(v), fontWeight: 600 }} />)}</Box>;
+                    }}
+                  >
+                    {AUDIENCES.map((aud) => (
+                      <MenuItem key={aud} value={aud}>
+                        <Checkbox checked={bulkEditData.target_audience.indexOf(aud) > -1} sx={{ color: palette.brass }} />
+                        <ListItemText primary={aud} primaryTypographyProps={{ fontFamily: fontBody }} />
+                      </MenuItem>
+                    ))}
                   </Select>
                 </FormControl>
               </Box>
@@ -1000,7 +1031,7 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, palette, fontBod
     if (!detailsEvent) return;
     setIsSavingDetails(true);
     try {
-      await updateEvent(detailsEvent.event_id, { ...detailsEvent, event_date: detailsEvent.event_date.split("T")[0], start_time: detailsEvent.start_time.slice(0, 5), end_time: detailsEvent.end_time ? detailsEvent.end_time.slice(0, 5) : "", target_audience: detailsEvent.target_audience || "All", details: detailsDraft });
+      await updateEvent(detailsEvent.event_id, { ...detailsEvent, event_date: detailsEvent.event_date.split("T")[0], start_time: detailsEvent.start_time.slice(0, 5), end_time: detailsEvent.end_time ? detailsEvent.end_time.slice(0, 5) : "", target_audience: toAudienceArray(detailsEvent.target_audience), details: detailsDraft });
       onSuccess();
     } catch (error) { alert("Unable to save details."); } finally { setIsSavingDetails(false); }
   }
@@ -1136,7 +1167,7 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
     useEffect(() => {
     if (open) {
       if (editingEvent) {
-        setFormData({ ...editingEvent, event_date: editingEvent.event_date ? editingEvent.event_date.split("T")[0] : "", start_time: editingEvent.start_time ? editingEvent.start_time.slice(0, 5) : "", end_time: editingEvent.end_time ? editingEvent.end_time.slice(0, 5) : "", target_audience: editingEvent.target_audience || "All", service_type: Array.isArray(editingEvent.service_type) ? editingEvent.service_type : typeof editingEvent.service_type === "string" ? [editingEvent.service_type] : [] });
+        setFormData({ ...editingEvent, event_date: editingEvent.event_date ? editingEvent.event_date.split("T")[0] : "", start_time: editingEvent.start_time ? editingEvent.start_time.slice(0, 5) : "", end_time: editingEvent.end_time ? editingEvent.end_time.slice(0, 5) : "", target_audience: toAudienceArray(editingEvent.target_audience), service_type: Array.isArray(editingEvent.service_type) ? editingEvent.service_type : typeof editingEvent.service_type === "string" ? [editingEvent.service_type] : [] });
         setIsRecurring(false);
       } else { setFormData(emptyFormData); setIsRecurring(false); setRecurringDays([]); setRecurrenceEndDate(""); }
       setErrors({});
@@ -1364,12 +1395,22 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
             <Grid item xs={12} sm={6}>
               <Typography sx={formLabelSx}>Target Audience</Typography>
               <FormControl fullWidth sx={textFieldSx}>
-                <Select name="target_audience" value={formData.target_audience || "All"} onChange={handleChange}>
-                  <MenuItem value="All">All</MenuItem>
-                  <MenuItem value="Youth">Youth</MenuItem>
-                  <MenuItem value="Staff">Staff</MenuItem>
-                  <MenuItem value="Elders">Elders</MenuItem>
-                  <MenuItem value="Volunteers">Volunteers</MenuItem>
+                <Select
+                  multiple
+                  name="target_audience"
+                  value={toAudienceArray(formData.target_audience)}
+                  onChange={(e) => {
+                    const next = typeof e.target.value === "string" ? e.target.value.split(",") : e.target.value;
+                    setFormData((prev) => ({ ...prev, target_audience: applyAudienceSelection(toAudienceArray(prev.target_audience), next) }));
+                  }}
+                  renderValue={(sel) => <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>{sel.map((v) => <Chip key={v} label={v} size="small" sx={{ bgcolor: audienceColor(v) + "1A", color: audienceColor(v), fontWeight: 600 }} />)}</Box>}
+                >
+                  {AUDIENCES.map((aud) => (
+                    <MenuItem key={aud} value={aud}>
+                      <Checkbox checked={toAudienceArray(formData.target_audience).indexOf(aud) > -1} sx={{ color: palette.brass }} />
+                      <ListItemText primary={aud} primaryTypographyProps={{ fontFamily: fontBody }} />
+                    </MenuItem>
+                  ))}
                 </Select>
               </FormControl>
             </Grid>
