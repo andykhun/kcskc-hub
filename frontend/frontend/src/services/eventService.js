@@ -1,8 +1,12 @@
 import api from "./api";
 
-export async function getEvents(page = 1, limit = 50, search = "", status = "All", audience = "Any", service = "All") {
+export async function getEvents(page = 1, limit = 50, search = "", status = "All", audience = "Any", service = "All", startDate = "", endDate = "") {
   try {
-    const response = await api.get(`/events?page=${page}&limit=${limit}&search=${search}&status=${status}&audience=${audience}&service=${service}`);
+    let url = `/events?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&status=${status}&audience=${audience}&service=${encodeURIComponent(service)}`;
+    if (startDate) url += `&startDate=${startDate}`;
+    if (endDate) url += `&endDate=${endDate}`;
+
+    const response = await api.get(url);
     
     localStorage.setItem("offline_events_paginated", JSON.stringify(response.data));
     

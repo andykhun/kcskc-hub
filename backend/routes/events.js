@@ -321,6 +321,12 @@ router.get("/", async (req, res) => {
     const audience = req.query.audience || "Any";
     const service = req.query.service || "All";
 
+    // Optional date range (YYYY-MM-DD, inclusive). Quarter search on the frontend
+    // is converted into a start/end date pair, so it also comes through here.
+    const isValidDate = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s));
+    const startDate = isValidDate(req.query.startDate) ? req.query.startDate : null;
+    const endDate = isValidDate(req.query.endDate) ? req.query.endDate : null;
+
     let baseQuery = "FROM events WHERE deleted_at IS NULL";
     const queryParams = [];
     let paramIndex = 1;
@@ -344,6 +350,16 @@ router.get("/", async (req, res) => {
       
       baseQuery += ` AND service_type::text ILIKE $${paramIndex}`;
       queryParams.push(`%${service}%`);
+      paramIndex++;
+    }
+    if (startDate) {
+      baseQuery += ` AND event_date::date >= $${paramIndex}::date`;
+      queryParams.push(startDate);
+      paramIndex++;
+    }
+    if (endDate) {
+      baseQuery += ` AND event_date::date <= $${paramIndex}::date`;
+      queryParams.push(endDate);
       paramIndex++;
     }
 

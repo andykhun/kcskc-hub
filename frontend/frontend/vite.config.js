@@ -34,5 +34,16 @@ export default defineConfig({
   ],
   resolve: {
     dedupe: ['react', 'react-dom']
+  },
+  // Local development only: forwards /api calls from the Vite dev server to the backend.
+  // Has no effect on the production build.
+    server: {
+    proxy: {
+      '/api': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api/, '')
+      }
+    }
   }
 });

@@ -25,6 +25,7 @@ import DoneAllIcon from "@mui/icons-material/DoneAll";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import RestoreIcon from "@mui/icons-material/Restore";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
+import TuneIcon from "@mui/icons-material/Tune";
 
 import Papa from "papaparse";
 import api from "../services/api";
@@ -127,6 +128,30 @@ function getLocalDateString() {
   return `${year}-${month}-${day}`;
 }
 
+// ---------- Date range / quarter helpers ----------
+// Q1 = Jan–Mar, Q2 = Apr–Jun, Q3 = Jul–Sep, Q4 = Oct–Dec
+const QUARTERS = [
+  { value: 1, label: "Q1", months: "Jan – Mar" },
+  { value: 2, label: "Q2", months: "Apr – Jun" },
+  { value: 3, label: "Q3", months: "Jul – Sep" },
+  { value: 4, label: "Q4", months: "Oct – Dec" },
+];
+
+function getQuarterRange(year, quarter) {
+  const pad = (n) => String(n).padStart(2, "0");
+  const firstMonth = (quarter - 1) * 3 + 1;           // 1, 4, 7, 10
+  const lastMonth = firstMonth + 2;                    // 3, 6, 9, 12
+  const lastDay = new Date(year, lastMonth, 0).getDate(); // day 0 of next month = last day of this one
+  return { start: `${year}-${pad(firstMonth)}-01`, end: `${year}-${pad(lastMonth)}-${pad(lastDay)}` };
+}
+
+function getCurrentQuarter() { return Math.floor(new Date().getMonth() / 3) + 1; }
+
+function getYearOptions() {
+  const thisYear = new Date().getFullYear();
+  return Array.from({ length: 11 }, (_, i) => thisYear + 1 - i); // next year back 10 years
+}
+
 function DebouncedSearchInput({ searchTerm, setSearchTerm, sx }) {
   const [localSearch, setLocalSearch] = useState(searchTerm);
   useEffect(() => { const timer = setTimeout(() => { setSearchTerm(localSearch); }, 250); return () => clearTimeout(timer); }, [localSearch, setSearchTerm]);
@@ -167,6 +192,39 @@ function Events() {
 
   const [todayOnly, setTodayOnly] = useState(false);
 
+  // Advanced search: date range or quarter
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [dateMode, setDateMode] = useState(eventMemory.dateMode ?? "range"); // "range" | "quarter"
+  const [startDate, setStartDate] = useState(eventMemory.startDate ?? "");
+  const [endDate, setEndDate] = useState(eventMemory.endDate ?? "");
+  const [quarter, setQuarter] = useState(eventMemory.quarter ?? null);       // 1–4 or null
+  const [quarterYear, setQuarterYear] = useState(eventMemory.quarterYear ?? new Date().getFullYear());
+
+  const dateRangeInvalid = dateMode === "range" && startDate && endDate && startDate > endDate;
+
+  // The single date range that is actually applied (both modes end up here)
+  const activeRange = useMemo(() => {
+    if (dateMode === "quarter") {
+      return quarter ? getQuarterRange(quarterYear, quarter) : { start: "", end: "" };
+    }
+    if (dateRangeInvalid) return { start: "", end: "" };
+    return { start: startDate, end: endDate };
+  }, [dateMode, quarter, quarterYear, startDate, endDate, dateRangeInvalid]);
+
+  const hasDateFilter = Boolean(activeRange.start || activeRange.end);
+
+  const dateFilterLabel = useMemo(() => {
+    if (!hasDateFilter) return "";
+    if (dateMode === "quarter") return `Q${quarter} ${quarterYear} (${formatLocalDisplayDate(activeRange.start)} – ${formatLocalDisplayDate(activeRange.end)})`;
+    if (activeRange.start && activeRange.end) return `${formatLocalDisplayDate(activeRange.start)} – ${formatLocalDisplayDate(activeRange.end)}`;
+    if (activeRange.start) return `From ${formatLocalDisplayDate(activeRange.start)}`;
+    return `Until ${formatLocalDisplayDate(activeRange.end)}`;
+  }, [hasDateFilter, dateMode, quarter, quarterYear, activeRange]);
+
+  function clearDateFilter() {
+    setStartDate(""); setEndDate(""); setQuarter(null);
+  }
+
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [importFeedback, setImportFeedback] = useState(null);
@@ -187,7 +245,7 @@ function Events() {
   } else {
     loadDeletedEvents();
   }
-}, [page, searchTerm, statusFilter, audienceFilter, serviceTypeFilter, viewMode]);
+}, [page, searchTerm, statusFilter, audienceFilter, serviceTypeFilter, viewMode, activeRange.start, activeRange.end]);
 
 useEffect(() => {
     eventMemory.viewMode = viewMode;
@@ -195,17 +253,27 @@ useEffect(() => {
     eventMemory.audienceFilter = audienceFilter;
     eventMemory.serviceTypeFilter = serviceTypeFilter;
     eventMemory.searchTerm = searchTerm;
-  }, [viewMode, statusFilter, audienceFilter, serviceTypeFilter, searchTerm]);
+    eventMemory.dateMode = dateMode;
+    eventMemory.startDate = startDate;
+    eventMemory.endDate = endDate;
+    eventMemory.quarter = quarter;
+    eventMemory.quarterYear = quarterYear;
+  }, [viewMode, statusFilter, audienceFilter, serviceTypeFilter, searchTerm, dateMode, startDate, endDate, quarter, quarterYear]);
 
 // Reset to Page 1 when any filter changes
 useEffect(() => {
   setPage(1);
-}, [searchTerm, statusFilter, audienceFilter, serviceTypeFilter, viewMode]);
+}, [searchTerm, statusFilter, audienceFilter, serviceTypeFilter, viewMode, activeRange.start, activeRange.end]);
+
+// Jump the calendar to the start of the chosen range
+useEffect(() => {
+  if (activeRange.start) setCurrentDate(new Date(`${activeRange.start}T00:00:00`));
+}, [activeRange.start]);
 
   async function loadEvents() {
   setIsLoading(true);
-  try { 
-      const result = await getEvents(page, 50, searchTerm, statusFilter, audienceFilter, serviceTypeFilter); 
+  try {
+      const result = await getEvents(page, 50, searchTerm, statusFilter, audienceFilter, serviceTypeFilter, activeRange.start, activeRange.end);
       setEvents(Array.isArray(result.data) ? result.data : []); 
       setTotalPages(result.totalPages || 1); 
   } 
@@ -231,10 +299,14 @@ useEffect(() => {
     const matchesSearch = event.event_name.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesAudience = audienceFilter === "Any" || event.target_audience === audienceFilter;
     const matchesService = serviceTypeFilter === "All" || (Array.isArray(event.service_type) && event.service_type.includes(serviceTypeFilter));
-    const matchesToday = !todayOnly || event.event_date.split("T")[0] === getLocalDateString();
-    return matchesStatus && matchesSearch && matchesAudience && matchesService && matchesToday;
+    const eventDay = event.event_date.split("T")[0];
+    const matchesToday = !todayOnly || eventDay === getLocalDateString();
+    // YYYY-MM-DD strings compare correctly as plain strings
+    const matchesStart = !activeRange.start || eventDay >= activeRange.start;
+    const matchesEnd = !activeRange.end || eventDay <= activeRange.end;
+    return matchesStatus && matchesSearch && matchesAudience && matchesService && matchesToday && matchesStart && matchesEnd;
   });
-}, [displayedDataset, statusFilter, searchTerm, audienceFilter, serviceTypeFilter, todayOnly]);
+}, [displayedDataset, statusFilter, searchTerm, audienceFilter, serviceTypeFilter, todayOnly, activeRange]);
 
   const calendarEvents = useMemo(() => {
     return filteredEvents.map((event) => {
@@ -441,6 +513,20 @@ useEffect(() => {
                 {SERVICE_TYPES.map((type) => ( <MenuItem key={type} value={type}>{type}</MenuItem> ))}
               </Select>
             </FormControl>
+            <Button
+              variant="outlined"
+              startIcon={<TuneIcon />}
+              onClick={() => setShowAdvanced((prev) => !prev)}
+              sx={{
+                height: 40, borderRadius: 1.5, textTransform: "none", fontFamily: fontBody, fontWeight: 600,
+                borderColor: showAdvanced || hasDateFilter ? palette.brass : palette.rule,
+                color: showAdvanced || hasDateFilter ? palette.brass : palette.inkSoft,
+                bgcolor: showAdvanced ? palette.brassSoft : palette.surface,
+                "&:hover": { borderColor: palette.brass, bgcolor: palette.brassSoft },
+              }}
+            >
+              Advanced{hasDateFilter ? " •" : ""}
+            </Button>
           </Box>
 
           {/* Toggle Buttons Container */}
@@ -458,6 +544,104 @@ useEffect(() => {
             )}
           </Box>
         </Box>
+
+        {/* Advanced Search: Date Range / Quarter */}
+        {showAdvanced && (
+          <Card variant="outlined" sx={{ mb: 2, borderRadius: 2, borderColor: palette.rule, boxShadow: "none" }}>
+            <CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
+              <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5} sx={{ mb: 2 }}>
+                <Typography sx={sectionLabelSx}>Filter by Date</Typography>
+                <ToggleButtonGroup
+                  size="small"
+                  exclusive
+                  value={dateMode}
+                  onChange={(e, newMode) => { if (newMode !== null) setDateMode(newMode); }}
+                  sx={{ "& .MuiToggleButton-root": { textTransform: "none", fontFamily: fontBody, fontWeight: 600, px: 2, "&.Mui-selected": { bgcolor: palette.brassSoft, color: palette.brass } } }}
+                >
+                  <ToggleButton value="range">Date Range</ToggleButton>
+                  <ToggleButton value="quarter">Quarter</ToggleButton>
+                </ToggleButtonGroup>
+              </Stack>
+
+              {dateMode === "range" ? (
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                  <Box sx={{ flex: 1 }}>
+                    <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 }}>From</Typography>
+                    <TextField fullWidth size="small" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} sx={textFieldSx} />
+                  </Box>
+                  <Box sx={{ flex: 1 }}>
+                    <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 }}>To</Typography>
+                    <TextField
+                      fullWidth size="small" type="date" value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                      error={Boolean(dateRangeInvalid)}
+                      helperText={dateRangeInvalid ? "End date is before start date" : " "}
+                      inputProps={{ min: startDate || undefined }}
+                      sx={textFieldSx}
+                    />
+                  </Box>
+                </Stack>
+              ) : (
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems={{ xs: "stretch", sm: "flex-end" }}>
+                  <Box sx={{ minWidth: 120 }}>
+                    <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 }}>Year</Typography>
+                    <FormControl fullWidth size="small" sx={textFieldSx}>
+                      <Select value={quarterYear} onChange={(e) => setQuarterYear(e.target.value)} sx={{ bgcolor: palette.surface }}>
+                        {getYearOptions().map((y) => <MenuItem key={y} value={y}>{y}</MenuItem>)}
+                      </Select>
+                    </FormControl>
+                  </Box>
+                  <Box sx={{ flex: 1 }}>
+                    <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 }}>Quarter</Typography>
+                    <ToggleButtonGroup
+                      exclusive
+                      fullWidth
+                      value={quarter}
+                      onChange={(e, q) => setQuarter(q)} // clicking the selected quarter again clears it
+                      sx={{ "& .MuiToggleButton-root": { textTransform: "none", fontFamily: fontBody, py: 0.75, flexDirection: "column", lineHeight: 1.2, borderColor: palette.rule, "&.Mui-selected": { bgcolor: palette.brassSoft, color: palette.brass } } }}
+                    >
+                      {QUARTERS.map((q) => (
+                        <ToggleButton key={q.value} value={q.value}>
+                          <Box component="span" sx={{ fontWeight: 700, fontSize: 14 }}>{q.label}</Box>
+                          <Box component="span" sx={{ fontSize: 11, opacity: 0.8 }}>{q.months}</Box>
+                        </ToggleButton>
+                      ))}
+                    </ToggleButtonGroup>
+                  </Box>
+                  <Button
+                    size="small"
+                    onClick={() => { setQuarterYear(new Date().getFullYear()); setQuarter(getCurrentQuarter()); }}
+                    sx={{ color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600, whiteSpace: "nowrap", height: 40 }}
+                  >
+                    This Quarter
+                  </Button>
+                </Stack>
+              )}
+
+              <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mt: 2 }}>
+                <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>
+                  {hasDateFilter ? `Showing: ${dateFilterLabel}` : "No date filter applied"}
+                </Typography>
+                <Button size="small" disabled={!hasDateFilter && !startDate && !endDate} onClick={clearDateFilter} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>
+                  Clear dates
+                </Button>
+              </Stack>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Collapsed summary so you can see/clear the date filter without reopening the panel */}
+        {!showAdvanced && hasDateFilter && (
+          <Box sx={{ mb: 2 }}>
+            <Chip
+              label={dateFilterLabel}
+              onDelete={clearDateFilter}
+              onClick={() => setShowAdvanced(true)}
+              icon={<CalendarMonthIcon sx={{ fontSize: 16 }} />}
+              sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 13, bgcolor: palette.brassSoft, color: palette.ink, "& .MuiChip-icon": { color: palette.brass } }}
+            />
+          </Box>
+        )}
 
         {/* Audience Filters Container */}
           <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 2 }}>
@@ -1139,7 +1323,7 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
               <Typography sx={formLabelSx}>End Time *</Typography>
               <TextField 
               required fullWidth type="time" 
-              inputRef={startTimeRef}
+              inputRef={endTimeRef}
               name="end_time" 
               value={formData.end_time} 
               onChange={handleChange} 
@@ -1152,8 +1336,8 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
                       edge="end" 
                       onClick={() => {
                         // This safely forces the mobile time wheel to pop up
-                        if (startTimeRef.current && startTimeRef.current.showPicker) {
-                          startTimeRef.current.showPicker();
+                        if (endTimeRef.current && endTimeRef.current.showPicker) {
+                          endTimeRef.current.showPicker();
                         }
                       }}
                     >
