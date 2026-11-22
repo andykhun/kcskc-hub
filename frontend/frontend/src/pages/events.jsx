@@ -7,6 +7,7 @@ import {
 } from "../services/eventService";
 import { getAttendanceByEvent, deleteAttendance, createAttendance, updateAttendance } from "../services/attendanceService";
 import { searchPeople } from "../services/peopleService";
+import EditPersonDialog, { clickableNameSx } from "../components/EditPersonDialog";
 
 import { eventMemory } from "../services/filterMemory";
 
@@ -1038,6 +1039,9 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, onEdit, onOpenAt
   const [servicesDraft, setServicesDraft] = useState([]);
   const [isSavingServices, setIsSavingServices] = useState(false);
 
+  // Edit a person's info by clicking their name
+  const [editPersonId, setEditPersonId] = useState(null);
+
   useEffect(() => {
     if (detailsEvent) {
       setDetailsDraft(detailsEvent.details || "");
@@ -1202,13 +1206,17 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, onEdit, onOpenAt
                   <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft, p: 1 }}>Searching…</Typography>
                 ) : personResults.length === 0 ? (
                   <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft, p: 1 }}>No matches found.</Typography>
-                ) : personResults.map((person) => {
+                ) : [
+                  <Typography key="edit-tip" sx={{ fontFamily: fontBody, fontSize: 12, color: palette.inkSoft, fontStyle: "italic", px: 1, pt: 0.5 }}>
+                    Tip: click a name to edit that person's info.
+                  </Typography>,
+                  ...personResults.map((person) => {
                   const checkedIn = isAlreadyCheckedIn(person);
                   return (
                     <Stack key={person.person_id} direction="row" alignItems="center" justifyContent="space-between" sx={{ py: 0.75, px: 1, borderRadius: 1, "&:hover": { bgcolor: palette.brassSoft } }}>
                       <Stack direction="row" alignItems="center" spacing={1}>
-                        <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 14, color: palette.ink }}>{person.first_name} {person.last_name}</Typography>
-                        {person.member_id && <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>ID {person.member_id}</Typography>}
+                        <Typography onClick={() => setEditPersonId(person.person_id)} title="Edit this person's info" sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 14, color: palette.ink, ...clickableNameSx }}>{person.first_name} {person.last_name}</Typography>
+                        {person.member_id &&<Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>ID {person.member_id}</Typography>}
                         {person.person_type && <Chip label={person.person_type} size="small" sx={{ bgcolor: personTypeColor(person.person_type) + "1A", color: personTypeColor(person.person_type), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />}
                       </Stack>
                       {checkedIn ? (
@@ -1220,10 +1228,15 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, onEdit, onOpenAt
                       )}
                     </Stack>
                   );
-                })}
+                })]}
               </Stack>
             )}
 
+            {detailsAttendance.length > 0 && (
+              <Typography sx={{ fontFamily: fontBody, fontSize: 12, color: palette.inkSoft, fontStyle: "italic", mb: 0.5 }}>
+                Tip: click a person's name to edit their info.
+              </Typography>
+            )}
             <Stack divider={<Divider sx={{ borderColor: palette.rule }} />} sx={{ maxHeight: 280, overflowY: "auto" }}>
               {detailsAttendance.length === 0 && (
                 <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft, py: 1 }}>No one checked in yet.</Typography>
@@ -1231,7 +1244,13 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, onEdit, onOpenAt
               {detailsAttendance.map((r) => (
                 <Stack key={r.attendance_id} direction="row" alignItems="center" justifyContent="space-between" sx={{ py: 1 }}>
                   <Box sx={{ minWidth: 0, pr: 1 }}>
-                    <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.ink }}>{r.first_name} {r.last_name}</Typography>
+                    <Typography
+                      onClick={() => r.person_id != null && setEditPersonId(r.person_id)}
+                      title={r.person_id != null ? "Edit this person's info" : undefined}
+                      sx={{ fontFamily: fontBody, fontSize: 14, color: palette.ink, ...(r.person_id != null ? clickableNameSx : {}) }}
+                    >
+                      {r.first_name} {r.last_name}
+                    </Typography>
                     {Array.isArray(r.additional_services) && r.additional_services.length > 0 && (
                       <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.5, mt: 0.5 }}>
                         {r.additional_services.map((svc) => <Chip key={svc} label={svc} size="small" sx={{ bgcolor: palette.brassSoft, color: palette.brass, fontSize: 10, fontWeight: 600, height: 20 }} />)}
@@ -1253,6 +1272,20 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, onEdit, onOpenAt
           </>
         )}
       </DialogContent>
+
+      <EditPersonDialog
+        personId={editPersonId}
+        onClose={() => setEditPersonId(null)}
+        onSaved={(updated) => {
+          setEditPersonId(null);
+          refreshAttendance(); // updated name shows in the attendance list
+          // Also update the name in any open search results
+          if (updated?.person_id != null) {
+            setPersonResults((prev) => prev.map((p) => (p.person_id === updated.person_id ? { ...p, ...updated } : p)));
+          }
+        }}
+        setSnackbar={setSnackbar}
+      />
 
       {/* Edit services for one check-in */}
       <Dialog open={Boolean(servicesTarget)} onClose={() => !isSavingServices && setServicesTarget(null)} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>

@@ -12,6 +12,7 @@ import { createAttendance, getAttendanceByEvent, updateAttendance, deleteAttenda
 import { addScanToQueue, getQueueCount} from '../services/offlineStorage';
 import { syncOfflineScans } from '../services/syncManager';
 import api from '../services/api';
+import EditPersonDialog, { clickableNameSx } from "../components/EditPersonDialog";
 
 import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
 import GroupsIcon from "@mui/icons-material/Groups";
@@ -203,6 +204,7 @@ function Attendance() {
 
   const [attendanceDeleteTarget, setAttendanceDeleteTarget] = useState(null);
   const [persistedEventData, setPersistedEventData] = useState(null);
+  const [editPersonId, setEditPersonId] = useState(null); // person whose info is being edited
 
   const [todayOnly, setTodayOnly] = useState(false);
 
@@ -929,6 +931,11 @@ function Attendance() {
             
               {personSearch.trim() !== "" && (
               <Stack sx={{ mt: 1.5 }} spacing={0.5}>
+                {!isSearching && searchResults.length > 0 && (
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 12, color: palette.inkSoft, fontStyle: "italic", px: 1.5 }}>
+                    Tip: click a name to edit that person's info.
+                  </Typography>
+                )}
                 {isSearching ? (
                   <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, py: 1 }}>Searching…</Typography>
                 ) : searchResults.length === 0 ? (
@@ -947,7 +954,7 @@ function Attendance() {
                     return (
                       <Stack key={person.person_id} direction="row" alignItems="center" justifyContent="space-between" sx={{ py: 1, px: 1.5, borderRadius: 1.5, "&:hover": { bgcolor: palette.brassSoft } }}>
                         <Stack direction="row" alignItems="center" spacing={1.5}>
-                          <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 14, color: palette.ink }}>{person.first_name} {person.last_name}</Typography>
+                          <Typography onClick={() => setEditPersonId(person.person_id)} title="Edit this person's info" sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 14, color: palette.ink, ...clickableNameSx }}>{person.first_name} {person.last_name}</Typography>
                           <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>ID {person.member_id}</Typography>
                           {person.person_type && (
                             <Chip label={person.person_type} size="small" sx={{ bgcolor: personTypeColor(person.person_type) + "1A", color: personTypeColor(person.person_type), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />
@@ -1159,7 +1166,12 @@ function Attendance() {
 
         <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
         <CardContent sx={{ p: 3 }}>
-          <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Live Attendance</Typography>
+          <Typography sx={{ ...sectionLabelSx, mb: attendance.length > 0 ? 0.5 : 2 }}>Live Attendance</Typography>
+          {attendance.length > 0 && (
+            <Typography sx={{ fontFamily: fontBody, fontSize: 12, color: palette.inkSoft, fontStyle: "italic", mb: 1.5 }}>
+              Tip: click a person's name to edit their info.
+            </Typography>
+          )}
 
           {isLoadingAttendance ? (
             <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
@@ -1175,7 +1187,11 @@ function Attendance() {
                     {/* Left Side: Name, Badges & Tags */}
                     <Box sx={{ flex: 1, pr: 2 }}>
                       <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5, flexWrap: "wrap", rowGap: 0.5 }}>
-                        <Typography sx={{ fontFamily: fontBody, fontSize: 15, fontWeight: 600, color: palette.ink }}>
+                        <Typography
+                          onClick={() => record.person_id != null && setEditPersonId(record.person_id)}
+                          title={record.person_id != null ? "Edit this person's info" : undefined}
+                          sx={{ fontFamily: fontBody, fontSize: 15, fontWeight: 600, color: palette.ink, ...(record.person_id != null ? clickableNameSx : {}) }}
+                        >
                           {record.first_name} {record.last_name}
                         </Typography>
                         {record.person_type && (
@@ -1418,8 +1434,23 @@ function Attendance() {
         </DialogContent>
       </Dialog>
 
-      <Dialog 
-        open={Boolean(attendanceDeleteTarget)} 
+      <EditPersonDialog
+        personId={editPersonId}
+        onClose={() => setEditPersonId(null)}
+        onSaved={(updated) => {
+          setEditPersonId(null);
+          loadAttendance(); // refresh names / type chips / permission slip status
+          loadPeople();     // keep the scanner's local copy up to date
+          // Also update the name in any open search results
+          if (updated?.person_id != null) {
+            setSearchResults((prev) => prev.map((p) => (p.person_id === updated.person_id ? { ...p, ...updated } : p)));
+          }
+        }}
+        setSnackbar={setSnackbar}
+      />
+
+      <Dialog
+        open={Boolean(attendanceDeleteTarget)}
         onClose={() => setAttendanceDeleteTarget(null)} 
         PaperProps={{ sx: { borderRadius: 3 } }}
       >
