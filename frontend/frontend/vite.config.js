@@ -12,7 +12,8 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 5000000,
         cleanupOutdatedCaches: true, // Deletes yesterday's old files
         clientsClaim: true,          // Takes control of the open tab immediately
-        skipWaiting: true            // Forces the new code to activate instantly
+        skipWaiting: true,           // Forces the new code to activate instantly
+        navigateFallbackDenylist: [/^\/api/],
       },
       manifest: {
         name: 'Staff Archive Scanner',

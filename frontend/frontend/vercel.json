@@ -13,6 +13,6 @@
     { "source": "/api/2fa/:path*", "destination": "https://staff-archive-backend.onrender.com/2fa/:path*" },
     { "source": "/api/uploads/:path*", "destination": "https://staff-archive-backend.onrender.com/uploads/:path*" },
     { "source": "/api/account/:path*", "destination": "https://staff-archive-backend.onrender.com/account/:path*" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!assets/).*)", "destination": "/index.html" }
   ]
 }
