@@ -5,7 +5,8 @@ import {
   getDeletedEvents, restoreEvent, hardDeleteEvent, getFrequentEventNames, getFrequentEventLocations,
   getEventsByName, bulkUpdateEvents, bulkRestoreEvents, bulkHardDeleteEvents
 } from "../services/eventService";
-import { getAttendanceByEvent, deleteAttendance } from "../services/attendanceService";
+import { getAttendanceByEvent, deleteAttendance, createAttendance, updateAttendance } from "../services/attendanceService";
+import { searchPeople } from "../services/peopleService";
 
 import { eventMemory } from "../services/filterMemory";
 
@@ -512,7 +513,13 @@ useEffect(() => {
         </Card>
 
         <EventFormDialog open={showForm} onClose={() => { setShowForm(false); setEditingEvent(null); }} onSuccess={() => { setShowForm(false); setEditingEvent(null); loadEvents(); }} editingEvent={editingEvent} setSnackbar={setSnackbar} palette={palette} fontBody={fontBody} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx} SERVICE_TYPES={SERVICE_TYPES} />
-        <EventDetailsDialog detailsEvent={detailsEvent} onClose={() => setDetailsEvent(null)} onSuccess={() => { setDetailsEvent(null); loadEvents(); }} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} fontMono={fontMono} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx} setSnackbar={setSnackbar} />
+        <EventDetailsDialog
+          detailsEvent={detailsEvent}
+          onClose={() => setDetailsEvent(null)}
+          onSuccess={() => { setDetailsEvent(null); loadEvents(); }}
+          onEdit={(ev) => { setDetailsEvent(null); setEditingEvent(ev); setShowForm(true); }}
+          onOpenAttendance={(ev) => navigate("/attendance", { state: { preselectedEventId: ev.event_id } })}
+          palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} fontMono={fontMono} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx} setSnackbar={setSnackbar} />
 
         <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 2 }}>
           
@@ -1014,18 +1021,98 @@ useEffect(() => {
   );
 }
 
-function EventDetailsDialog({ detailsEvent, onClose, onSuccess, palette, fontBody, fontDisplay, fontMono, sectionLabelSx, textFieldSx, setSnackbar }) {
+function EventDetailsDialog({ detailsEvent, onClose, onSuccess, onEdit, onOpenAttendance, palette, fontBody, fontDisplay, fontMono, sectionLabelSx, textFieldSx, setSnackbar }) {
   const [detailsDraft, setDetailsDraft] = useState("");
   const [detailsAttendance, setDetailsAttendance] = useState([]);
   const [isSavingDetails, setIsSavingDetails] = useState(false);
   const [attendanceDeleteTarget, setAttendanceDeleteTarget] = useState(null);
+
+  // Add-a-person search (check someone in without leaving this dialog)
+  const [personQuery, setPersonQuery] = useState("");
+  const [personResults, setPersonResults] = useState([]);
+  const [isSearchingPeople, setIsSearchingPeople] = useState(false);
+  const [addingPersonId, setAddingPersonId] = useState(null);
+
+  // Per-check-in services editing
+  const [servicesTarget, setServicesTarget] = useState(null);
+  const [servicesDraft, setServicesDraft] = useState([]);
+  const [isSavingServices, setIsSavingServices] = useState(false);
 
   useEffect(() => {
     if (detailsEvent) {
       setDetailsDraft(detailsEvent.details || "");
       getAttendanceByEvent(detailsEvent.event_id).then(setDetailsAttendance).catch(() => setDetailsAttendance([]));
     } else { setDetailsDraft(""); setDetailsAttendance([]); }
+    setPersonQuery(""); setPersonResults([]); setServicesTarget(null);
   }, [detailsEvent]);
+
+  // Debounced server-side people search
+  useEffect(() => {
+    const query = personQuery.trim();
+    if (!query) { setPersonResults([]); setIsSearchingPeople(false); return; }
+    setIsSearchingPeople(true);
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchPeople(query);
+        setPersonResults(Array.isArray(results) ? results.slice(0, 6) : []);
+      } catch (error) {
+        console.error("Person search failed:", error);
+        setPersonResults([]);
+      } finally {
+        setIsSearchingPeople(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [personQuery]);
+
+  async function refreshAttendance() {
+    if (!detailsEvent) return;
+    try { setDetailsAttendance(await getAttendanceByEvent(detailsEvent.event_id)); } catch { /* keep current list */ }
+  }
+
+  function isAlreadyCheckedIn(person) {
+    return detailsAttendance.some((r) =>
+      (r.person_id != null && r.person_id === person.person_id) ||
+      (r.person_id == null && r.first_name === person.first_name && r.last_name === person.last_name)
+    );
+  }
+
+  async function handleAddPerson(person) {
+    if (!detailsEvent) return;
+    setAddingPersonId(person.person_id);
+    try {
+      await createAttendance(person.qr_token, detailsEvent.event_id);
+      await refreshAttendance();
+      setPersonQuery("");
+      setSnackbar({ open: true, message: `${person.first_name} ${person.last_name} checked in.`, severity: "success" });
+    } catch (error) {
+      const msg = error.response?.status === 409 ? "Already checked in to this event." : "Failed to check in.";
+      setSnackbar({ open: true, message: msg, severity: error.response?.status === 409 ? "warning" : "error" });
+    } finally {
+      setAddingPersonId(null);
+    }
+  }
+
+  function openServicesEditor(record) {
+    setServicesTarget(record);
+    setServicesDraft(Array.isArray(record.additional_services) ? record.additional_services : []);
+  }
+
+  async function handleSaveServices() {
+    if (!servicesTarget) return;
+    setIsSavingServices(true);
+    try {
+      await updateAttendance(servicesTarget.attendance_id, servicesDraft);
+      await refreshAttendance();
+      setServicesTarget(null);
+      setSnackbar({ open: true, message: "Services updated.", severity: "success" });
+    } catch (error) {
+      console.error("Failed to update services", error);
+      setSnackbar({ open: true, message: "Failed to update services.", severity: "error" });
+    } finally {
+      setIsSavingServices(false);
+    }
+  }
 
   async function handleSaveDetails() {
     if (!detailsEvent) return;
@@ -1058,6 +1145,8 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, palette, fontBod
     }
 }
 
+  const actionButtonSx = { borderRadius: 1.5, textTransform: "none", fontFamily: fontBody, fontWeight: 600, borderColor: palette.rule, color: palette.ink, "&:hover": { borderColor: palette.brass, bgcolor: palette.brassSoft } };
+
   return (
     <Dialog open={Boolean(detailsEvent)} onClose={onClose} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
       <DialogContent sx={{ p: 4, position: "relative" }}>
@@ -1065,11 +1154,25 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, palette, fontBod
         {detailsEvent && (
           <>
             <Typography sx={{ ...sectionLabelSx, mb: 0.5 }}>Event Details</Typography>
-            <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 24, color: palette.ink, mb: 2 }}>{detailsEvent.event_name}</Typography>
-            <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
+            <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 24, color: palette.ink, mb: 1 }}>{detailsEvent.event_name}</Typography>
+            <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 1.5, flexWrap: "wrap" }}>
               <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{formatLocalDisplayDate(detailsEvent.event_date)}</Typography>
               <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{formatTime(detailsEvent.start_time)}{detailsEvent.end_time && ` – ${formatTime(detailsEvent.end_time)}`}</Typography>
+              {detailsEvent.location_place && (
+                <Stack direction="row" alignItems="center" spacing={0.5}><PlaceIcon sx={{ fontSize: 15, color: palette.inkSoft }} /><Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft }}>{detailsEvent.location_place}</Typography></Stack>
+              )}
             </Stack>
+            <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.75, mb: 2 }}>
+              {detailsEvent.event_status && <Chip label={detailsEvent.event_status} size="small" sx={{ bgcolor: statusColor(detailsEvent.event_status) + "1A", color: statusColor(detailsEvent.event_status), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} />}
+              {toAudienceArray(detailsEvent.target_audience).map((aud) => ( <Chip key={aud} label={aud} size="small" sx={{ bgcolor: audienceColor(aud) + "1A", color: audienceColor(aud), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} /> ))}
+            </Stack>
+
+            {/* Quick actions */}
+            <Stack direction="row" spacing={1} sx={{ mb: 3, flexWrap: "wrap", rowGap: 1 }}>
+              <Button size="small" variant="outlined" startIcon={<EditIcon fontSize="small" />} onClick={() => onEdit && onEdit(detailsEvent)} sx={actionButtonSx}>Edit Event</Button>
+              <Button size="small" variant="outlined" startIcon={<GroupsIcon fontSize="small" />} onClick={() => onOpenAttendance && onOpenAttendance(detailsEvent)} sx={actionButtonSx}>Open Check-In Page</Button>
+            </Stack>
+
             <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 1 }}>Notes / Details</Typography>
             <TextField fullWidth multiline minRows={3} value={detailsDraft} onChange={(e) => setDetailsDraft(e.target.value)} sx={textFieldSx} />
             <Stack direction="row" justifyContent="flex-end" sx={{ mt: 1, mb: 3 }}>
@@ -1080,13 +1183,67 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, palette, fontBod
               <Stack direction="row" alignItems="center" spacing={1}><GroupsIcon sx={{ fontSize: 18, color: palette.inkSoft }} /><Typography sx={sectionLabelSx}>Attendance ({detailsAttendance.length})</Typography></Stack>
               {detailsAttendance.length > 0 && <Button size="small" startIcon={<DownloadIcon />} onClick={handleDownloadCSV} sx={{ color: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Download</Button>}
             </Stack>
-            <Stack divider={<Divider sx={{ borderColor: palette.rule }} />} sx={{ maxHeight: 240, overflowY: "auto" }}>
+
+            {/* Add someone to this event */}
+            <TextField
+              fullWidth size="small"
+              placeholder="Add someone — search by name or member ID…"
+              value={personQuery}
+              onChange={(e) => setPersonQuery(e.target.value)}
+              sx={{ ...textFieldSx, mb: 1 }}
+              InputProps={{
+                startAdornment: (<InputAdornment position="start"><SearchIcon sx={{ color: palette.inkSoft, fontSize: 20 }} /></InputAdornment>),
+                endAdornment: personQuery ? (<InputAdornment position="end"><IconButton size="small" onClick={() => setPersonQuery("")}><CloseIcon fontSize="small" /></IconButton></InputAdornment>) : null,
+              }}
+            />
+            {personQuery.trim() !== "" && (
+              <Stack spacing={0.25} sx={{ mb: 1.5, p: 0.5, borderRadius: 1.5, border: `1px solid ${palette.rule}` }}>
+                {isSearchingPeople ? (
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft, p: 1 }}>Searching…</Typography>
+                ) : personResults.length === 0 ? (
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft, p: 1 }}>No matches found.</Typography>
+                ) : personResults.map((person) => {
+                  const checkedIn = isAlreadyCheckedIn(person);
+                  return (
+                    <Stack key={person.person_id} direction="row" alignItems="center" justifyContent="space-between" sx={{ py: 0.75, px: 1, borderRadius: 1, "&:hover": { bgcolor: palette.brassSoft } }}>
+                      <Stack direction="row" alignItems="center" spacing={1}>
+                        <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 14, color: palette.ink }}>{person.first_name} {person.last_name}</Typography>
+                        {person.member_id && <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>ID {person.member_id}</Typography>}
+                        {person.person_type && <Chip label={person.person_type} size="small" sx={{ bgcolor: personTypeColor(person.person_type) + "1A", color: personTypeColor(person.person_type), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />}
+                      </Stack>
+                      {checkedIn ? (
+                        <Chip label="Checked In" size="small" sx={{ bgcolor: palette.sage + "1A", color: palette.sage, fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} />
+                      ) : (
+                        <Button size="small" variant="contained" disabled={addingPersonId === person.person_id} onClick={() => handleAddPerson(person)} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, fontSize: 12, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
+                          {addingPersonId === person.person_id ? "Adding…" : "Check In"}
+                        </Button>
+                      )}
+                    </Stack>
+                  );
+                })}
+              </Stack>
+            )}
+
+            <Stack divider={<Divider sx={{ borderColor: palette.rule }} />} sx={{ maxHeight: 280, overflowY: "auto" }}>
+              {detailsAttendance.length === 0 && (
+                <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft, py: 1 }}>No one checked in yet.</Typography>
+              )}
               {detailsAttendance.map((r) => (
                 <Stack key={r.attendance_id} direction="row" alignItems="center" justifyContent="space-between" sx={{ py: 1 }}>
-                  <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.ink }}>{r.first_name} {r.last_name}</Typography>
-                  <Stack direction="row" alignItems="center" spacing={0.5}>
+                  <Box sx={{ minWidth: 0, pr: 1 }}>
+                    <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.ink }}>{r.first_name} {r.last_name}</Typography>
+                    {Array.isArray(r.additional_services) && r.additional_services.length > 0 && (
+                      <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.5, mt: 0.5 }}>
+                        {r.additional_services.map((svc) => <Chip key={svc} label={svc} size="small" sx={{ bgcolor: palette.brassSoft, color: palette.brass, fontSize: 10, fontWeight: 600, height: 20 }} />)}
+                      </Stack>
+                    )}
+                  </Box>
+                  <Stack direction="row" alignItems="center" spacing={0.5} sx={{ flexShrink: 0 }}>
                     <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>{new Date(r.check_in_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Typography>
-                    <IconButton size="small" onClick={() => setAttendanceDeleteTarget(r)} sx={{ color: palette.inkSoft, "&:hover": { color: "#B3423A", bgcolor: "#F5E3E1" } }}>
+                    <IconButton size="small" title="Edit services" onClick={() => openServicesEditor(r)} sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}>
+                      <EditIcon fontSize="small" />
+                    </IconButton>
+                    <IconButton size="small" title="Remove check-in" onClick={() => setAttendanceDeleteTarget(r)} sx={{ color: palette.inkSoft, "&:hover": { color: "#B3423A", bgcolor: "#F5E3E1" } }}>
                       <DeleteIcon fontSize="small" />
                     </IconButton>
                   </Stack>
@@ -1096,6 +1253,38 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, palette, fontBod
           </>
         )}
       </DialogContent>
+
+      {/* Edit services for one check-in */}
+      <Dialog open={Boolean(servicesTarget)} onClose={() => !isSavingServices && setServicesTarget(null)} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogContent sx={{ p: 4 }}>
+          <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Individual Services</Typography>
+          <Typography sx={{ fontFamily: fontDisplay, fontSize: 22, fontWeight: 700, color: palette.ink, mb: 3 }}>{servicesTarget?.first_name} {servicesTarget?.last_name}</Typography>
+          <FormControl fullWidth sx={textFieldSx}>
+            <Select
+              multiple
+              displayEmpty
+              value={servicesDraft}
+              onChange={(e) => setServicesDraft(typeof e.target.value === "string" ? e.target.value.split(",") : e.target.value)}
+              renderValue={(selected) => selected.length === 0
+                ? <em>No services</em>
+                : <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>{selected.map((v) => <Chip key={v} label={v} size="small" sx={{ bgcolor: palette.brassSoft, color: palette.brass, fontWeight: 600 }} />)}</Box>}
+            >
+              {SERVICE_TYPES.map((service) => (
+                <MenuItem key={service} value={service}>
+                  <Checkbox checked={servicesDraft.indexOf(service) > -1} sx={{ color: palette.brass, "&.Mui-checked": { color: palette.brass } }} />
+                  <ListItemText primary={service} primaryTypographyProps={{ fontFamily: fontBody }} />
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 4 }}>
+            <Button disabled={isSavingServices} onClick={() => setServicesTarget(null)} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+            <Button variant="contained" disabled={isSavingServices} onClick={handleSaveServices} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
+              {isSavingServices ? "Saving…" : "Save Services"}
+            </Button>
+          </Stack>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={Boolean(attendanceDeleteTarget)} onClose={() => setAttendanceDeleteTarget(null)} PaperProps={{ sx: { borderRadius: 3 } }}>
         <DialogContent sx={{ p: 4 }}>

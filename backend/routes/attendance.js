@@ -75,6 +75,7 @@ router.get("/event/:eventId", async (req, res) => {
             `
             SELECT
                 attendance.attendance_id,
+                people.person_id,
                 people.first_name,
                 people.last_name,
                 people.date_of_birth,
