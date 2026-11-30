@@ -98,6 +98,15 @@ const textFieldSx = {
 const emptyFormData = { event_name: "", location_place: "", event_date: "", start_time: "", end_time: "", event_status: "", target_audience: ["All"], service_type: [] };
 const AUDIENCES = ["All", "Youth", "Staff", "Elders", "Volunteers"];
 
+// Event list sort options. "smart" is the default Upcoming / Past view.
+const SORT_OPTIONS = [
+  { value: "smart", label: "Upcoming / Past" },
+  { value: "date_desc", label: "Date (newest first)" },
+  { value: "date_asc", label: "Date (oldest first)" },
+  { value: "name_asc", label: "Name (A–Z)" },
+  { value: "name_desc", label: "Name (Z–A)" },
+];
+
 // Events can have several audiences. Always work with an array, even if older
 // or cached data still has a single string like "Youth".
 function toAudienceArray(value) {
@@ -246,7 +255,9 @@ function Events() {
   // Upcoming = today onward, soonest first. Past = today backward, most recent first.
   // An Advanced date filter overrides this (the chosen range is shown oldest first).
   const [timeView, setTimeView] = useState(eventMemory.timeView ?? "upcoming");
-  const splitByTime = viewMode === "active" && displayMode === "list" && !hasDateFilter;
+  // Sort options. "smart" (default) = the Upcoming / Past split.
+  const [sortBy, setSortBy] = useState(eventMemory.sortBy ?? "smart");
+  const splitByTime = viewMode === "active" && displayMode === "list" && !hasDateFilter && sortBy === "smart";
   const today = getLocalDateString();
   // Calendar view (no Advanced date filter): load the month being viewed,
   // plus a week either side so weeks that cross a month boundary are filled in.
@@ -265,7 +276,13 @@ function Events() {
     if (!splitByTime) return activeRange;
     return timeView === "upcoming" ? { start: today, end: "" } : { start: "", end: today };
   }, [isCalendarView, hasDateFilter, calendarRange, splitByTime, timeView, activeRange, today]);
-  const sortDir = splitByTime && timeView === "past" ? "desc" : "asc";
+  // Sort sent to the server: "asc" | "desc" (by date) | "name_asc" | "name_desc"
+  const sortDir =
+    sortBy === "date_desc" ? "desc" :
+    sortBy === "date_asc" ? "asc" :
+    sortBy === "name_asc" ? "name_asc" :
+    sortBy === "name_desc" ? "name_desc" :
+    (splitByTime && timeView === "past" ? "desc" : "asc");
 
   function clearDateFilter() {
     setStartDate(""); setEndDate(""); setQuarter(null);
@@ -305,7 +322,8 @@ useEffect(() => {
     eventMemory.quarter = quarter;
     eventMemory.quarterYear = quarterYear;
     eventMemory.timeView = timeView;
-  }, [viewMode, statusFilter, audienceFilter, serviceTypeFilter, searchTerm, dateMode, startDate, endDate, quarter, quarterYear, timeView]);
+    eventMemory.sortBy = sortBy;
+  }, [viewMode, statusFilter, audienceFilter, serviceTypeFilter, searchTerm, dateMode, startDate, endDate, quarter, quarterYear, timeView, sortBy]);
 
 // Reset to Page 1 when any filter changes
 useEffect(() => {
@@ -357,8 +375,12 @@ useEffect(() => {
 
   // Order by date + start time (Trash keeps the server's order)
   if (viewMode !== "active") return matches;
-  const sortKey = (e) => `${e.event_date.split("T")[0]}T${e.start_time || "00:00"}`;
-  return matches.sort((a, b) => sortDir === "desc" ? sortKey(b).localeCompare(sortKey(a)) : sortKey(a).localeCompare(sortKey(b)));
+  const dateKey = (e) => `${e.event_date.split("T")[0]}T${e.start_time || "00:00"}`;
+  const byDate = (a, b) => dateKey(a).localeCompare(dateKey(b));
+  const byName = (a, b) => (a.event_name || "").localeCompare(b.event_name || "", undefined, { sensitivity: "base" }) || byDate(a, b);
+  if (sortDir === "name_asc") return matches.sort(byName);
+  if (sortDir === "name_desc") return matches.sort((a, b) => byName(b, a));
+  return matches.sort((a, b) => sortDir === "desc" ? byDate(b, a) : byDate(a, b));
 }, [displayedDataset, statusFilter, searchTerm, audienceFilter, serviceTypeFilter, todayOnly, activeRange, queryRange, sortDir, viewMode]);
 
   const calendarEvents = useMemo(() => {
@@ -572,6 +594,13 @@ useEffect(() => {
                 {SERVICE_TYPES.map((type) => ( <MenuItem key={type} value={type}>{type}</MenuItem> ))}
               </Select>
             </FormControl>
+            {viewMode === "active" && displayMode === "list" && (
+              <FormControl size="small" sx={{ minWidth: 190, ...textFieldSx }}>
+                <Select value={sortBy} onChange={(e) => setSortBy(e.target.value)} renderValue={(v) => `Sort: ${SORT_OPTIONS.find((o) => o.value === v)?.label}`} sx={{ borderRadius: 1.5, bgcolor: palette.surface, height: 40 }}>
+                  {SORT_OPTIONS.map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
+                </Select>
+              </FormControl>
+            )}
             <Button
               variant="outlined"
               startIcon={<TuneIcon />}
@@ -705,7 +734,7 @@ useEffect(() => {
         {/* Audience Filters Container */}
           <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 2 }}>
             <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, pb: 0.5 }}>
-              {viewMode === "active" && displayMode === "list" && (
+              {viewMode === "active" && displayMode === "list" && sortBy === "smart" && (
                 <ToggleButtonGroup
                   size="small"
                   exclusive

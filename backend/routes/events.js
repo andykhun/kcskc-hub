@@ -380,10 +380,15 @@ router.get("/", async (req, res) => {
     const countResult = await pool.query(`SELECT COUNT(*) ${baseQuery}`, queryParams);
     const totalRecords = parseInt(countResult.rows[0].count);
 
-    // "asc" = soonest first (Upcoming), "desc" = most recent first (Past).
-    // Only these two fixed strings ever reach the SQL.
-    const sortDir = req.query.sort === "desc" ? "DESC" : "ASC";
-    const dataQuery = `SELECT *, ${EFFECTIVE_STATUS_SQL} AS computed_status ${baseQuery} ORDER BY event_date ${sortDir}, start_time ${sortDir} NULLS LAST, event_id ${sortDir} LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+    // Whitelisted sort options. Only these fixed ORDER BY strings ever reach the SQL.
+    const SORTS = {
+      asc:       "event_date ASC, start_time ASC NULLS LAST, event_id ASC",     // soonest / oldest first
+      desc:      "event_date DESC, start_time DESC NULLS LAST, event_id DESC",  // most recent first
+      name_asc:  "LOWER(event_name) ASC, event_date ASC, start_time ASC NULLS LAST, event_id ASC",
+      name_desc: "LOWER(event_name) DESC, event_date ASC, start_time ASC NULLS LAST, event_id ASC",
+    };
+    const orderBy = SORTS[req.query.sort] || SORTS.asc;
+    const dataQuery = `SELECT *, ${EFFECTIVE_STATUS_SQL} AS computed_status ${baseQuery} ORDER BY ${orderBy} LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
     queryParams.push(limit, offset);
     const dataResult = await pool.query(dataQuery, queryParams);
 

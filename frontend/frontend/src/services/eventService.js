@@ -1,9 +1,9 @@
 import api from "./api";
 
-// sort: "asc" = soonest first (Upcoming), "desc" = most recent first (Past)
+// sort: "asc" | "desc" (by date) | "name_asc" | "name_desc"
 export async function getEvents(page = 1, limit = 50, search = "", status = "All", audience = "Any", service = "All", startDate = "", endDate = "", sort = "asc") {
   try {
-    let url = `/events?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&status=${status}&audience=${audience}&service=${encodeURIComponent(service)}&sort=${sort === "desc" ? "desc" : "asc"}`;
+    let url = `/events?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&status=${status}&audience=${audience}&service=${encodeURIComponent(service)}&sort=${encodeURIComponent(sort)}`;
     if (startDate) url += `&startDate=${startDate}`;
     if (endDate) url += `&endDate=${endDate}`;
 
