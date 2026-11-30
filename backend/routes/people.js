@@ -4,6 +4,33 @@ const pool = require("../db");
 
 const crypto = require("crypto");
 
+// All valid person types. A person can have any combination of these.
+const PERSON_TYPES = [
+    "Staff", "Volunteer", "Youth", "Elder", "Attendee",
+    "Caregiver Support", "Caregiver Pilot",
+];
+const PERSON_TYPE_LOOKUP = new Map(PERSON_TYPES.map((t) => [t.toLowerCase(), t]));
+
+// Accepts an array, a single string, or a "Staff; Caregiver Pilot" style string.
+// Returns a de-duplicated array of valid, correctly-cased types (may be empty).
+function parsePersonTypes(input) {
+    if (input === undefined || input === null) return [];
+    const raw = Array.isArray(input) ? input : String(input).split(/[;,|]/);
+    const result = [];
+    for (const value of raw) {
+        const match = PERSON_TYPE_LOOKUP.get(String(value).trim().toLowerCase());
+        if (match && !result.includes(match)) result.push(match);
+    }
+    return result;
+}
+
+// Types for a create/update request body; falls back to the old single
+// person_type field, then to "Attendee".
+function typesFromBody(body) {
+    const types = parsePersonTypes(body.person_types ?? body.person_type);
+    return types.length > 0 ? types : ["Attendee"];
+}
+
 // Age from a date-of-birth string, or null if it's missing/unparseable.
 function calculateAge(dateOfBirth) {
     if (!dateOfBirth) return null;
@@ -92,7 +119,7 @@ router.get("/", async (req, res) => {
     }
 
     if (typeFilter !== "All") {
-      baseQuery += ` AND person_type = $${paramIndex}`;
+      baseQuery += ` AND $${paramIndex} = ANY(person_types)`;
       queryParams.push(typeFilter);
       paramIndex++;
     }
@@ -216,7 +243,8 @@ router.post("/", async (req, res) => {
 
         const firstName = data.first_name?.trim() || "Unknown";
         const lastName = data.last_name?.trim() || "Unknown";
-        const personType = data.person_type || "Attendee";
+        const personTypes = typesFromBody(data);
+        const personType = personTypes[0]; // primary type, kept for back-compat
 
         // 1. Check for existing duplicate by Name AND Email (case-insensitive) AND Date of Birth
         const checkExist = await pool.query(
@@ -241,8 +269,8 @@ router.post("/", async (req, res) => {
         const nextMemberId = await getNextAvailableMemberId();
         const newPerson = await pool.query(
             `INSERT INTO people
-            (first_name, last_name, email, phone_number, date_of_birth, person_type, address, gender, emergency_contact_name, emergency_contact_phone, health_concerns, qr_token, permission_slip, member_id, enrollment_date, city, state, zip_code, preferred_language)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+            (first_name, last_name, email, phone_number, date_of_birth, person_type, address, gender, emergency_contact_name, emergency_contact_phone, health_concerns, qr_token, permission_slip, member_id, enrollment_date, city, state, zip_code, preferred_language, person_types)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
             RETURNING *`,
             [
                 firstName,  
@@ -263,7 +291,8 @@ router.post("/", async (req, res) => {
                 data.city || null, 
                 data.state || null, 
                 data.zip_code || null,
-                data.preferred_language === "Khmer" ? "Khmer" : "English"
+                data.preferred_language === "Khmer" ? "Khmer" : "English",
+                personTypes
             ]
         );
         res.status(201).json(newPerson.rows[0]);
@@ -289,7 +318,8 @@ router.put("/:id", async (req, res) => {
     
         const safeFirst = first_name?.trim() || "Unknown";
         const safeLast = last_name?.trim() || "Unknown";
-        const safeType = person_type || "Attendee";
+        const safeTypes = typesFromBody(req.body);
+        const safeType = safeTypes[0]; // primary type, kept for back-compat
 
         const result = await pool.query(
             `UPDATE people SET
@@ -298,7 +328,8 @@ router.put("/:id", async (req, res) => {
                 health_concerns = $7, person_type = $8, date_of_birth = $9,
                 member_id = $10, permission_slip = $11, gender = $12,
                 address = $13, city = $14, zip_code = $15, state = $16,
-                enrollment_date = $17, preferred_language = $18
+                enrollment_date = $17, preferred_language = $18,
+                person_types = $20
             WHERE person_id = $19 AND deleted_at IS NULL
             RETURNING *;`,
             [
@@ -308,7 +339,8 @@ router.put("/:id", async (req, res) => {
                 member_id || null, permission_slip || false,
                 gender || null, address || null, city || null, zip_code || null,
                 state || null, enrollment_date || null,
-                preferred_language === "Khmer" ? "Khmer" : "English", id
+                preferred_language === "Khmer" ? "Khmer" : "English", id,
+                safeTypes
             ]
         );
 
@@ -366,18 +398,19 @@ router.post("/bulk", async (req, res) => {
             let safeEnrollment = safePerson["registration date"] || safePerson.enrollment_date || null;
             if (safeEnrollment && isNaN(Date.parse(safeEnrollment))) safeEnrollment = null;
 
-            const rawRole = (safePerson["role"] || safePerson.person_type || "").trim();
-            const normalizedRole = rawRole ? rawRole.charAt(0).toUpperCase() + rawRole.slice(1).toLowerCase() : "";
+            // Role column may list several types, e.g. "Staff; Caregiver Pilot".
+            // "job title" is what the CSV export writes, so re-imports round-trip.
+            const rawRole = safePerson["role"] || safePerson["job title"] || safePerson.person_types || safePerson.person_type || "";
+            let roles = parsePersonTypes(rawRole);
 
-            let role;
-            if (normalizedRole === "Staff" || normalizedRole === "Volunteer") {
-                role = normalizedRole;
-            } else {
+            // No recognised role in the file: fall back to age-based type
+            if (roles.length === 0) {
                 const age = calculateAge(safeDOB);
-                if (age !== null && age >= 60) { role = "Elder"; } 
-                else if (age !== null && age <= 18) { role = "Youth"; } 
-                else { role = "Attendee"; }
+                if (age !== null && age >= 60) { roles = ["Elder"]; }
+                else if (age !== null && age <= 18) { roles = ["Youth"]; }
+                else { roles = ["Attendee"]; }
             }
+            const role = roles[0]; // primary type
 
             const gender = safePerson["gender"] || "Unknown";
             const address = safePerson["street address"] || safePerson.address || "";
@@ -421,9 +454,9 @@ router.post("/bulk", async (req, res) => {
                 `INSERT INTO people (
                     first_name, last_name, email, phone_number, date_of_birth, 
                     person_type, gender, address, city, zip_code, 
-                    enrollment_date, qr_token, member_id
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-                [firstName, lastName, email, phone, safeDOB, role, gender, address, city, zipCode, safeEnrollment, generatedToken, finalMemberId]
+                    enrollment_date, qr_token, member_id, person_types
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+                [firstName, lastName, email, phone, safeDOB, role, gender, address, city, zipCode, safeEnrollment, generatedToken, finalMemberId, roles]
             );
             addedCount++;
         }
@@ -517,7 +550,9 @@ router.get("/export/csv-data", async (req, res) => {
             "last name": person.last_name,
             "gender": person.gender || "",
             "birth date": person.date_of_birth ? new Date(person.date_of_birth).toISOString().split('T')[0] : "",
-            "job title": person.person_type || "",
+            "job title": (person.person_types && person.person_types.length > 0)
+                ? person.person_types.join("; ")
+                : (person.person_type || ""),
             "email": person.email || "",
             "street address": person.address || "",
             "city": person.city || "",

@@ -49,7 +49,7 @@ const textFieldSx = { "& .MuiInputBase-input": { fontFamily: fontBody }, "& .Mui
 const emptyFormData = { 
   first_name: "", last_name: "", email: "", phone_number: "", 
   emergency_contact_name: "", emergency_contact_phone: "", 
-  health_concerns: "", person_type: "", date_of_birth: "", 
+  health_concerns: "", person_types: [], date_of_birth: "",
   member_id: "", permission_slip: false, gender: "", 
   address: "", city: "", zip_code: "", enrollment_date: "",
   preferred_language: "English"
@@ -164,10 +164,11 @@ async function downloadQRCodeAsPDF(person) {
   doc.text(`Member ID: ${person.member_id || "N/A"}`, textStartX, currentY, { maxWidth: textMaxWidth });
   currentY += 14;
 
-  if (person.person_type) {
+  const typesText = getPersonTypes(person).join(" · ");
+  if (typesText) {
     doc.setFontSize(9);
     doc.setTextColor(150);
-    doc.text(person.person_type, textStartX, currentY, { maxWidth: textMaxWidth });
+    doc.text(typesText, textStartX, currentY, { maxWidth: textMaxWidth });
   }
 
   doc.addImage(qrPngDataUrl, "PNG", qrX, qrY, qrSize, qrSize);
@@ -175,14 +176,25 @@ async function downloadQRCodeAsPDF(person) {
   doc.save(`${person.first_name}_${person.last_name}_QR.pdf`);
 }
 
-const GROUP_ORDER = ["Staff", "Volunteer", "Youth", "Elder", "Attendee"];
+// All person types, in display/group order. Keep in sync with PERSON_TYPES on the server.
+const PERSON_TYPES = ["Staff", "Volunteer", "Caregiver Support", "Caregiver Pilot", "Youth", "Elder", "Attendee"];
+const GROUP_ORDER = PERSON_TYPES;
+
+// A person's types as an array (falls back to the old single person_type field).
+function getPersonTypes(person) {
+  if (Array.isArray(person?.person_types) && person.person_types.length > 0) return person.person_types;
+  return person?.person_type ? [person.person_type] : [];
+}
+
 function personTypeColor(personType) {
   if (personType === "Staff") return palette.ink;
   if (personType === "Volunteer") return palette.sage;
+  if (personType === "Caregiver Support") return "#A0522D";
+  if (personType === "Caregiver Pilot") return "#2E7D7A";
   if (personType === "Youth") return palette.brass;
-  if (personType === "Elder") return "#7A5C8F"; 
+  if (personType === "Elder") return "#7A5C8F";
   if (personType === "Attendee") return "#3D6E8E";
-  return palette.inkSoft; 
+  return palette.inkSoft;
 }
 
 function DetailRow({ label, value, emphasize }) {
@@ -454,7 +466,8 @@ export default function People() {
           <Typography sx={sectionLabelSx}>Show</Typography>
           <FormControl size="small" sx={{ minWidth: 160, ...textFieldSx }}>
             <Select value={personTypeFilter} onChange={(e) => setPersonTypeFilter(e.target.value)} sx={{ borderRadius: 1.5, bgcolor: palette.surface }}>
-              <MenuItem value="All">All</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem><MenuItem value="Attendee">Attendee</MenuItem>
+              <MenuItem value="All">All</MenuItem>
+              {PERSON_TYPES.map((t) => <MenuItem key={t} value={t}>{t}</MenuItem>)}
             </Select>
           </FormControl>
 
@@ -537,7 +550,12 @@ export default function People() {
             const groups = {};
             for (const type of GROUP_ORDER) groups[type] = [];
             groups.Other = [];
-            for (const person of filteredPeople) { const bucket = GROUP_ORDER.includes(person.person_type) ? person.person_type : "Other"; groups[bucket].push(person); }
+            // A person with several types appears under each of their groups
+            for (const person of filteredPeople) {
+              const buckets = getPersonTypes(person).filter((t) => GROUP_ORDER.includes(t));
+              if (buckets.length === 0) groups.Other.push(person);
+              else buckets.forEach((t) => groups[t].push(person));
+            }
             const orderedGroupNames = (personTypeFilter === "All" ? [...GROUP_ORDER, "Other"] : [personTypeFilter]).filter(name => groups[name].length > 0);
             if (orderedGroupNames.length === 0) return (<Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}><CardContent sx={{ p: 3 }}><Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14 }}>No one in this category yet.</Typography></CardContent></Card>);
             
@@ -561,6 +579,13 @@ export default function People() {
                                 <Box onClick={() => viewMode === "active" ? (selectMode ? toggleSelected(person.person_id) : setDetailsPerson(person)) : null} sx={{ cursor: viewMode === "active" ? "pointer" : "default", "&:hover .person-name": { color: viewMode === "active" ? palette.brass : palette.ink } }}>
                                   <Typography className="person-name" sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 18, color: palette.ink, transition: "color 0.15s" }}>{person.first_name} {person.last_name}</Typography>
                                   <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft, mt: 0.5 }}>{age !== null ? `Age ${age}` : "Date of birth not on file"}</Typography>
+                                  {getPersonTypes(person).length > 1 && (
+                                    <Stack direction="row" gap={0.5} sx={{ mt: 0.75, flexWrap: "wrap" }}>
+                                      {getPersonTypes(person).map((t) => (
+                                        <Chip key={t} label={t} size="small" sx={{ height: 20, fontFamily: fontBody, fontSize: 11, fontWeight: 600, color: "#fff", bgcolor: personTypeColor(t) }} />
+                                      ))}
+                                    </Stack>
+                                  )}
                                 </Box>
                               </Stack>
                               
@@ -672,9 +697,9 @@ export default function People() {
                     Member ID: {selectedPerson.member_id || "N/A"}
                   </Typography>
                   
-                  {selectedPerson.person_type && (
+                  {getPersonTypes(selectedPerson).length > 0 && (
                     <Typography sx={{ fontFamily: fontBody, fontSize: '9pt', color: '#969696', lineHeight: 1 }}>
-                      {selectedPerson.person_type}
+                      {getPersonTypes(selectedPerson).join(" · ")}
                     </Typography>
                   )}
                 </Box>
@@ -750,9 +775,9 @@ export default function People() {
                     <Typography sx={{ fontFamily: fontBody, fontSize: '10pt', color: '#787878', lineHeight: 1 }}>
                       Member ID: {person.member_id || "N/A"}
                     </Typography>
-                    {person.person_type && (
+                    {getPersonTypes(person).length > 0 && (
                       <Typography sx={{ fontFamily: fontBody, fontSize: '9pt', color: '#969696', lineHeight: 1 }}>
-                        {person.person_type}
+                        {getPersonTypes(person).join(" · ")}
                       </Typography>
                     )}
                   </Box>
@@ -881,11 +906,12 @@ function PersonDetailsDialog({ detailsPerson, onClose, onExport, palette, fontBo
                   ))}
                 </Box>
               )}
+            <DetailRow label="Person Type" value={getPersonTypes(detailsPerson).join(", ")} emphasize={false} />
             <DetailRow label="Member ID" value={detailsPerson.member_id} emphasize={false} />
             <DetailRow label="Date of Birth" value={detailsPerson.date_of_birth ? detailsPerson.date_of_birth.split("T")[0] : ""} emphasize />
             <DetailRow label="Gender" value={detailsPerson.gender} emphasize={false} />
             <DetailRow label="Address" value={[detailsPerson.address, detailsPerson.city, detailsPerson.zip_code].filter(Boolean).join(", ")} emphasize={false} />
-            {detailsPerson.person_type === "Youth" && (<DetailRow label="Permission Slip" value={detailsPerson.permission_slip ? "Yes — On File" : "No — Missing"} emphasize />)}
+            {getPersonTypes(detailsPerson).includes("Youth") && (<DetailRow label="Permission Slip" value={detailsPerson.permission_slip ? "Yes — On File" : "No — Missing"} emphasize />)}
             <DetailRow label="Email" value={detailsPerson.email} emphasize={false} />
             <DetailRow label="Phone" value={detailsPerson.phone_number} emphasize />
             <Divider sx={{ borderColor: palette.rule, my: 2 }} />
@@ -945,7 +971,7 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
         setFormData({
           first_name: editingPerson.first_name || "", last_name: editingPerson.last_name || "", email: editingPerson.email || "", phone_number: editingPerson.phone_number || "",
           emergency_contact_name: editingPerson.emergency_contact_name || "", emergency_contact_phone: editingPerson.emergency_contact_phone || "", health_concerns: editingPerson.health_concerns || "",
-          person_type: editingPerson.person_type || "", member_id: editingPerson.member_id || "", date_of_birth: editingPerson.date_of_birth ? editingPerson.date_of_birth.split("T")[0] : "",
+          person_types: getPersonTypes(editingPerson), member_id: editingPerson.member_id || "", date_of_birth: editingPerson.date_of_birth ? editingPerson.date_of_birth.split("T")[0] : "",
           permission_slip: editingPerson.permission_slip || false, gender: editingPerson.gender || "", address: editingPerson.address || "", city: editingPerson.city || "", zip_code: editingPerson.zip_code || "",
           enrollment_date: editingPerson.enrollment_date ? editingPerson.enrollment_date.split("T")[0] : "",
           preferred_language: editingPerson.preferred_language || "English",
@@ -970,6 +996,8 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
     const finalData = { ...formData };
     if (!finalData.enrollment_date) finalData.enrollment_date = null;
     if (!finalData.date_of_birth) finalData.date_of_birth = null;
+    // Keep a consistent order; the first one is stored as the primary person_type
+    finalData.person_types = PERSON_TYPES.filter((t) => formData.person_types.includes(t));
 
     try {
       if (editingPerson) {
@@ -1054,14 +1082,34 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
               </FormControl>
             </Grid>
             <Grid item xs={12} sm={4}>
-              <FormControl fullWidth error={Boolean(errors.person_type)} sx={textFieldSx}>
-                <Select name="person_type" value={formData.person_type} onChange={handleChange} displayEmpty>
-                  <MenuItem value="" disabled>Select Person Type </MenuItem>
-                  <MenuItem value="Volunteer">Volunteer</MenuItem>
-                  <MenuItem value="Staff">Staff</MenuItem>
-                  <MenuItem value="Youth">Youth</MenuItem>
-                  <MenuItem value="Elder">Elder</MenuItem>
-                  <MenuItem value="Attendee">Attendee</MenuItem>
+              <FormControl fullWidth error={Boolean(errors.person_types)} sx={textFieldSx}>
+                <Select
+                  multiple
+                  name="person_types"
+                  value={formData.person_types}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    handleChange({ target: { name: "person_types", value: typeof value === "string" ? value.split(",") : value } });
+                  }}
+                  displayEmpty
+                  renderValue={(selected) =>
+                    selected.length === 0 ? (
+                      <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft }}>Select Person Type(s)</Typography>
+                    ) : (
+                      <Stack direction="row" gap={0.5} sx={{ flexWrap: "wrap" }}>
+                        {PERSON_TYPES.filter((t) => selected.includes(t)).map((t) => (
+                          <Chip key={t} label={t} size="small" sx={{ fontFamily: fontBody, fontWeight: 600, color: "#fff", bgcolor: personTypeColor(t) }} />
+                        ))}
+                      </Stack>
+                    )
+                  }
+                >
+                  {PERSON_TYPES.map((t) => (
+                    <MenuItem key={t} value={t}>
+                      <Checkbox size="small" checked={formData.person_types.includes(t)} sx={{ "&.Mui-checked": { color: palette.brass } }} />
+                      {t}
+                    </MenuItem>
+                  ))}
                 </Select>
               </FormControl>
             </Grid>
@@ -1104,7 +1152,7 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
               </FormControl>
             </Grid>
             
-            {formData.person_type === "Youth" && (
+            {formData.person_types.includes("Youth") && (
               <Grid item xs={12}>
                 <FormControlLabel 
                   control={<Checkbox checked={formData.permission_slip} onChange={handleChange} name="permission_slip" sx={{ color: palette.brass, "&.Mui-checked": { color: palette.brass } }} />} 
