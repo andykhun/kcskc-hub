@@ -25,6 +25,12 @@ export async function createEvent(event) {
   return response.data;
 }
 
+// Create a repeating event. Returns { series_id, eventsCreated, firstDate, lastDate }.
+export async function createEventSeries(eventWithRecurrence) {
+  const response = await api.post("/events/series", eventWithRecurrence);
+  return response.data;
+}
+
 export async function deleteEvent(id) {
   const response = await api.delete(`/events/${id}`);
   return response.data;

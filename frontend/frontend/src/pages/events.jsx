@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { 
   getEvents, createEvent, deleteEvent, updateEvent, bulkDeleteEvents, 
   getDeletedEvents, restoreEvent, hardDeleteEvent, getFrequentEventNames, getFrequentEventLocations,
-  getEventsByName, bulkUpdateEvents, bulkRestoreEvents, bulkHardDeleteEvents
+  getEventsByName, bulkUpdateEvents, bulkRestoreEvents, bulkHardDeleteEvents, createEventSeries
 } from "../services/eventService";
 import { getAttendanceByEvent, deleteAttendance, createAttendance, updateAttendance } from "../services/attendanceService";
 import { searchPeople } from "../services/peopleService";
@@ -126,16 +126,87 @@ function applyAudienceSelection(prev, next, { allowEmpty = false } = {}) {
 }
 const SERVICE_TYPES = [ "Phone Call / Text Message", "Interpretation", "Transportation", "Survey", "Other Food Access", "In Home Support", "Health and Wellness", "Education and Personal Growth", "Cultural and Celebratory", "Service Connections", "Received Information", "Recreation and Socialization" ];
 
-function getRecurringDates(startDateStr, endDateStr, selectedDaysOfWeek) {
-  const dates = []; let current = new Date(startDateStr + "T00:00:00"); const end = new Date(endDateStr + "T23:59:59");
-  while (current <= end) {
-    if (selectedDaysOfWeek.includes(current.getDay())) {
-      const yyyy = current.getFullYear(); const mm = String(current.getMonth() + 1).padStart(2, '0'); const dd = String(current.getDate()).padStart(2, '0');
-      dates.push(`${yyyy}-${mm}-${dd}`);
-    }
-    current.setDate(current.getDate() + 1);
+// ---------- Repeating events ----------
+// Mirrors generateSeriesDates() in the backend events route, used here only to
+// preview what will be created. The server is what actually creates the dates.
+const SERIES_MAX_OCCURRENCES = 200;
+const SERIES_MAX_DAYS = 731;
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+function previewSeriesDates({ startDate, frequency, daysOfWeek, monthlyRule, ends, endDate, count }) {
+  const DAY = 86400000;
+  const parse = (s) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s || "")) return null;
+    const [y, m, d] = s.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCMonth() === m - 1 ? dt : null;
+  };
+  const add = (dt, n) => new Date(dt.getTime() + n * DAY);
+  const ymd = (dt) => dt.toISOString().slice(0, 10);
+
+  const start = parse(startDate);
+  if (!start) return { error: "Pick the event date first." };
+  const hardEnd = add(start, SERIES_MAX_DAYS);
+  let end = hardEnd;
+  let limit = SERIES_MAX_OCCURRENCES + 1;
+  if (ends === "after") {
+    const n = Number(count);
+    if (!Number.isInteger(n) || n < 1 || n > SERIES_MAX_OCCURRENCES) return { error: `Number of times must be between 1 and ${SERIES_MAX_OCCURRENCES}.` };
+    limit = n;
+  } else {
+    end = parse(endDate);
+    if (!end) return { error: "Pick an end date for the repeat." };
+    if (end < start) return { error: "The repeat end date is before the event date." };
+    if (end > hardEnd) return { error: "A repeating event can run for at most 2 years." };
   }
-  return dates;
+
+  const dates = [];
+  if (frequency === "weekly" || frequency === "biweekly") {
+    if (!daysOfWeek || daysOfWeek.length === 0) return { error: "Pick at least one day to repeat on." };
+    const firstWeekStart = add(start, -start.getUTCDay());
+    for (let d = start; d <= end && dates.length < limit; d = add(d, 1)) {
+      const weekIndex = Math.floor((d - firstWeekStart) / (7 * DAY));
+      if (frequency === "biweekly" && weekIndex % 2 !== 0) continue;
+      if (daysOfWeek.includes(d.getUTCDay())) dates.push(ymd(d));
+    }
+  } else if (frequency === "monthly") {
+    const dom = start.getUTCDate(), weekday = start.getUTCDay(), nth = Math.ceil(dom / 7);
+    for (let i = 0; dates.length < limit; i++) {
+      const ms = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + i, 1));
+      if (ms > end) break;
+      const y = ms.getUTCFullYear(), m = ms.getUTCMonth();
+      let d;
+      if (monthlyRule === "day_of_month") {
+        d = new Date(Date.UTC(y, m, dom));
+        if (d.getUTCMonth() !== m) continue;
+      } else if (nth >= 5) {
+        const last = new Date(Date.UTC(y, m + 1, 0));
+        d = add(last, -((last.getUTCDay() - weekday + 7) % 7));
+      } else {
+        const first = new Date(Date.UTC(y, m, 1));
+        d = add(first, ((weekday - first.getUTCDay() + 7) % 7) + (nth - 1) * 7);
+      }
+      if (d < start) continue;
+      if (d > end) break;
+      dates.push(ymd(d));
+    }
+  }
+  if (dates.length > SERIES_MAX_OCCURRENCES) return { error: `That would create more than ${SERIES_MAX_OCCURRENCES} events. Pick an earlier end date.` };
+  if (dates.length === 0) return { error: "No dates match these repeat settings." };
+  return { dates };
+}
+
+// Labels for the two monthly options, based on the event date
+function describeMonthlyOptions(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || "")) return { day_of_month: "Same date each month", nth_weekday: "Same weekday each month" };
+  const day = parseInt(dateStr.slice(8), 10);
+  const weekday = WEEKDAY_NAMES[new Date(`${dateStr}T00:00:00`).getDay()];
+  const nth = Math.ceil(day / 7);
+  const ordinal = ["first", "second", "third", "fourth"][nth - 1] || "last";
+  return {
+    day_of_month: `Monthly on day ${day}${day > 28 ? " (skips shorter months)" : ""}`,
+    nth_weekday: `Monthly on the ${ordinal} ${weekday}`,
+  };
 }
 
 function serviceTypeColor(type) { const colors = { "Phone Call / Text Message": "#4A90E2", "Interpretation": "#9B59B6", "Transportation": "#E67E22", "Survey": palette.inkSoft, "Other Food Access": "#E74C3C", "In Home Support": palette.sage, "Health and Wellness": "#27AE60", "Education and Personal Growth": palette.brass, "Cultural and Celebratory": "#F1C40F", "Service Connections": "#34495E", "Received Information": "#95A5A6", "Recreation and Socialization": "#16A085"}; return colors[type] || palette.inkSoft; }
@@ -1447,9 +1518,13 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
   const [formData, setFormData] = useState(emptyFormData);
   const [errors, setErrors] = useState({});
   const [isSaving, setIsSaving] = useState(false);
-  const [isRecurring, setIsRecurring] = useState(false);
+  // Repeat settings (new events only)
+  const [repeatFreq, setRepeatFreq] = useState("none"); // "none" | "weekly" | "biweekly" | "monthly"
   const [recurringDays, setRecurringDays] = useState([]);
+  const [monthlyRule, setMonthlyRule] = useState("day_of_month");
+  const [endsMode, setEndsMode] = useState("on"); // "on" a date | "after" N times
   const [recurrenceEndDate, setRecurrenceEndDate] = useState("");
+  const [occurrenceCount, setOccurrenceCount] = useState(10);
   const [frequentNames, setFrequentNames] = useState([]);
   const [frequentLocations, setFrequentLocations] = useState([]);
   const [showScopeChoice, setShowScopeChoice] = useState(false);
@@ -1465,8 +1540,11 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
     if (open) {
       if (editingEvent) {
         setFormData({ ...editingEvent, event_date: editingEvent.event_date ? editingEvent.event_date.split("T")[0] : "", start_time: editingEvent.start_time ? editingEvent.start_time.slice(0, 5) : "", end_time: editingEvent.end_time ? editingEvent.end_time.slice(0, 5) : "", target_audience: toAudienceArray(editingEvent.target_audience), service_type: Array.isArray(editingEvent.service_type) ? editingEvent.service_type : typeof editingEvent.service_type === "string" ? [editingEvent.service_type] : [] });
-        setIsRecurring(false);
-      } else { setFormData(emptyFormData); setIsRecurring(false); setRecurringDays([]); setRecurrenceEndDate(""); }
+        setRepeatFreq("none");
+      } else {
+        setFormData(emptyFormData); setRepeatFreq("none"); setRecurringDays([]); setMonthlyRule("day_of_month");
+        setEndsMode("on"); setRecurrenceEndDate(""); setOccurrenceCount(10);
+      }
       setErrors({});
 
       // Load frequently-used event names and locations for autocomplete suggestions
@@ -1518,16 +1596,25 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
     setIsSaving(true);
     try {
       const checkIsCompleted = (d, t) => new Date() > new Date(`${d}T${t || "23:59:59"}`);
-      if (isRecurring) {
-        if (recurringDays.length === 0 || !recurrenceEndDate) { alert("Missing recurrence data."); setIsSaving(false); return; }
-        const dates = getRecurringDates(formData.event_date, recurrenceEndDate, recurringDays);
-        if (dates.length === 0) { alert("No dates match."); setIsSaving(false); return; }
-        await Promise.all(dates.map(d => createEvent({ ...formData, event_date: d, event_status: formData.event_status === "Cancelled" ? "Cancelled" : checkIsCompleted(d, formData.end_time) ? "Completed" : "Scheduled" })));
-      } else {
-        await createEvent({ ...formData, event_status: formData.event_status === "Cancelled" ? "Cancelled" : checkIsCompleted(formData.event_date, formData.end_time) ? "Completed" : formData.event_status });
+      if (repeatFreq !== "none") {
+        if (seriesPreview.error) { setSnackbar({ open: true, message: seriesPreview.error, severity: "error" }); return; }
+        const result = await createEventSeries({
+          ...formData,
+          recurrence: {
+            frequency: repeatFreq,
+            days_of_week: recurringDays,
+            monthly_rule: monthlyRule,
+            ends: endsMode,
+            end_date: recurrenceEndDate,
+            count: Number(occurrenceCount),
+          },
+        });
+        onSuccess(); setSnackbar({ open: true, message: `Created ${result.eventsCreated} repeating events.`, severity: "success" });
+        return;
       }
+      await createEvent({ ...formData, event_status: formData.event_status === "Cancelled" ? "Cancelled" : checkIsCompleted(formData.event_date, formData.end_time) ? "Completed" : formData.event_status });
       onSuccess(); setSnackbar({ open: true, message: "Event saved successfully!", severity: "success" });
-    } catch (err) { setSnackbar({ open: true, message: "Failed to save event.", severity: "error" }); } 
+    } catch (err) { setSnackbar({ open: true, message: err.response?.data?.message || "Failed to save event.", severity: "error" }); } 
     finally { setIsSaving(false); }
   }
 
@@ -1558,6 +1645,25 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
     const idsToUpdate = [editingEvent.event_id, ...Array.from(selectedRelatedIds)];
     handleSaveSelected(idsToUpdate);
   }
+
+  // Live preview of the dates a repeating event will create
+  const seriesPreview = useMemo(() => {
+    if (repeatFreq === "none" || editingEvent) return {};
+    return previewSeriesDates({
+      startDate: formData.event_date, frequency: repeatFreq, daysOfWeek: recurringDays,
+      monthlyRule, ends: endsMode, endDate: recurrenceEndDate, count: occurrenceCount,
+    });
+  }, [repeatFreq, editingEvent, formData.event_date, recurringDays, monthlyRule, endsMode, recurrenceEndDate, occurrenceCount]);
+
+  function handleRepeatChange(next) {
+    setRepeatFreq(next);
+    // Start weekly repeats on the event's own weekday
+    if ((next === "weekly" || next === "biweekly") && recurringDays.length === 0 && formData.event_date) {
+      setRecurringDays([new Date(`${formData.event_date}T00:00:00`).getDay()]);
+    }
+  }
+
+  const monthlyLabels = describeMonthlyOptions(formData.event_date);
 
   const formLabelSx = { fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 };
 
@@ -1727,30 +1833,69 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
             </Grid>
 
             {!editingEvent && (
-              <Grid item xs={12}>
-                <FormControlLabel control={<Switch checked={isRecurring} onChange={(e) => setIsRecurring(e.target.checked)} sx={{ "& .MuiSwitch-switchBase.Mui-checked": { color: palette.brass }, "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": { backgroundColor: palette.brass } }} />} label={<Typography sx={{ fontFamily: fontBody, fontWeight: 600, color: palette.ink }}>Repeat Weekly</Typography>} />
+              <Grid item xs={12} sm={6}>
+                <Typography sx={formLabelSx}>Repeat</Typography>
+                <FormControl fullWidth sx={textFieldSx}>
+                  <Select value={repeatFreq} onChange={(e) => handleRepeatChange(e.target.value)}>
+                    <MenuItem value="none">Does not repeat</MenuItem>
+                    <MenuItem value="weekly">Weekly</MenuItem>
+                    <MenuItem value="biweekly">Every 2 weeks</MenuItem>
+                    <MenuItem value="monthly">Monthly</MenuItem>
+                  </Select>
+                </FormControl>
               </Grid>
             )}
 
-            {isRecurring && !editingEvent && (
-              <>
-                <Grid item xs={12} sm={6}>
-                  <Typography sx={formLabelSx}>Repeat On</Typography>
-                  <ToggleButtonGroup value={recurringDays} onChange={(e, newDays) => setRecurringDays(newDays)} size="small" sx={{ flexWrap: 'wrap', '& .MuiToggleButton-root': { fontFamily: fontBody, fontWeight: 600, px: 2, py: 1, borderColor: palette.rule, '&.Mui-selected': { bgcolor: palette.brassSoft, color: palette.brass } } }}>
-                    <ToggleButton value={0}>S</ToggleButton>
-                    <ToggleButton value={1}>M</ToggleButton>
-                    <ToggleButton value={2}>T</ToggleButton>
-                    <ToggleButton value={3}>W</ToggleButton>
-                    <ToggleButton value={4}>T</ToggleButton>
-                    <ToggleButton value={5}>F</ToggleButton>
-                    <ToggleButton value={6}>S</ToggleButton>
+            {!editingEvent && (repeatFreq === "weekly" || repeatFreq === "biweekly") && (
+              <Grid item xs={12} sm={6}>
+                <Typography sx={formLabelSx}>Repeat On</Typography>
+                <ToggleButtonGroup value={recurringDays} onChange={(e, newDays) => setRecurringDays(newDays)} size="small" sx={{ flexWrap: 'wrap', '& .MuiToggleButton-root': { fontFamily: fontBody, fontWeight: 600, px: 2, py: 1, borderColor: palette.rule, '&.Mui-selected': { bgcolor: palette.brassSoft, color: palette.brass } } }}>
+                  {["S", "M", "T", "W", "T", "F", "S"].map((label, i) => (
+                    <ToggleButton key={i} value={i} title={WEEKDAY_NAMES[i]}>{label}</ToggleButton>
+                  ))}
+                </ToggleButtonGroup>
+              </Grid>
+            )}
+
+            {!editingEvent && repeatFreq === "monthly" && (
+              <Grid item xs={12} sm={6}>
+                <Typography sx={formLabelSx}>Repeat Each Month</Typography>
+                <FormControl fullWidth sx={textFieldSx}>
+                  <Select value={monthlyRule} onChange={(e) => setMonthlyRule(e.target.value)}>
+                    <MenuItem value="day_of_month">{monthlyLabels.day_of_month}</MenuItem>
+                    <MenuItem value="nth_weekday">{monthlyLabels.nth_weekday}</MenuItem>
+                  </Select>
+                </FormControl>
+              </Grid>
+            )}
+
+            {!editingEvent && repeatFreq !== "none" && (
+              <Grid item xs={12} sm={6}>
+                <Typography sx={formLabelSx}>Ends *</Typography>
+                <Stack direction="row" spacing={1.5} alignItems="center">
+                  <ToggleButtonGroup exclusive size="small" value={endsMode} onChange={(e, v) => { if (v) setEndsMode(v); }} sx={{ flexShrink: 0, '& .MuiToggleButton-root': { textTransform: "none", fontFamily: fontBody, fontWeight: 600, px: 1.5, borderColor: palette.rule, '&.Mui-selected': { bgcolor: palette.brassSoft, color: palette.brass } } }}>
+                    <ToggleButton value="on">On date</ToggleButton>
+                    <ToggleButton value="after">After</ToggleButton>
                   </ToggleButtonGroup>
-                </Grid>
-                <Grid item xs={12} sm={6}>
-                  <Typography sx={formLabelSx}>End Recurrence By *</Typography>
-                  <TextField fullWidth type="date" value={recurrenceEndDate} onChange={(e) => setRecurrenceEndDate(e.target.value)} sx={textFieldSx} />
-                </Grid>
-              </>
+                  {endsMode === "on" ? (
+                    <TextField fullWidth size="small" type="date" value={recurrenceEndDate} onChange={(e) => setRecurrenceEndDate(e.target.value)} inputProps={{ min: formData.event_date || undefined }} sx={textFieldSx} />
+                  ) : (
+                    <TextField fullWidth size="small" type="number" value={occurrenceCount} onChange={(e) => setOccurrenceCount(e.target.value)} inputProps={{ min: 1, max: SERIES_MAX_OCCURRENCES }} InputProps={{ endAdornment: <InputAdornment position="end">times</InputAdornment> }} sx={textFieldSx} />
+                  )}
+                </Stack>
+              </Grid>
+            )}
+
+            {!editingEvent && repeatFreq !== "none" && (
+              <Grid item xs={12}>
+                {seriesPreview.error ? (
+                  <Alert severity="warning" sx={{ fontFamily: fontBody }}>{seriesPreview.error}</Alert>
+                ) : seriesPreview.dates ? (
+                  <Alert severity="info" sx={{ fontFamily: fontBody }}>
+                    This will create <strong>{seriesPreview.dates.length}</strong> event{seriesPreview.dates.length === 1 ? "" : "s"}, from {formatLocalDisplayDate(seriesPreview.dates[0])} to {formatLocalDisplayDate(seriesPreview.dates[seriesPreview.dates.length - 1])}.
+                  </Alert>
+                ) : null}
+              </Grid>
             )}
           </Grid>
           

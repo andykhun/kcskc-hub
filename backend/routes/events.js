@@ -36,6 +36,104 @@ function normalizeAudience(value) {
   return list.length > 0 ? list : ["All"];
 }
 
+// ==========================================
+// Repeating event series: date generation
+// ==========================================
+// Dates are handled as UTC midnight so timezones can't shift a day.
+const MAX_OCCURRENCES = 200;   // most dates one series can create
+const MAX_SERIES_DAYS = 731;   // a series can run at most ~2 years
+const DAY_MS = 86400000;
+
+class SeriesError extends Error {} // bad repeat settings -> 400 response
+
+function parseYMD(s) {
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const [y, m, d] = s.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCMonth() === m - 1 ? dt : null; // rejects 2026-02-31
+}
+const toYMD = (dt) => dt.toISOString().slice(0, 10);
+const addDays = (dt, n) => new Date(dt.getTime() + n * DAY_MS);
+
+// n = 1..4 for "1st..4th", or -1 for "last"
+function nthWeekdayOfMonth(year, month, weekday, n) {
+  if (n === -1) {
+    const last = new Date(Date.UTC(year, month + 1, 0));
+    return addDays(last, -((last.getUTCDay() - weekday + 7) % 7));
+  }
+  const first = new Date(Date.UTC(year, month, 1));
+  return addDays(first, ((weekday - first.getUTCDay() + 7) % 7) + (n - 1) * 7);
+}
+
+// Returns the list of YYYY-MM-DD dates for a series, or throws SeriesError.
+//  frequency:   "weekly" | "biweekly" | "monthly"
+//  daysOfWeek:  [0-6] for weekly/biweekly
+//  monthlyRule: "day_of_month" (e.g. the 15th; months without that day are skipped)
+//               "nth_weekday"  (e.g. 2nd Tuesday; a 5th weekday means "last")
+//  Ends either on endDate, or after `count` dates.
+function generateSeriesDates({ startDate, frequency, daysOfWeek, monthlyRule, endDate, count }) {
+  const start = parseYMD(startDate);
+  if (!start) throw new SeriesError("Pick a valid event date.");
+  const hardEnd = addDays(start, MAX_SERIES_DAYS);
+
+  let end = hardEnd;
+  let limit = MAX_OCCURRENCES + 1; // one extra so "too many" can be detected
+  if (count != null) {
+    if (!Number.isInteger(count) || count < 1 || count > MAX_OCCURRENCES) {
+      throw new SeriesError(`Number of times must be between 1 and ${MAX_OCCURRENCES}.`);
+    }
+    limit = count;
+  } else {
+    end = parseYMD(endDate);
+    if (!end) throw new SeriesError("Pick an end date for the repeat.");
+    if (end < start) throw new SeriesError("The repeat end date is before the event date.");
+    if (end > hardEnd) throw new SeriesError("A repeating event can run for at most 2 years.");
+  }
+
+  const dates = [];
+  if (frequency === "weekly" || frequency === "biweekly") {
+    const days = [...new Set((daysOfWeek || []).map(Number))].filter((d) => d >= 0 && d <= 6);
+    if (days.length === 0) throw new SeriesError("Pick at least one day to repeat on.");
+    const firstWeekStart = addDays(start, -start.getUTCDay()); // Sunday of the first week
+    for (let d = start; d <= end && dates.length < limit; d = addDays(d, 1)) {
+      const weekIndex = Math.floor((d - firstWeekStart) / (7 * DAY_MS));
+      if (frequency === "biweekly" && weekIndex % 2 !== 0) continue;
+      if (days.includes(d.getUTCDay())) dates.push(toYMD(d));
+    }
+  } else if (frequency === "monthly") {
+    if (monthlyRule !== "day_of_month" && monthlyRule !== "nth_weekday") {
+      throw new SeriesError("Pick how the event repeats each month.");
+    }
+    const dayOfMonth = start.getUTCDate();
+    const weekday = start.getUTCDay();
+    const nth = Math.ceil(dayOfMonth / 7);
+    for (let i = 0; dates.length < limit; i++) {
+      const monthStart = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + i, 1));
+      if (monthStart > end) break;
+      const y = monthStart.getUTCFullYear();
+      const m = monthStart.getUTCMonth();
+      let d;
+      if (monthlyRule === "day_of_month") {
+        d = new Date(Date.UTC(y, m, dayOfMonth));
+        if (d.getUTCMonth() !== m) continue; // e.g. no 31st this month
+      } else {
+        d = nthWeekdayOfMonth(y, m, weekday, nth >= 5 ? -1 : nth);
+      }
+      if (d < start) continue;
+      if (d > end) break;
+      dates.push(toYMD(d));
+    }
+  } else {
+    throw new SeriesError("Pick how often the event repeats.");
+  }
+
+  if (dates.length > MAX_OCCURRENCES) {
+    throw new SeriesError(`That would create more than ${MAX_OCCURRENCES} events. Pick an earlier end date.`);
+  }
+  if (dates.length === 0) throw new SeriesError("No dates match these repeat settings.");
+  return dates;
+}
+
 async function getNextAvailableMemberId() {
     while (true) {
         const seqResult = await pool.query("SELECT nextval('people_member_id_seq') AS id");
@@ -482,6 +580,82 @@ router.post("/", async (req, res) => {
         console.error("Error creating event:", error);
         res.status(500).json({ error: "Server error" });
     }
+});
+
+// Create a repeating event: one series row + one event row per date, all-or-nothing.
+// Body: the usual event fields, plus
+//   recurrence: { frequency, days_of_week, monthly_rule, ends: "on" | "after", end_date, count }
+router.post("/series", async (req, res) => {
+  const { recurrence = {}, ...fields } = req.body;
+  const { location_place, event_name, event_date, start_time, end_time, event_status, target_audience, service_type, details } = fields;
+
+  if (!event_name || !String(event_name).trim()) {
+    return res.status(400).json({ message: "Event name is required." });
+  }
+
+  let dates;
+  try {
+    const endsAfter = recurrence.ends === "after";
+    dates = generateSeriesDates({
+      startDate: event_date,
+      frequency: recurrence.frequency,
+      daysOfWeek: recurrence.days_of_week,
+      monthlyRule: recurrence.monthly_rule,
+      endDate: endsAfter ? null : recurrence.end_date,
+      count: endsAfter ? Number(recurrence.count) : null,
+    });
+  } catch (error) {
+    if (error instanceof SeriesError) return res.status(400).json({ message: error.message });
+    console.error("Series date error:", error);
+    return res.status(500).json({ message: "Server error" });
+  }
+
+  const isMonthly = recurrence.frequency === "monthly";
+  // Past dates show as Completed automatically (see EFFECTIVE_STATUS_SQL).
+  const status = event_status === "Cancelled" ? "Cancelled" : "Scheduled";
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const series = await client.query(
+      `INSERT INTO event_series (frequency, days_of_week, monthly_rule, start_date, end_date)
+       VALUES ($1, $2, $3, $4, $5) RETURNING series_id`,
+      [
+        recurrence.frequency,
+        isMonthly ? null : [...new Set(recurrence.days_of_week.map(Number))].sort(),
+        isMonthly ? recurrence.monthly_rule : null,
+        dates[0],
+        dates[dates.length - 1],
+      ]
+    );
+    const seriesId = series.rows[0].series_id;
+
+    for (const date of dates) {
+      await client.query(
+        `INSERT INTO events (location_place, event_name, event_date, start_time, end_time, event_status, target_audience, service_type, details, series_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [location_place, event_name, date, start_time, end_time, status, normalizeAudience(target_audience), service_type || [], details || null, seriesId]
+      );
+    }
+
+    await client.query("COMMIT");
+    res.status(201).json({
+      series_id: seriesId,
+      eventsCreated: dates.length,
+      firstDate: dates[0],
+      lastDate: dates[dates.length - 1],
+    });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    if (error.code === "23505") {
+      return res.status(409).json({ message: "An event with this name already exists on one of these dates. Nothing was created." });
+    }
+    console.error("Error creating event series:", error);
+    res.status(500).json({ message: "Server error" });
+  } finally {
+    client.release();
+  }
 });
 
 // Update an existing event
