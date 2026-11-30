@@ -95,7 +95,7 @@ const textFieldSx = {
   { borderRadius: 1.5 }
 };
 
-const emptyFormData = { event_name: "", location_place: "", event_date: "", start_time: "", end_time: "", event_status: "", target_audience: ["All"], service_type: [] };
+const emptyFormData = { event_name: "", location_place: "", event_date: "", start_time: "", end_time: "", event_status: "", target_audience: ["All"], service_type: [], report_tags: ["MIDD"] };
 const AUDIENCES = ["All", "Youth", "Staff", "Elders", "Volunteers"];
 
 // Event list sort options. "smart" is the default Upcoming / Past view.
@@ -124,6 +124,46 @@ function applyAudienceSelection(prev, next, { allowEmpty = false } = {}) {
   if (specific.length > 0) return specific;
   return allowEmpty ? [] : ["All"];
 }
+// Report tags: which reports an event counts toward (one or more).
+// "Exclude" = left out of reports, and can't be combined with other tags.
+// Every Senior Villages event also counts for MIDD (not the other way around).
+const REPORT_TAGS = [
+  { value: "MIDD", label: "MIDD", color: "#3D6E8E" },
+  { value: "Senior Villages", label: "Senior Villages", color: "#7A5C8F" },
+  { value: "Caregiver", label: "Caregiver", color: "#2E7D7A" },
+  { value: "Exclude", label: "Don't include in report", color: "#8A8F99" },
+];
+// Default: MIDD + Senior Villages for events with Elders in the audience, otherwise MIDD
+function defaultReportTags(audience) {
+  return toAudienceArray(audience).includes("Elders") ? ["MIDD", "Senior Villages"] : ["MIDD"];
+}
+// An event's tags as a clean array, in a fixed order
+function toReportTags(value) {
+  const list = Array.isArray(value) ? value : (typeof value === "string" && value ? [value] : []);
+  return REPORT_TAGS.map((t) => t.value).filter((t) => list.includes(t));
+}
+// Picking "Exclude" clears the others; picking another tag removes "Exclude"
+function applyReportTagSelection(prev, next, { allowEmpty = false } = {}) {
+  const added = next.filter((t) => !prev.includes(t));
+  if (added.includes("Exclude")) return ["Exclude"];
+  const picked = next.filter((t) => t !== "Exclude");
+  if (picked.includes("Senior Villages")) picked.push("MIDD"); // Senior Villages always includes MIDD
+  const tags = toReportTags(picked);
+  if (tags.length > 0) return tags;
+  return allowEmpty ? [] : prev; // the form always keeps at least one tag
+}
+function reportTagColor(value) {
+  return (REPORT_TAGS.find((t) => t.value === value) || {}).color || "#8A8F99";
+}
+function reportChipLabel(value) {
+  return value === "Exclude" ? "Not in report" : value;
+}
+function ReportTagChips({ tags, fontBody }) {
+  return toReportTags(tags).map((t) => (
+    <Chip key={`rt-${t}`} label={reportChipLabel(t)} size="small" variant="outlined" sx={{ borderColor: reportTagColor(t), color: reportTagColor(t), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} />
+  ));
+}
+
 const SERVICE_TYPES = [ "Phone Call / Text Message", "Interpretation", "Transportation", "Survey", "Other Food Access", "In Home Support", "Health and Wellness", "Education and Personal Growth", "Cultural and Celebratory", "Service Connections", "Received Information", "Recreation and Socialization" ];
 
 // ---------- Repeating events ----------
@@ -367,7 +407,7 @@ function Events() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);   
   const [bulkEditDialogOpen, setBulkEditDialogOpen] = useState(false);
-  const [bulkEditData, setBulkEditData] = useState({ event_status: "", target_audience: [], service_type: [], start_time: "", end_time: "" });
+  const [bulkEditData, setBulkEditData] = useState({ event_status: "", target_audience: [], service_type: [], start_time: "", end_time: "", report_tags: [] });
   const [isBulkEditing, setIsBulkEditing] = useState(false);
 
   const bulkStartTimeRef = useRef(null);
@@ -491,6 +531,7 @@ useEffect(() => {
       if (bulkEditData.start_time) payload.start_time = bulkEditData.start_time;
       if (bulkEditData.end_time) payload.end_time = bulkEditData.end_time;
       if (bulkEditData.service_type.length > 0) payload.service_type = bulkEditData.service_type;
+      if (bulkEditData.report_tags.length > 0) payload.report_tags = bulkEditData.report_tags;
 
       if (Object.keys(payload).length === 0) {
         setBulkEditDialogOpen(false);
@@ -522,7 +563,7 @@ useEffect(() => {
       setSelectedIds(new Set());
       setSelectMode(false);
       setBulkEditDialogOpen(false);
-      setBulkEditData({ event_status: "", target_audience: [], service_type: [], start_time: "", end_time: "" });
+      setBulkEditData({ event_status: "", target_audience: [], service_type: [], start_time: "", end_time: "", report_tags: [] });
       
       setSnackbar({ open: true, message: `Successfully updated ${selectedIds.size} events.`, severity: "success" });
     } catch (error) {
@@ -914,6 +955,7 @@ useEffect(() => {
                               {event.event_status && <Chip label={event.event_status} size="small" sx={{ bgcolor: statusColor(event.event_status) + "1A", color: statusColor(event.event_status), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} />}
                               {toAudienceArray(event.target_audience).map((aud) => ( <Chip key={aud} label={aud} size="small" sx={{ bgcolor: audienceColor(aud) + "1A", color: audienceColor(aud), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} /> ))}
                               {Array.isArray(event.service_type) && event.service_type.map((type) => ( <Chip key={type} label={type} size="small" sx={{ bgcolor: serviceTypeColor(type) + "1A", color: serviceTypeColor(type), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} /> ))}
+                              <ReportTagChips tags={event.report_tags} fontBody={fontBody} />
                             </Stack>
                             <Stack direction="row" alignItems="center" spacing={2} sx={{ mt: 1 }}>
                               <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft }}>{formatLocalDisplayDate(event.event_date)}</Typography>
@@ -1083,6 +1125,34 @@ useEffect(() => {
                     <MenuItem value="Scheduled">Scheduled</MenuItem>
                     <MenuItem value="Completed">Completed</MenuItem>
                     <MenuItem value="Cancelled">Cancelled</MenuItem>
+                  </Select>
+                </FormControl>
+              </Box>
+
+              <Box>
+                <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 }}>Report Tags (Overwrites existing)</Typography>
+                <FormControl fullWidth sx={textFieldSx}>
+                  <Select
+                    multiple
+                    displayEmpty
+                    value={bulkEditData.report_tags}
+                    onChange={(e) => {
+                      const next = typeof e.target.value === "string" ? e.target.value.split(",") : e.target.value;
+                      setBulkEditData((prev) => ({ ...prev, report_tags: applyReportTagSelection(prev.report_tags, next, { allowEmpty: true }) }));
+                    }}
+                    renderValue={(selected) => selected.length === 0
+                      ? <em>-- No Change --</em>
+                      : <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}><ReportTagChips tags={selected} fontBody={fontBody} /></Box>}
+                  >
+                    {REPORT_TAGS.map((t) => {
+                      const lockedMidd = t.value === "MIDD" && bulkEditData.report_tags.includes("Senior Villages");
+                      return (
+                        <MenuItem key={t.value} value={t.value} disabled={lockedMidd}>
+                          <Checkbox checked={bulkEditData.report_tags.includes(t.value)} sx={{ color: palette.brass }} />
+                          <ListItemText primary={t.label} secondary={lockedMidd ? "Included with Senior Villages" : null} primaryTypographyProps={{ fontFamily: fontBody }} />
+                        </MenuItem>
+                      );
+                    })}
                   </Select>
                 </FormControl>
               </Box>
@@ -1315,6 +1385,7 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, onEdit, onOpenAt
             <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.75, mb: 2 }}>
               {detailsEvent.event_status && <Chip label={detailsEvent.event_status} size="small" sx={{ bgcolor: statusColor(detailsEvent.event_status) + "1A", color: statusColor(detailsEvent.event_status), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} />}
               {toAudienceArray(detailsEvent.target_audience).map((aud) => ( <Chip key={aud} label={aud} size="small" sx={{ bgcolor: audienceColor(aud) + "1A", color: audienceColor(aud), fontFamily: fontBody, fontWeight: 600, fontSize: 12 }} /> ))}
+              <ReportTagChips tags={detailsEvent.report_tags} fontBody={fontBody} />
             </Stack>
 
             {/* Quick actions */}
@@ -1518,6 +1589,9 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
   const [formData, setFormData] = useState(emptyFormData);
   const [errors, setErrors] = useState({});
   const [isSaving, setIsSaving] = useState(false);
+  // Report tag follows the audience until someone picks one by hand
+  const [reportTagTouched, setReportTagTouched] = useState(false);
+
   // Repeat settings (new events only)
   const [repeatFreq, setRepeatFreq] = useState("none"); // "none" | "weekly" | "biweekly" | "monthly"
   const [recurringDays, setRecurringDays] = useState([]);
@@ -1539,9 +1613,11 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
     useEffect(() => {
     if (open) {
       if (editingEvent) {
-        setFormData({ ...editingEvent, event_date: editingEvent.event_date ? editingEvent.event_date.split("T")[0] : "", start_time: editingEvent.start_time ? editingEvent.start_time.slice(0, 5) : "", end_time: editingEvent.end_time ? editingEvent.end_time.slice(0, 5) : "", target_audience: toAudienceArray(editingEvent.target_audience), service_type: Array.isArray(editingEvent.service_type) ? editingEvent.service_type : typeof editingEvent.service_type === "string" ? [editingEvent.service_type] : [] });
+        setFormData({ ...editingEvent, event_date: editingEvent.event_date ? editingEvent.event_date.split("T")[0] : "", start_time: editingEvent.start_time ? editingEvent.start_time.slice(0, 5) : "", end_time: editingEvent.end_time ? editingEvent.end_time.slice(0, 5) : "", target_audience: toAudienceArray(editingEvent.target_audience), report_tags: toReportTags(editingEvent.report_tags).length > 0 ? toReportTags(editingEvent.report_tags) : defaultReportTags(editingEvent.target_audience), service_type: Array.isArray(editingEvent.service_type) ? editingEvent.service_type : typeof editingEvent.service_type === "string" ? [editingEvent.service_type] : [] });
         setRepeatFreq("none");
+        setReportTagTouched(true); // keep the saved tag even if the audience changes
       } else {
+        setReportTagTouched(false);
         setFormData(emptyFormData); setRepeatFreq("none"); setRecurringDays([]); setMonthlyRule("day_of_month");
         setEndsMode("on"); setRecurrenceEndDate(""); setOccurrenceCount(10);
       }
@@ -1804,7 +1880,10 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
                   value={toAudienceArray(formData.target_audience)}
                   onChange={(e) => {
                     const next = typeof e.target.value === "string" ? e.target.value.split(",") : e.target.value;
-                    setFormData((prev) => ({ ...prev, target_audience: applyAudienceSelection(toAudienceArray(prev.target_audience), next) }));
+                    setFormData((prev) => {
+                      const target_audience = applyAudienceSelection(toAudienceArray(prev.target_audience), next);
+                      return { ...prev, target_audience, report_tags: reportTagTouched ? prev.report_tags : defaultReportTags(target_audience) };
+                    });
                   }}
                   renderValue={(sel) => <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>{sel.map((v) => <Chip key={v} label={v} size="small" sx={{ bgcolor: audienceColor(v) + "1A", color: audienceColor(v), fontWeight: 600 }} />)}</Box>}
                 >
@@ -1818,6 +1897,33 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
               </FormControl>
             </Grid>
             
+            <Grid item xs={12} sm={6}>
+              <Typography sx={formLabelSx}>Report Tags *</Typography>
+              <FormControl fullWidth sx={textFieldSx}>
+                <Select
+                  multiple
+                  name="report_tags"
+                  value={toReportTags(formData.report_tags)}
+                  onChange={(e) => {
+                    const next = typeof e.target.value === "string" ? e.target.value.split(",") : e.target.value;
+                    setReportTagTouched(true);
+                    setFormData((prev) => ({ ...prev, report_tags: applyReportTagSelection(toReportTags(prev.report_tags), next) }));
+                  }}
+                  renderValue={(selected) => <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}><ReportTagChips tags={selected} fontBody={fontBody} /></Box>}
+                >
+                  {REPORT_TAGS.map((t) => {
+                    const lockedMidd = t.value === "MIDD" && toReportTags(formData.report_tags).includes("Senior Villages");
+                    return (
+                      <MenuItem key={t.value} value={t.value} disabled={lockedMidd}>
+                        <Checkbox checked={toReportTags(formData.report_tags).includes(t.value)} sx={{ color: palette.brass }} />
+                        <ListItemText primary={t.label} secondary={lockedMidd ? "Included with Senior Villages" : null} primaryTypographyProps={{ fontFamily: fontBody }} />
+                      </MenuItem>
+                    );
+                  })}
+                </Select>
+              </FormControl>
+            </Grid>
+
             <Grid item xs={12}>
               <Typography sx={formLabelSx}>Service Types Provided</Typography>
               <FormControl fullWidth sx={textFieldSx}>

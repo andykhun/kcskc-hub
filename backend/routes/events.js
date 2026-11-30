@@ -134,6 +134,32 @@ function generateSeriesDates({ startDate, frequency, daysOfWeek, monthlyRule, en
   return dates;
 }
 
+// Report tags (text[]): which reports an event counts toward, e.g. ['MIDD', 'Senior Villages'].
+// "Exclude" (= left out of reports) can't be combined with other tags.
+// Every Senior Villages event also counts for MIDD (not the other way around).
+// Default: MIDD + Senior Villages if the audience includes Elders, otherwise MIDD.
+const REPORT_TAGS = ["MIDD", "Senior Villages", "Caregiver", "Exclude"];
+function normalizeReportTags(value) {
+  const list = Array.isArray(value) ? value : (typeof value === "string" && value.trim() ? value.split(",") : []);
+  const picked = list.map((v) => String(v).trim());
+  if (picked.includes("Senior Villages")) picked.push("MIDD");
+  const valid = REPORT_TAGS.filter((t) => picked.includes(t)); // dedupes + fixed order
+  return valid.length > 1 ? valid.filter((t) => t !== "Exclude") : valid;
+}
+function defaultReportTags(audience) {
+  return normalizeAudience(audience).includes("Elders") ? ["MIDD", "Senior Villages"] : ["MIDD"];
+}
+// For new events: the valid tags sent, or the default for this audience
+function reportTagsOrDefault(value, audience) {
+  const tags = normalizeReportTags(value);
+  return tags.length > 0 ? tags : defaultReportTags(audience);
+}
+// For updates: the valid tags sent, or null (= keep the event's current tags)
+function reportTagsOrNull(value) {
+  const tags = normalizeReportTags(value);
+  return tags.length > 0 ? tags : null;
+}
+
 async function getNextAvailableMemberId() {
     while (true) {
         const seqResult = await pool.query("SELECT nextval('people_member_id_seq') AS id");
@@ -226,6 +252,7 @@ router.get("/export/csv-data", async (req, res) => {
             "Event Start Date": event.event_date ? new Date(event.event_date).toISOString().split("T")[0] : "",
             "Status": event.computed_status || "",
             "Target Audience": Array.isArray(event.target_audience) ? event.target_audience.join(", ") : (event.target_audience || ""),
+            "Report": Array.isArray(event.report_tags) ? event.report_tags.map((t) => (t === "Exclude" ? "Not in report" : t)).join(", ") : "",
             "Location": event.location_place || "",
             "Description": event.details || "",
             "Total Attendees": event.attendee_count || 0
@@ -343,8 +370,8 @@ router.post("/bulk", async (req, res) => {
                 eventsSkipped++; 
             } else {
                 const newEvent = await pool.query(
-                    `INSERT INTO events (event_name, location_place, event_date, start_time, end_time, event_status, target_audience, service_type, details) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING event_id`,
-                    [eventName, locationPlace, eventDate, startTime, null, eventStatus, finalAudience, serviceTypes, details]
+                    `INSERT INTO events (event_name, location_place, event_date, start_time, end_time, event_status, target_audience, service_type, details, report_tags) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING event_id`,
+                    [eventName, locationPlace, eventDate, startTime, null, eventStatus, finalAudience, serviceTypes, details, defaultReportTags(finalAudience)]
                 );
                 eventId = newEvent.rows[0].event_id;
                 eventsAdded++;
@@ -372,7 +399,7 @@ router.post("/bulk", async (req, res) => {
 // Update a specific set of events (chosen by the user) that share a name
 router.put("/bulk-update", async (req, res) => {
   try {
-    const { eventIds, event_name, location_place, start_time, end_time, event_status, target_audience, service_type, details } = req.body;
+    const { eventIds, event_name, location_place, start_time, end_time, event_status, target_audience, service_type, details, report_tags } = req.body;
 
     if (!Array.isArray(eventIds) || eventIds.length === 0) {
       return res.status(400).json({ message: "No event IDs provided." });
@@ -383,10 +410,11 @@ router.put("/bulk-update", async (req, res) => {
     const result = await pool.query(
       `UPDATE events SET
         event_name = $1, location_place = $2, start_time = $3, end_time = $4,
-        event_status = $5, target_audience = $6, service_type = $7, details = $8
+        event_status = $5, target_audience = $6, service_type = $7, details = $8,
+        report_tags = COALESCE($10::text[], report_tags)
       WHERE event_id = ANY($9::int[]) AND deleted_at IS NULL
       RETURNING *;`,
-      [event_name, location_place, start_time, end_time, event_status, normalizeAudience(target_audience), service_type, details, eventIds]
+      [event_name, location_place, start_time, end_time, event_status, normalizeAudience(target_audience), service_type, details, eventIds, reportTagsOrNull(report_tags)]
     );
 
     res.json({ message: `${result.rows.length} events updated.`, updatedCount: result.rows.length, events: result.rows });
@@ -569,10 +597,10 @@ router.get("/:id", async (req, res) => {
 // Create one event
 router.post("/", async (req, res) => {
     try {
-        const { location_place, event_name, event_date, start_time, end_time, event_status, target_audience, service_type, details } = req.body;
+        const { location_place, event_name, event_date, start_time, end_time, event_status, target_audience, service_type, details, report_tags } = req.body;
         const newEvent = await pool.query(
-            `INSERT INTO events (location_place, event_name, event_date, start_time, end_time, event_status, target_audience, service_type, details) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
-            [location_place, event_name, event_date, start_time, end_time, event_status, normalizeAudience(target_audience), service_type || [], details || null]
+            `INSERT INTO events (location_place, event_name, event_date, start_time, end_time, event_status, target_audience, service_type, details, report_tags) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+            [location_place, event_name, event_date, start_time, end_time, event_status, normalizeAudience(target_audience), service_type || [], details || null, reportTagsOrDefault(report_tags, target_audience)]
         );
         res.json(newEvent.rows[0]);
     } catch (error) {
@@ -587,7 +615,7 @@ router.post("/", async (req, res) => {
 //   recurrence: { frequency, days_of_week, monthly_rule, ends: "on" | "after", end_date, count }
 router.post("/series", async (req, res) => {
   const { recurrence = {}, ...fields } = req.body;
-  const { location_place, event_name, event_date, start_time, end_time, event_status, target_audience, service_type, details } = fields;
+  const { location_place, event_name, event_date, start_time, end_time, event_status, target_audience, service_type, details, report_tags } = fields;
 
   if (!event_name || !String(event_name).trim()) {
     return res.status(400).json({ message: "Event name is required." });
@@ -633,9 +661,9 @@ router.post("/series", async (req, res) => {
 
     for (const date of dates) {
       await client.query(
-        `INSERT INTO events (location_place, event_name, event_date, start_time, end_time, event_status, target_audience, service_type, details, series_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-        [location_place, event_name, date, start_time, end_time, status, normalizeAudience(target_audience), service_type || [], details || null, seriesId]
+        `INSERT INTO events (location_place, event_name, event_date, start_time, end_time, event_status, target_audience, service_type, details, series_id, report_tags)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [location_place, event_name, date, start_time, end_time, status, normalizeAudience(target_audience), service_type || [], details || null, seriesId, reportTagsOrDefault(report_tags, target_audience)]
       );
     }
 
@@ -661,10 +689,10 @@ router.post("/series", async (req, res) => {
 // Update an existing event
 router.put("/:id", async (req, res) => {
   try {
-    const { event_name, location_place, event_date, start_time, end_time, event_status, target_audience, service_type, details } = req.body;
+    const { event_name, location_place, event_date, start_time, end_time, event_status, target_audience, service_type, details, report_tags } = req.body;
     const updatedEvent = await pool.query(
-      `UPDATE events SET event_name = $1, location_place = $2, event_date = $3, start_time = $4, end_time = $5, event_status = $6, target_audience = $7, service_type = $8, details = $9 WHERE event_id = $10 AND deleted_at IS NULL RETURNING *;`,
-      [event_name, location_place, event_date, start_time, end_time, event_status, normalizeAudience(target_audience), service_type, details, req.params.id]
+      `UPDATE events SET event_name = $1, location_place = $2, event_date = $3, start_time = $4, end_time = $5, event_status = $6, target_audience = $7, service_type = $8, details = $9, report_tags = COALESCE($11::text[], report_tags) WHERE event_id = $10 AND deleted_at IS NULL RETURNING *;`,
+      [event_name, location_place, event_date, start_time, end_time, event_status, normalizeAudience(target_audience), service_type, details, req.params.id, reportTagsOrNull(report_tags)]
     );
     res.json(updatedEvent.rows[0]);
   } catch (error) {
