@@ -380,8 +380,10 @@ router.get("/", async (req, res) => {
     const countResult = await pool.query(`SELECT COUNT(*) ${baseQuery}`, queryParams);
     const totalRecords = parseInt(countResult.rows[0].count);
 
-    // Order by newest events first
-    const dataQuery = `SELECT *, ${EFFECTIVE_STATUS_SQL} AS computed_status ${baseQuery} ORDER BY event_date DESC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+    // "asc" = soonest first (Upcoming), "desc" = most recent first (Past).
+    // Only these two fixed strings ever reach the SQL.
+    const sortDir = req.query.sort === "desc" ? "DESC" : "ASC";
+    const dataQuery = `SELECT *, ${EFFECTIVE_STATUS_SQL} AS computed_status ${baseQuery} ORDER BY event_date ${sortDir}, start_time ${sortDir} NULLS LAST, event_id ${sortDir} LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
     queryParams.push(limit, offset);
     const dataResult = await pool.query(dataQuery, queryParams);
 

@@ -242,6 +242,31 @@ function Events() {
     return `Until ${formatLocalDisplayDate(activeRange.end)}`;
   }, [hasDateFilter, dateMode, quarter, quarterYear, activeRange]);
 
+  // Upcoming / Past split for the list view.
+  // Upcoming = today onward, soonest first. Past = today backward, most recent first.
+  // An Advanced date filter overrides this (the chosen range is shown oldest first).
+  const [timeView, setTimeView] = useState(eventMemory.timeView ?? "upcoming");
+  const splitByTime = viewMode === "active" && displayMode === "list" && !hasDateFilter;
+  const today = getLocalDateString();
+  // Calendar view (no Advanced date filter): load the month being viewed,
+  // plus a week either side so weeks that cross a month boundary are filled in.
+  const isCalendarView = viewMode === "active" && displayMode === "calendar";
+  const calendarMonthKey = `${currentDate.getFullYear()}-${currentDate.getMonth()}`;
+  const calendarRange = useMemo(() => {
+    const toStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const first = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1 - 7);
+    const last = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0 + 7);
+    return { start: toStr(first), end: toStr(last) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [calendarMonthKey]);
+
+  const queryRange = useMemo(() => {
+    if (isCalendarView && !hasDateFilter) return calendarRange;
+    if (!splitByTime) return activeRange;
+    return timeView === "upcoming" ? { start: today, end: "" } : { start: "", end: today };
+  }, [isCalendarView, hasDateFilter, calendarRange, splitByTime, timeView, activeRange, today]);
+  const sortDir = splitByTime && timeView === "past" ? "desc" : "asc";
+
   function clearDateFilter() {
     setStartDate(""); setEndDate(""); setQuarter(null);
   }
@@ -266,7 +291,7 @@ function Events() {
   } else {
     loadDeletedEvents();
   }
-}, [page, searchTerm, statusFilter, audienceFilter, serviceTypeFilter, viewMode, activeRange.start, activeRange.end]);
+}, [page, searchTerm, statusFilter, audienceFilter, serviceTypeFilter, viewMode, queryRange.start, queryRange.end, sortDir]);
 
 useEffect(() => {
     eventMemory.viewMode = viewMode;
@@ -279,12 +304,13 @@ useEffect(() => {
     eventMemory.endDate = endDate;
     eventMemory.quarter = quarter;
     eventMemory.quarterYear = quarterYear;
-  }, [viewMode, statusFilter, audienceFilter, serviceTypeFilter, searchTerm, dateMode, startDate, endDate, quarter, quarterYear]);
+    eventMemory.timeView = timeView;
+  }, [viewMode, statusFilter, audienceFilter, serviceTypeFilter, searchTerm, dateMode, startDate, endDate, quarter, quarterYear, timeView]);
 
 // Reset to Page 1 when any filter changes
 useEffect(() => {
   setPage(1);
-}, [searchTerm, statusFilter, audienceFilter, serviceTypeFilter, viewMode, activeRange.start, activeRange.end]);
+}, [searchTerm, statusFilter, audienceFilter, serviceTypeFilter, viewMode, queryRange.start, queryRange.end, sortDir]);
 
 // Jump the calendar to the start of the chosen range
 useEffect(() => {
@@ -294,7 +320,7 @@ useEffect(() => {
   async function loadEvents() {
   setIsLoading(true);
   try {
-      const result = await getEvents(page, 50, searchTerm, statusFilter, audienceFilter, serviceTypeFilter, activeRange.start, activeRange.end);
+      const result = await getEvents(isCalendarView ? 1 : page, isCalendarView ? 1000 : 50, searchTerm, statusFilter, audienceFilter, serviceTypeFilter, queryRange.start, queryRange.end, sortDir);
       setEvents(Array.isArray(result.data) ? result.data : []); 
       setTotalPages(result.totalPages || 1); 
   } 
@@ -315,7 +341,7 @@ useEffect(() => {
 
   if (!Array.isArray(displayedDataset)) return [];
 
-  return displayedDataset.filter((event) => {
+  const matches = displayedDataset.filter((event) => {
     const matchesStatus = statusFilter === "All" || event.event_status === statusFilter;
     const matchesSearch = event.event_name.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesAudience = audienceFilter === "Any" || toAudienceArray(event.target_audience).includes(audienceFilter);
@@ -323,11 +349,17 @@ useEffect(() => {
     const eventDay = event.event_date.split("T")[0];
     const matchesToday = !todayOnly || eventDay === getLocalDateString();
     // YYYY-MM-DD strings compare correctly as plain strings
-    const matchesStart = !activeRange.start || eventDay >= activeRange.start;
-    const matchesEnd = !activeRange.end || eventDay <= activeRange.end;
+    const range = viewMode === "active" ? queryRange : activeRange;
+    const matchesStart = !range.start || eventDay >= range.start;
+    const matchesEnd = !range.end || eventDay <= range.end;
     return matchesStatus && matchesSearch && matchesAudience && matchesService && matchesToday && matchesStart && matchesEnd;
   });
-}, [displayedDataset, statusFilter, searchTerm, audienceFilter, serviceTypeFilter, todayOnly, activeRange]);
+
+  // Order by date + start time (Trash keeps the server's order)
+  if (viewMode !== "active") return matches;
+  const sortKey = (e) => `${e.event_date.split("T")[0]}T${e.start_time || "00:00"}`;
+  return matches.sort((a, b) => sortDir === "desc" ? sortKey(b).localeCompare(sortKey(a)) : sortKey(a).localeCompare(sortKey(b)));
+}, [displayedDataset, statusFilter, searchTerm, audienceFilter, serviceTypeFilter, todayOnly, activeRange, queryRange, sortDir, viewMode]);
 
   const calendarEvents = useMemo(() => {
     return filteredEvents.map((event) => {
@@ -672,7 +704,21 @@ useEffect(() => {
 
         {/* Audience Filters Container */}
           <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 2 }}>
-            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, pb: 0.5 }}>
+            <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, pb: 0.5 }}>
+              {viewMode === "active" && displayMode === "list" && (
+                <ToggleButtonGroup
+                  size="small"
+                  exclusive
+                  value={timeView}
+                  disabled={hasDateFilter}
+                  title={hasDateFilter ? "Clear the Advanced date filter to use Upcoming / Past" : undefined}
+                  onChange={(e, next) => { if (next !== null) setTimeView(next); }}
+                  sx={{ bgcolor: palette.surface, mr: 0.5, "& .MuiToggleButton-root": { textTransform: "none", fontFamily: fontBody, fontWeight: 600, fontSize: 13, px: 1.75, py: 0.4, borderColor: palette.rule, "&.Mui-selected": { bgcolor: palette.brassSoft, color: palette.brass } } }}
+                >
+                  <ToggleButton value="upcoming">Upcoming</ToggleButton>
+                  <ToggleButton value="past">Past</ToggleButton>
+                </ToggleButtonGroup>
+              )}
               <Chip
                 label="Today"
                 onClick={() => setTodayOnly((prev) => !prev)}
@@ -751,9 +797,9 @@ useEffect(() => {
         ) : (
           <Card variant="outlined" sx={{ borderRadius: 3, borderColor: palette.rule, boxShadow: "none" }}>
             <CardContent sx={{ p: 3 }}>
-              <Typography sx={{ ...sectionLabelSx, mb: 1.5 }}>Showing Events ({filteredEvents.length})</Typography>
+              <Typography sx={{ ...sectionLabelSx, mb: 1.5 }}>{splitByTime ? (timeView === "upcoming" ? "Upcoming Events" : "Past Events") : "Showing Events"} ({filteredEvents.length})</Typography>
               {filteredEvents.length === 0 ? (
-                <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14 }}>{viewMode === "active" ? "No events found." : "Trash is empty."}</Typography>
+                <Typography sx={{ fontFamily: fontBody, color: palette.inkSoft, fontSize: 14 }}>{viewMode !== "active" ? "Trash is empty." : splitByTime ? (timeView === "upcoming" ? "No upcoming events." : "No past events.") : "No events found."}</Typography>
               ) : (
                 <Stack divider={<Divider sx={{ borderColor: palette.rule }} />}>
                   {filteredEvents.map((event) => {
