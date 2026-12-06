@@ -20,6 +20,17 @@ export async function getEvents(page = 1, limit = 50, search = "", status = "All
   }
 }
 
+// Small event search for pickers (e.g. checking a person in from the People page).
+// Unlike getEvents it does NOT write to the offline cache, so it can't clobber the
+// Events page's cached list. Returns a plain array of events.
+export async function searchEventsForCheckIn(search = "", { startDate = "", endDate = "", limit = 20, sort = "desc" } = {}) {
+  let url = `/events?page=1&limit=${limit}&search=${encodeURIComponent(search)}&status=All&audience=Any&service=All&sort=${encodeURIComponent(sort)}`;
+  if (startDate) url += `&startDate=${startDate}`;
+  if (endDate) url += `&endDate=${endDate}`;
+  const response = await api.get(url);
+  return Array.isArray(response.data?.data) ? response.data.data : [];
+}
+
 export async function createEvent(event) {
   const response = await api.post("/events", event);
   return response.data;

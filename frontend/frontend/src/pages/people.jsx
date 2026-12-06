@@ -4,6 +4,9 @@ import {
   getPeople, createPerson, updatePerson, deletePerson, 
   bulkImportPeople, bulkDeletePeople, getDeletedPeople, restorePerson, hardDeletePerson, bulkRestorePeople, bulkHardDeletePeople 
 } from "../services/peopleService";
+import { searchEventsForCheckIn } from "../services/eventService";
+import { EventFormDialog } from "./events"; // the same Create Event form as the Events page
+import { checkInPeople, describeCheckIn } from "../services/checkInService";
 import { peopleMemory } from "../services/filterMemory";
 import { FormControlLabel, Switch, Checkbox } from "@mui/material";
 import { useSettings } from "../contexts/SettingsContext";
@@ -26,12 +29,15 @@ import DoneAllIcon from "@mui/icons-material/DoneAll";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import RestoreIcon from "@mui/icons-material/Restore";
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
+import HowToRegIcon from "@mui/icons-material/HowToReg";
+import EventIcon from "@mui/icons-material/Event";
+import PlaceIcon from "@mui/icons-material/Place";
 
 import {
   Box, Card, CardContent, Typography, Button, IconButton, TextField,
   Select, MenuItem, FormControl, Stack, Divider, Dialog,
   DialogContent, Grid, Snackbar, Alert, Chip, CircularProgress,
-  ToggleButton, ToggleButtonGroup, Pagination
+  ToggleButton, ToggleButtonGroup, Pagination, Autocomplete
 } from "@mui/material";
 
 const palette = {
@@ -72,6 +78,20 @@ const handleExportCSV = async () => {
         alert("Export failed. Check the console.");
     }
 };
+
+// ---------- Date helpers (same as Events page) ----------
+function getLocalDateString() {
+  const today = new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+}
+function formatLocalDisplayDate(dbDateString) {
+  if (!dbDateString) return "";
+  const [year, month, day] = dbDateString.split("T")[0].split("-");
+  return `${parseInt(month)}/${parseInt(day)}/${year}`;
+}
+function formatTime(timeStr) {
+  return timeStr ? new Date(`1970-01-01T${timeStr}`).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "";
+}
 
 function calculateAge(dateOfBirth) {
   if (!dateOfBirth) return null;
@@ -222,6 +242,17 @@ function parseCSV(text) {
   return rows;
 }
 
+// Adds something (e.g. a spinner) before an Autocomplete's own end icons.
+// MUI v7 passes input props as params.slotProps.input; older versions use params.InputProps.
+function withEndAdornment(params, extra) {
+  if (params.slotProps?.input) {
+    const input = params.slotProps.input;
+    return { slotProps: { ...params.slotProps, input: { ...input, endAdornment: <>{extra}{input.endAdornment}</> } } };
+  }
+  const input = params.InputProps || {};
+  return { InputProps: { ...input, endAdornment: <>{extra}{input.endAdornment}</> } };
+}
+
 function DebouncedSearchInput({ searchTerm, setSearchTerm, sx }) {
   const [localSearch, setLocalSearch] = useState(searchTerm);
   useEffect(() => {
@@ -262,7 +293,14 @@ export default function People() {
   const [bulkHardDeleteConfirmOpen, setBulkHardDeleteConfirmOpen] = useState(false);
   const [isBulkHardDeleting, setIsBulkHardDeleting] = useState(false);
 
-  const [hardDeleteTarget, setHardDeleteTarget] = useState(null); 
+  const [hardDeleteTarget, setHardDeleteTarget] = useState(null);
+
+  // People being checked in to an event (one from a row, or several from Select mode)
+  const [checkInTargets, setCheckInTargets] = useState([]);
+  // Bumped after a check-in so an open details dialog reloads its event counts
+  const [countsRefreshKey, setCountsRefreshKey] = useState(0);
+  // People a brand-new event is being created for (opens the Create Event form)
+  const [newEventFor, setNewEventFor] = useState([]);
 
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -457,7 +495,35 @@ export default function People() {
           editingPerson={editingPerson} setSnackbar={setSnackbar} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx}
         />
 
-        <PersonDetailsDialog detailsPerson={detailsPerson} onClose={() => setDetailsPerson(null)} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} fontMono={fontMono} sectionLabelSx={sectionLabelSx} />
+        <PersonDetailsDialog detailsPerson={detailsPerson} onClose={() => setDetailsPerson(null)} onCheckIn={(person) => setCheckInTargets([person])} refreshKey={countsRefreshKey} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} fontMono={fontMono} sectionLabelSx={sectionLabelSx} />
+
+        <CheckInToEventDialog
+          people={checkInTargets}
+          onClose={() => setCheckInTargets([])}
+          onDone={() => {
+            const wasBulk = checkInTargets.length > 1;
+            setCheckInTargets([]);
+            setCountsRefreshKey((k) => k + 1);
+            if (wasBulk) { setSelectedIds(new Set()); setSelectMode(false); }
+          }}
+          onCreateNew={(targets) => { setCheckInTargets([]); setNewEventFor(targets); }}
+          setSnackbar={setSnackbar}
+        />
+
+        {/* Same form as Events > Create Event, with these people prefilled in "Check People In" */}
+        <EventFormDialog
+          open={newEventFor.length > 0}
+          onClose={() => setNewEventFor([])}
+          onSuccess={() => {
+            const wasBulk = newEventFor.length > 1;
+            setNewEventFor([]);
+            setCountsRefreshKey((k) => k + 1);
+            if (wasBulk) { setSelectedIds(new Set()); setSelectMode(false); }
+          }}
+          initialValues={newEventFor.length > 0 ? newEventDefaultsFor(newEventFor) : undefined}
+          initialAttendees={newEventFor}
+          setSnackbar={setSnackbar}
+        />
 
         <DebouncedSearchInput searchTerm={searchTerm} setSearchTerm={setSearchTerm} sx={{ mb: 3, ...textFieldSx }} />
         
@@ -518,6 +584,20 @@ export default function People() {
                         sx={{ bgcolor: palette.brass, color: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#CC934A", boxShadow: "none" } }}
                       >
                         Print {selectedIds.size} Badge{selectedIds.size === 1 ? "" : "s"}
+                      </Button>
+                    )}
+
+                    {viewMode === "active" && (
+                      <Button
+                        size="small"
+                        variant="contained"
+                        startIcon={<HowToRegIcon fontSize="small" />}
+                        // Same rule as badge printing: only people loaded on this page
+                        onClick={() => setCheckInTargets(peopleToPrint)}
+                        disabled={peopleToPrint.length === 0}
+                        sx={{ bgcolor: palette.sage, color: "#fff", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#4A634A", boxShadow: "none" } }}
+                      >
+                        Check In
                       </Button>
                     )}
 
@@ -591,6 +671,7 @@ export default function People() {
                               
                               {viewMode === "active" && !selectMode && (
                                 <Stack direction="row" spacing={0.5}>
+                                  <IconButton title="Check in to an event" onClick={() => setCheckInTargets([person])} sx={{ color: palette.inkSoft, "&:hover": { color: palette.sage, bgcolor: palette.sage + "1A" } }}><HowToRegIcon fontSize="small" /></IconButton>
                                   <IconButton onClick={() => setSelectedPerson(person)} sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}><QrCode2Icon fontSize="small" /></IconButton>
                                   <IconButton onClick={() => { setEditingPerson(person); setShowForm(true); }} sx={{ color: palette.inkSoft, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}><EditIcon fontSize="small" /></IconButton>
                                   <IconButton onClick={() => setDeleteTarget(person)} sx={{ color: palette.inkSoft, "&:hover": { color: "#B3423A", bgcolor: "#F5E3E1" } }}><DeleteIcon fontSize="small" /></IconButton>
@@ -864,7 +945,7 @@ export default function People() {
   );
 }
 
-function PersonDetailsDialog({ detailsPerson, onClose, onExport, palette, fontBody, fontDisplay, fontMono, sectionLabelSx }) {
+function PersonDetailsDialog({ detailsPerson, onClose, onExport, onCheckIn, refreshKey, palette, fontBody, fontDisplay, fontMono, sectionLabelSx }) {
   const [eventCounts, setEventCounts] = useState([]);
   const [loadingCounts, setLoadingCounts] = useState(false);
 
@@ -877,7 +958,7 @@ function PersonDetailsDialog({ detailsPerson, onClose, onExport, palette, fontBo
       .catch((err) => { console.error(err); if (!cancelled) setEventCounts([]); })
       .finally(() => { if (!cancelled) setLoadingCounts(false); });
     return () => { cancelled = true; };
-  }, [detailsPerson]);
+  }, [detailsPerson, refreshKey]);
 
   const totalEvents = eventCounts.reduce((sum, e) => sum + e.count, 0);
 
@@ -888,7 +969,18 @@ function PersonDetailsDialog({ detailsPerson, onClose, onExport, palette, fontBo
         {detailsPerson && (
           <>
             <Typography sx={{ ...sectionLabelSx, mb: 0.5 }}>Person Details</Typography>
-            <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 22, color: palette.ink, mb: 3 }}>{detailsPerson.first_name} {detailsPerson.last_name}</Typography>
+            <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 22, color: palette.ink, mb: onCheckIn ? 1.5 : 3 }}>{detailsPerson.first_name} {detailsPerson.last_name}</Typography>
+            {onCheckIn && (
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<HowToRegIcon fontSize="small" />}
+                onClick={() => onCheckIn(detailsPerson)}
+                sx={{ mb: 3, borderRadius: 1.5, textTransform: "none", fontFamily: fontBody, fontWeight: 600, borderColor: palette.rule, color: palette.ink, "&:hover": { borderColor: palette.brass, bgcolor: palette.brassSoft } }}
+              >
+                Check In to Event
+              </Button>
+            )}
             <DetailRow label="Enrollment Date" value={detailsPerson.enrollment_date ? detailsPerson.enrollment_date.split("T")[0] : "Not set"} emphasize={false} />
             <DetailRow label="Total Events Attended" value={loadingCounts ? "Loading..." : String(totalEvents)} emphasize />
               {eventCounts.length > 0 && (
@@ -922,6 +1014,176 @@ function PersonDetailsDialog({ detailsPerson, onClose, onExport, palette, fontBo
             <DetailRow label="Other" value={detailsPerson.health_concerns} emphasize={false} />
           </>
         )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Person type -> event audience, used to prefill a new event made for these people
+// (the form then picks report tags from it, e.g. Elders -> Senior Villages).
+const AUDIENCE_FOR_TYPE = { Elder: "Elders", Youth: "Youth", Staff: "Staff", Volunteer: "Volunteers" };
+function audienceForPeople(people) {
+  const groups = [];
+  for (const p of people) {
+    for (const t of getPersonTypes(p)) {
+      const g = AUDIENCE_FOR_TYPE[t];
+      if (g && !groups.includes(g)) groups.push(g);
+    }
+  }
+  return groups.length > 0 ? groups : ["All"];
+}
+
+// Prefill for a new event made from the People page: today, now (rounded down to
+// the quarter hour) until an hour later, Scheduled, and an audience from the people.
+function newEventDefaultsFor(people) {
+  const now = new Date();
+  const start = Math.floor((now.getHours() * 60 + now.getMinutes()) / 15) * 15;
+  const end = Math.min(start + 60, 23 * 60 + 59);
+  const fmt = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  return {
+    event_date: getLocalDateString(),
+    start_time: fmt(start),
+    end_time: fmt(end),
+    event_status: "Scheduled",
+    target_audience: audienceForPeople(people),
+  };
+}
+
+// Check one or more people in to an existing event, without leaving the People page.
+// With nothing typed it lists today's events; typing searches past and today's events.
+// "Create a new event" hands off to the same Create Event form the Events page uses.
+function CheckInToEventDialog({ people, onClose, onDone, onCreateNew, setSnackbar }) {
+  const open = people.length > 0;
+  const [query, setQuery] = useState("");
+  const [options, setOptions] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [selectedEvent, setSelectedEvent] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) { setQuery(""); setSelectedEvent(null); }
+  }, [open]);
+
+  // Debounced server-side event search
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setIsSearching(true);
+    const timer = setTimeout(async () => {
+      const today = getLocalDateString();
+      const q = query.trim();
+      try {
+        const results = await searchEventsForCheckIn(
+          q,
+          q ? { endDate: today, sort: "desc" }                  // most recent first, nothing in the future
+            : { startDate: today, endDate: today, sort: "asc" } // default: today's events
+        );
+        if (!cancelled) setOptions(results.filter((e) => e.event_status !== "Cancelled"));
+      } catch (error) {
+        console.error("Event search failed:", error);
+        if (!cancelled) setOptions([]);
+      } finally {
+        if (!cancelled) setIsSearching(false);
+      }
+    }, 250);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [query, open]);
+
+  async function handleCheckIn() {
+    if (!selectedEvent) return;
+    setIsSaving(true);
+    try {
+      const summary = await checkInPeople(people, selectedEvent.event_id);
+      const { message, severity } = describeCheckIn(summary, selectedEvent.event_name);
+      setSnackbar({ open: true, message, severity });
+      // Stay open only if every check-in failed, so they can try again
+      if (summary.checkedIn.length + summary.alreadyIn.length > 0) onDone();
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  const who = people.length === 1
+    ? `${people[0].first_name} ${people[0].last_name}`
+    : `${people.length} people`;
+
+  return (
+    <Dialog open={open} onClose={() => !isSaving && onClose()} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
+      <DialogContent sx={{ p: 4, position: "relative" }}>
+        <IconButton onClick={onClose} disabled={isSaving} sx={{ position: "absolute", top: 12, right: 12, color: palette.inkSoft }}><CloseIcon fontSize="small" /></IconButton>
+        <Typography sx={{ ...sectionLabelSx, mb: 0.5 }}>Check In</Typography>
+        <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 22, color: palette.ink, mb: 2.5 }}>{who}</Typography>
+
+        <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 }}>Event</Typography>
+        <Autocomplete
+          fullWidth
+          options={options}
+          value={selectedEvent}
+          onChange={(e, ev) => setSelectedEvent(ev)}
+          inputValue={query}
+          onInputChange={(e, value, reason) => { if (reason !== "reset") setQuery(value); }}
+          filterOptions={(x) => x} // the server already filtered
+          loading={isSearching}
+          getOptionLabel={(ev) => ev?.event_name || ""}
+          isOptionEqualToValue={(a, b) => a.event_id === b.event_id}
+          noOptionsText={query.trim() ? "No matching events." : "No events today. Type to search past events."}
+          renderOption={(props, ev) => (
+            <Box component="li" {...props} key={ev.event_id} sx={{ display: "block !important" }}>
+              <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 14, color: palette.ink }}>{ev.event_name}</Typography>
+              <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mt: 0.25, flexWrap: "wrap" }}>
+                <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>
+                  {formatLocalDisplayDate(ev.event_date)}{ev.start_time ? ` · ${formatTime(ev.start_time)}` : ""}
+                </Typography>
+                {ev.location_place && (
+                  <Stack direction="row" alignItems="center" spacing={0.25}>
+                    <PlaceIcon sx={{ fontSize: 13, color: palette.inkSoft }} />
+                    <Typography sx={{ fontFamily: fontBody, fontSize: 12, color: palette.inkSoft }}>{ev.location_place}</Typography>
+                  </Stack>
+                )}
+              </Stack>
+            </Box>
+          )}
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              autoFocus
+              placeholder="Today's events, or type to search…"
+              sx={textFieldSx}
+              {...withEndAdornment(params, isSearching ? <CircularProgress size={18} sx={{ color: palette.brass }} /> : null)}
+            />
+          )}
+        />
+
+        <Button
+          size="small"
+          startIcon={<EventIcon fontSize="small" />}
+          disabled={isSaving}
+          onClick={() => onCreateNew(people)}
+          sx={{ mt: 1.5, color: palette.brass, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}
+        >
+          Create a new event for {people.length === 1 ? "them" : "these people"} instead
+        </Button>
+
+        {people.length > 1 && (
+          <Box sx={{ mt: 2, display: "flex", flexWrap: "wrap", gap: 0.5, maxHeight: 120, overflowY: "auto" }}>
+            {people.map((p) => (
+              <Chip key={p.person_id} label={`${p.first_name} ${p.last_name}`} size="small" sx={{ fontFamily: fontBody, fontWeight: 600, bgcolor: palette.brassSoft, color: palette.ink }} />
+            ))}
+          </Box>
+        )}
+
+        <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 4 }}>
+          <Button disabled={isSaving} onClick={onClose} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+          <Button
+            variant="contained"
+            disabled={!selectedEvent || isSaving}
+            onClick={handleCheckIn}
+            startIcon={<HowToRegIcon fontSize="small" />}
+            sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}
+          >
+            {isSaving ? "Checking in…" : people.length === 1 ? "Check In" : `Check In ${people.length}`}
+          </Button>
+        </Stack>
       </DialogContent>
     </Dialog>
   );
@@ -1026,12 +1288,12 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
           
           <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Basic Information</Typography>
           <Grid container spacing={2} sx={{ mb: 4 }}>
-            <Grid item xs={12} sm={6}><FastTextField fullWidth label="First Name " name="first_name" value={formData.first_name} onChange={handleChange} error={Boolean(errors.first_name)} sx={textFieldSx} /></Grid>
-            <Grid item xs={12} sm={6}><FastTextField fullWidth label="Last Name " name="last_name" value={formData.last_name} onChange={handleChange} error={Boolean(errors.last_name)} sx={textFieldSx} /></Grid>
-            <Grid item xs={12} sm={6}><FastTextField fullWidth label="Email" type="email" name="email" value={formData.email} onChange={handleChange} sx={textFieldSx} /></Grid>
-            <Grid item xs={12} sm={6}><FastTextField fullWidth label="Phone" type="tel" name="phone_number" value={formData.phone_number} onChange={handleChange} sx={textFieldSx} /></Grid>
+            <Grid size={{ xs: 12, sm: 6 }}><FastTextField fullWidth label="First Name " name="first_name" value={formData.first_name} onChange={handleChange} error={Boolean(errors.first_name)} sx={textFieldSx} /></Grid>
+            <Grid size={{ xs: 12, sm: 6 }}><FastTextField fullWidth label="Last Name " name="last_name" value={formData.last_name} onChange={handleChange} error={Boolean(errors.last_name)} sx={textFieldSx} /></Grid>
+            <Grid size={{ xs: 12, sm: 6 }}><FastTextField fullWidth label="Email" type="email" name="email" value={formData.email} onChange={handleChange} sx={textFieldSx} /></Grid>
+            <Grid size={{ xs: 12, sm: 6 }}><FastTextField fullWidth label="Phone" type="tel" name="phone_number" value={formData.phone_number} onChange={handleChange} sx={textFieldSx} /></Grid>
             
-            <Grid item xs={12} sm={4}>
+            <Grid size={{ xs: 12, sm: 4 }}>
               <Typography sx={{ 
                 fontFamily: 
                 fontBody, 
@@ -1070,7 +1332,7 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
             />
           </Grid>
             
-            <Grid item xs={12} sm={4}>
+            <Grid size={{ xs: 12, sm: 4 }}>
               <FormControl fullWidth sx={textFieldSx}>
                 <Select name="gender" value={formData.gender} onChange={handleChange} displayEmpty>
                   <MenuItem value="" disabled>Select Gender</MenuItem>
@@ -1081,7 +1343,7 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={12} sm={4}>
+            <Grid size={{ xs: 12, sm: 4 }}>
               <FormControl fullWidth error={Boolean(errors.person_types)} sx={textFieldSx}>
                 <Select
                   multiple
@@ -1117,30 +1379,30 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
 
           <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Address & Contact</Typography>
           <Grid container spacing={2} sx={{ mb: 4 }}>
-            <Grid item xs={12} sm={12}><FastTextField fullWidth label="Street Address" name="address" value={formData.address} onChange={handleChange} sx={textFieldSx} /></Grid>
-            <Grid item xs={12} sm={8}><FastTextField fullWidth label="City" name="city" value={formData.city} onChange={handleChange} sx={textFieldSx} /></Grid>
-            <Grid item xs={12} sm={4}><FastTextField fullWidth label="Zip Code" name="zip_code" value={formData.zip_code} onChange={handleChange} sx={textFieldSx} /></Grid>
+            <Grid size={{ xs: 12, sm: 12 }}><FastTextField fullWidth label="Street Address" name="address" value={formData.address} onChange={handleChange} sx={textFieldSx} /></Grid>
+            <Grid size={{ xs: 12, sm: 8 }}><FastTextField fullWidth label="City" name="city" value={formData.city} onChange={handleChange} sx={textFieldSx} /></Grid>
+            <Grid size={{ xs: 12, sm: 4 }}><FastTextField fullWidth label="Zip Code" name="zip_code" value={formData.zip_code} onChange={handleChange} sx={textFieldSx} /></Grid>
           </Grid>
 
           <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Emergency & Health</Typography>
           <Grid container spacing={2} sx={{ mb: 4 }}>
-            <Grid item xs={12} sm={6}><FastTextField fullWidth label="Emergency Contact Name" name="emergency_contact_name" value={formData.emergency_contact_name} onChange={handleChange} sx={textFieldSx} /></Grid>
-            <Grid item xs={12} sm={6}><FastTextField fullWidth label="Emergency Contact Phone" name="emergency_contact_phone" value={formData.emergency_contact_phone} onChange={handleChange} sx={textFieldSx} /></Grid>
-            <Grid item xs={12}><FastTextField fullWidth multiline rows={2} label="Notes" name="health_concerns" value={formData.health_concerns} onChange={handleChange} sx={textFieldSx} /></Grid>
+            <Grid size={{ xs: 12, sm: 6 }}><FastTextField fullWidth label="Emergency Contact Name" name="emergency_contact_name" value={formData.emergency_contact_name} onChange={handleChange} sx={textFieldSx} /></Grid>
+            <Grid size={{ xs: 12, sm: 6 }}><FastTextField fullWidth label="Emergency Contact Phone" name="emergency_contact_phone" value={formData.emergency_contact_phone} onChange={handleChange} sx={textFieldSx} /></Grid>
+            <Grid size={12}><FastTextField fullWidth multiline rows={2} label="Notes" name="health_concerns" value={formData.health_concerns} onChange={handleChange} sx={textFieldSx} /></Grid>
           </Grid>
 
           <Typography sx={{ ...sectionLabelSx, mb: 2 }}>Organization Details</Typography>
           <Grid container spacing={2}>
-            <Grid item xs={12} sm={6}><FastTextField fullWidth label="Member ID" name="member_id" value={formData.member_id} onChange={handleChange} sx={textFieldSx} /></Grid>
+            <Grid size={{ xs: 12, sm: 6 }}><FastTextField fullWidth label="Member ID" name="member_id" value={formData.member_id} onChange={handleChange} sx={textFieldSx} /></Grid>
             
-            <Grid item xs={12} sm={6}>
+            <Grid size={{ xs: 12, sm: 6 }}>
               <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, color: palette.inkSoft, mb: 0.5, ml: 0.5 }}>
                 Enrollment Date
               </Typography>
               <TextField fullWidth type="date" name="enrollment_date" value={formData.enrollment_date} onChange={handleChange} sx={textFieldSx} />
             </Grid>
 
-            <Grid item xs={12} sm={6}>
+            <Grid size={{ xs: 12, sm: 6 }}>
               <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, color: palette.inkSoft, mb: 0.5, ml: 0.5 }}>
                 Preferred Language
               </Typography>
@@ -1153,7 +1415,7 @@ function PersonFormDialog({ open, onClose, onSuccess, editingPerson, setSnackbar
             </Grid>
             
             {formData.person_types.includes("Youth") && (
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <FormControlLabel 
                   control={<Checkbox checked={formData.permission_slip} onChange={handleChange} name="permission_slip" sx={{ color: palette.brass, "&.Mui-checked": { color: palette.brass } }} />} 
                   label={<Typography sx={{ fontFamily: fontBody, fontWeight: 600, color: palette.ink }}>Permission Slip on File</Typography>} 

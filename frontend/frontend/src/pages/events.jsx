@@ -7,6 +7,7 @@ import {
 } from "../services/eventService";
 import { getAttendanceByEvent, deleteAttendance, createAttendance, updateAttendance } from "../services/attendanceService";
 import { searchPeople } from "../services/peopleService";
+import { checkInPeople, describeCheckIn } from "../services/checkInService";
 import EditPersonDialog, { clickableNameSx } from "../components/EditPersonDialog";
 
 import { eventMemory } from "../services/filterMemory";
@@ -291,6 +292,17 @@ function getCurrentQuarter() { return Math.floor(new Date().getMonth() / 3) + 1;
 function getYearOptions() {
   const thisYear = new Date().getFullYear();
   return Array.from({ length: 11 }, (_, i) => thisYear + 1 - i); // next year back 10 years
+}
+
+// Adds something (e.g. a spinner) before an Autocomplete's own end icons.
+// MUI v7 passes input props as params.slotProps.input; older versions use params.InputProps.
+function withEndAdornment(params, extra) {
+  if (params.slotProps?.input) {
+    const input = params.slotProps.input;
+    return { slotProps: { ...params.slotProps, input: { ...input, endAdornment: <>{extra}{input.endAdornment}</> } } };
+  }
+  const input = params.InputProps || {};
+  return { InputProps: { ...input, endAdornment: <>{extra}{input.endAdornment}</> } };
 }
 
 function DebouncedSearchInput({ searchTerm, setSearchTerm, sx }) {
@@ -679,7 +691,7 @@ useEffect(() => {
           </CardContent>
         </Card>
 
-        <EventFormDialog open={showForm} onClose={() => { setShowForm(false); setEditingEvent(null); }} onSuccess={() => { setShowForm(false); setEditingEvent(null); loadEvents(); }} editingEvent={editingEvent} setSnackbar={setSnackbar} palette={palette} fontBody={fontBody} sectionLabelSx={sectionLabelSx} textFieldSx={textFieldSx} SERVICE_TYPES={SERVICE_TYPES} />
+        <EventFormDialog open={showForm} onClose={() => { setShowForm(false); setEditingEvent(null); }} onSuccess={() => { setShowForm(false); setEditingEvent(null); loadEvents(); }} editingEvent={editingEvent} setSnackbar={setSnackbar} />
         <EventDetailsDialog
           detailsEvent={detailsEvent}
           onClose={() => setDetailsEvent(null)}
@@ -1585,7 +1597,10 @@ function FastTextField({ value, onChange, name, ...props }) {
   );
 }
 
-function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, palette, fontBody, sectionLabelSx, textFieldSx, SERVICE_TYPES }) {
+// Exported so other pages (e.g. People) can open the exact same Create Event form.
+//  initialValues:    fields to prefill when creating (e.g. { event_date, target_audience })
+//  initialAttendees: people to prefill in "Check People In"
+export function EventFormDialog({ open, onClose, onSuccess, editingEvent = null, setSnackbar, initialValues, initialAttendees }) {
   const [formData, setFormData] = useState(emptyFormData);
   const [errors, setErrors] = useState({});
   const [isSaving, setIsSaving] = useState(false);
@@ -1607,6 +1622,12 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
   const [selectedRelatedIds, setSelectedRelatedIds] = useState(new Set());
   const [isLoadingRelated, setIsLoadingRelated] = useState(false);
 
+  // People to check in as soon as the event is created (single events only)
+  const [attendees, setAttendees] = useState([]);
+  const [attendeeQuery, setAttendeeQuery] = useState("");
+  const [attendeeOptions, setAttendeeOptions] = useState([]);
+  const [isSearchingAttendees, setIsSearchingAttendees] = useState(false);
+
   const startTimeRef = useRef(null);
   const endTimeRef = useRef(null);
 
@@ -1618,16 +1639,43 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
         setReportTagTouched(true); // keep the saved tag even if the audience changes
       } else {
         setReportTagTouched(false);
-        setFormData(emptyFormData); setRepeatFreq("none"); setRecurringDays([]); setMonthlyRule("day_of_month");
+        const init = initialValues || {};
+        const audience = toAudienceArray(init.target_audience ?? emptyFormData.target_audience);
+        setFormData({ ...emptyFormData, ...init, target_audience: audience, report_tags: init.report_tags || defaultReportTags(audience) });
+        setRepeatFreq("none"); setRecurringDays([]); setMonthlyRule("day_of_month");
         setEndsMode("on"); setRecurrenceEndDate(""); setOccurrenceCount(10);
       }
       setErrors({});
+      setAttendees(!editingEvent && Array.isArray(initialAttendees) ? initialAttendees : []);
+      setAttendeeQuery(""); setAttendeeOptions([]);
 
       // Load frequently-used event names and locations for autocomplete suggestions
       getFrequentEventNames().then(setFrequentNames).catch(() => setFrequentNames([]));
       getFrequentEventLocations().then(setFrequentLocations).catch(() => setFrequentLocations([]));
     }
+    // initialValues/initialAttendees are only read when the form opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editingEvent]);
+
+  // Debounced people search for the "Check people in" field
+  useEffect(() => {
+    const query = attendeeQuery.trim();
+    if (!open || !query) { setAttendeeOptions([]); setIsSearchingAttendees(false); return; }
+    let cancelled = false;
+    setIsSearchingAttendees(true);
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchPeople(query);
+        if (!cancelled) setAttendeeOptions(Array.isArray(results) ? results.slice(0, 10) : []);
+      } catch (error) {
+        console.error("Person search failed:", error);
+        if (!cancelled) setAttendeeOptions([]);
+      } finally {
+        if (!cancelled) setIsSearchingAttendees(false);
+      }
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [attendeeQuery, open]);
 
   function handleChange(e) {
     const { name, value } = e.target;
@@ -1685,10 +1733,40 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
             count: Number(occurrenceCount),
           },
         });
-        onSuccess(); setSnackbar({ open: true, message: `Created ${result.eventsCreated} repeating events.`, severity: "success" });
+        // Check people in to the first occurrence only. The series is already
+        // committed, so a failed check-in is reported but doesn't undo anything.
+        let message = `Created ${result.eventsCreated} repeating events.`;
+        let severity = "success";
+        if (attendees.length > 0) {
+          if (result.firstEventId == null) {
+            message += " People couldn't be checked in. Open the first event to add them.";
+            severity = "warning";
+          } else {
+            const summary = describeCheckIn(await checkInPeople(attendees, result.firstEventId));
+            message += ` First event (${formatLocalDisplayDate(result.firstDate)}): ${summary.message}`;
+            if (summary.severity === "warning" || summary.severity === "error") severity = summary.severity;
+          }
+        }
+        onSuccess(); setSnackbar({ open: true, message, severity });
         return;
       }
-      await createEvent({ ...formData, event_status: formData.event_status === "Cancelled" ? "Cancelled" : checkIsCompleted(formData.event_date, formData.end_time) ? "Completed" : formData.event_status });
+      const created = await createEvent({ ...formData, event_status: formData.event_status === "Cancelled" ? "Cancelled" : checkIsCompleted(formData.event_date, formData.end_time) ? "Completed" : formData.event_status });
+
+      // Check in anyone picked in the form. The event is already saved at this
+      // point, so a failed check-in is reported but doesn't undo the event.
+      if (attendees.length > 0) {
+        const newEventId = created?.event_id ?? created?.event?.event_id;
+        if (newEventId == null) {
+          onSuccess();
+          setSnackbar({ open: true, message: "Event saved, but people couldn't be checked in. Open the event to add them.", severity: "warning" });
+          return;
+        }
+        const { message, severity } = describeCheckIn(await checkInPeople(attendees, newEventId));
+        onSuccess();
+        setSnackbar({ open: true, message: `Event saved. ${message}`, severity: severity === "info" ? "success" : severity });
+        return;
+      }
+
       onSuccess(); setSnackbar({ open: true, message: "Event saved successfully!", severity: "success" });
     } catch (err) { setSnackbar({ open: true, message: err.response?.data?.message || "Failed to save event.", severity: "error" }); } 
     finally { setIsSaving(false); }
@@ -1794,12 +1872,12 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
               />
             </Grid>
             
-            <Grid item xs={12} sm={4}>
+            <Grid size={{ xs: 12, sm: 4 }}>
               <Typography sx={formLabelSx}>Event Date *</Typography>
               <TextField required fullWidth type="date" name="event_date" value={formData.event_date} onChange={handleChange} error={!!errors.event_date} sx={textFieldSx} />
             </Grid>
             
-            <Grid item xs={12} sm={4}>
+            <Grid size={{ xs: 12, sm: 4 }}>
               <Typography sx={formLabelSx}>Start Time *</Typography>
               <TextField 
               required fullWidth type="time" 
@@ -1829,7 +1907,7 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
               />
             </Grid>
             
-            <Grid item xs={12} sm={4}>
+            <Grid size={{ xs: 12, sm: 4 }}>
               <Typography sx={formLabelSx}>End Time *</Typography>
               <TextField 
               required fullWidth type="time" 
@@ -1859,7 +1937,7 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
               />
             </Grid>
             
-            <Grid item xs={12} sm={6}>
+            <Grid size={{ xs: 12, sm: 6 }}>
               <Typography sx={formLabelSx}>Event Status *</Typography>
               <FormControl required fullWidth sx={textFieldSx}>
                 <Select name="event_status" value={formData.event_status} onChange={handleChange} displayEmpty>
@@ -1871,7 +1949,7 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
               </FormControl>
             </Grid>
             
-            <Grid item xs={12} sm={6}>
+            <Grid size={{ xs: 12, sm: 6 }}>
               <Typography sx={formLabelSx}>Target Audience</Typography>
               <FormControl fullWidth sx={textFieldSx}>
                 <Select
@@ -1897,7 +1975,7 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
               </FormControl>
             </Grid>
             
-            <Grid item xs={12} sm={6}>
+            <Grid size={{ xs: 12, sm: 6 }}>
               <Typography sx={formLabelSx}>Report Tags *</Typography>
               <FormControl fullWidth sx={textFieldSx}>
                 <Select
@@ -1924,7 +2002,7 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
               </FormControl>
             </Grid>
 
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Typography sx={formLabelSx}>Service Types Provided</Typography>
               <FormControl fullWidth sx={textFieldSx}>
                 <Select multiple name="service_type" value={formData.service_type || []} onChange={handleChange} renderValue={(sel) => <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>{sel.map((v) => <Chip key={v} label={v} size="small" sx={{ bgcolor: palette.brassSoft, color: palette.brass, fontWeight: 600 }} />)}</Box>}>
@@ -1939,7 +2017,7 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
             </Grid>
 
             {!editingEvent && (
-              <Grid item xs={12} sm={6}>
+              <Grid size={{ xs: 12, sm: 6 }}>
                 <Typography sx={formLabelSx}>Repeat</Typography>
                 <FormControl fullWidth sx={textFieldSx}>
                   <Select value={repeatFreq} onChange={(e) => handleRepeatChange(e.target.value)}>
@@ -1953,7 +2031,7 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
             )}
 
             {!editingEvent && (repeatFreq === "weekly" || repeatFreq === "biweekly") && (
-              <Grid item xs={12} sm={6}>
+              <Grid size={{ xs: 12, sm: 6 }}>
                 <Typography sx={formLabelSx}>Repeat On</Typography>
                 <ToggleButtonGroup value={recurringDays} onChange={(e, newDays) => setRecurringDays(newDays)} size="small" sx={{ flexWrap: 'wrap', '& .MuiToggleButton-root': { fontFamily: fontBody, fontWeight: 600, px: 2, py: 1, borderColor: palette.rule, '&.Mui-selected': { bgcolor: palette.brassSoft, color: palette.brass } } }}>
                   {["S", "M", "T", "W", "T", "F", "S"].map((label, i) => (
@@ -1964,7 +2042,7 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
             )}
 
             {!editingEvent && repeatFreq === "monthly" && (
-              <Grid item xs={12} sm={6}>
+              <Grid size={{ xs: 12, sm: 6 }}>
                 <Typography sx={formLabelSx}>Repeat Each Month</Typography>
                 <FormControl fullWidth sx={textFieldSx}>
                   <Select value={monthlyRule} onChange={(e) => setMonthlyRule(e.target.value)}>
@@ -1976,7 +2054,7 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
             )}
 
             {!editingEvent && repeatFreq !== "none" && (
-              <Grid item xs={12} sm={6}>
+              <Grid size={{ xs: 12, sm: 6 }}>
                 <Typography sx={formLabelSx}>Ends *</Typography>
                 <Stack direction="row" spacing={1.5} alignItems="center">
                   <ToggleButtonGroup exclusive size="small" value={endsMode} onChange={(e, v) => { if (v) setEndsMode(v); }} sx={{ flexShrink: 0, '& .MuiToggleButton-root': { textTransform: "none", fontFamily: fontBody, fontWeight: 600, px: 1.5, borderColor: palette.rule, '&.Mui-selected': { bgcolor: palette.brassSoft, color: palette.brass } } }}>
@@ -1992,8 +2070,50 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
               </Grid>
             )}
 
+            {!editingEvent && (
+              <Grid size={12}>
+                <Typography sx={formLabelSx}>Check People In (optional)</Typography>
+                <Autocomplete
+                  multiple
+                  fullWidth
+                  filterSelectedOptions
+                  options={attendeeOptions}
+                  value={attendees}
+                  onChange={(e, next) => setAttendees(next)}
+                  inputValue={attendeeQuery}
+                  onInputChange={(e, value, reason) => { if (reason === "input" || reason === "clear") setAttendeeQuery(value); }}
+                  filterOptions={(x) => x} // the server already filtered
+                  loading={isSearchingAttendees}
+                  getOptionLabel={(p) => `${p.first_name} ${p.last_name}`}
+                  isOptionEqualToValue={(a, b) => a.person_id === b.person_id}
+                  noOptionsText={attendeeQuery.trim() ? "No matches found." : "Type a name or member ID…"}
+                  renderOption={(props, p) => (
+                    <Box component="li" {...props} key={p.person_id} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                      <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 14, color: palette.ink }}>{p.first_name} {p.last_name}</Typography>
+                      {p.member_id && <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>ID {p.member_id}</Typography>}
+                      {p.person_type && <Chip label={p.person_type} size="small" sx={{ bgcolor: personTypeColor(p.person_type) + "1A", color: personTypeColor(p.person_type), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />}
+                    </Box>
+                  )}
+                  renderTags={(value, getTagProps) => value.map((p, i) => (
+                    <Chip {...getTagProps({ index: i })} key={p.person_id} label={`${p.first_name} ${p.last_name}`} size="small" sx={{ bgcolor: palette.brassSoft, color: palette.ink, fontFamily: fontBody, fontWeight: 600 }} />
+                  ))}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      placeholder={attendees.length === 0 ? "Search by name or member ID…" : ""}
+                      helperText={repeatFreq === "none"
+                        ? "They'll be checked in as soon as the event is saved."
+                        : "They'll be checked in to the first date only."}
+                      sx={textFieldSx}
+                      {...withEndAdornment(params, isSearchingAttendees ? <CircularProgress size={18} sx={{ color: palette.brass }} /> : null)}
+                    />
+                  )}
+                />
+              </Grid>
+            )}
+
             {!editingEvent && repeatFreq !== "none" && (
-              <Grid item xs={12}>
+              <Grid size={12}>
                 {seriesPreview.error ? (
                   <Alert severity="warning" sx={{ fontFamily: fontBody }}>{seriesPreview.error}</Alert>
                 ) : seriesPreview.dates ? (
@@ -2008,7 +2128,7 @@ function EventFormDialog({ open, onClose, onSuccess, editingEvent, setSnackbar, 
                     <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 5 }}>
             <Button onClick={onClose} disabled={isSaving} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
             <Button type="submit" variant="contained" disabled={isSaving} sx={{ borderRadius: 1.5, px: 3, py: 1, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
-              {isSaving ? "Saving..." : (editingEvent ? "Update Event" : "Save Event")}
+              {isSaving ? "Saving..." : editingEvent ? "Update Event" : attendees.length > 0 ? `Save & Check In ${attendees.length}` : "Save Event"}
             </Button>
           </Stack>
         </Box>

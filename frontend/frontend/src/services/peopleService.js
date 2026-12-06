@@ -2,21 +2,21 @@ import api from "./api";
 
 export async function getPeople(page = 1, limit = 50, search = "", type = "All") {
   try {
-    const response = await api.get(`/people?page=${page}&limit=${limit}&search=${search}&type=${type}`);
-    
+    const response = await api.get(`/people?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&type=${encodeURIComponent(type)}`);
+
     localStorage.setItem("offline_people_paginated", JSON.stringify(response.data));
-    
+
     return response.data;
-    
+
   } catch (error) {
     console.warn("Network unreachable. Loading people from offline cache.");
     const cachedData = localStorage.getItem("offline_people_paginated");
-    
-    return cachedData ? JSON.parse(cachedData) : { 
-      data: [], 
-      total: 0, 
-      page: 1, 
-      totalPages: 1 
+
+    return cachedData ? JSON.parse(cachedData) : {
+      data: [],
+      total: 0,
+      page: 1,
+      totalPages: 1
     };
   }
 }
@@ -42,7 +42,7 @@ export async function getPersonByQR(token) {
 }
 
 export async function searchPeople(query) {
-    const response = await api.get(`/people/search?q=${query}`);
+    const response = await api.get(`/people/search?q=${encodeURIComponent(query)}`);
     return response.data;
 }
 

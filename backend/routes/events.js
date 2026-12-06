@@ -659,12 +659,15 @@ router.post("/series", async (req, res) => {
     );
     const seriesId = series.rows[0].series_id;
 
+    const eventIds = [];
     for (const date of dates) {
-      await client.query(
+      const inserted = await client.query(
         `INSERT INTO events (location_place, event_name, event_date, start_time, end_time, event_status, target_audience, service_type, details, series_id, report_tags)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         RETURNING event_id`,
         [location_place, event_name, date, start_time, end_time, status, normalizeAudience(target_audience), service_type || [], details || null, seriesId, reportTagsOrDefault(report_tags, target_audience)]
       );
+      eventIds.push(inserted.rows[0].event_id);
     }
 
     await client.query("COMMIT");
@@ -673,6 +676,7 @@ router.post("/series", async (req, res) => {
       eventsCreated: dates.length,
       firstDate: dates[0],
       lastDate: dates[dates.length - 1],
+      firstEventId: eventIds[0], // lets the client check people in to the first occurrence
     });
   } catch (error) {
     await client.query("ROLLBACK");
