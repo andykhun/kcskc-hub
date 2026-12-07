@@ -8,7 +8,8 @@ import {
 import { getAttendanceByEvent, deleteAttendance, createAttendance, updateAttendance } from "../services/attendanceService";
 import { searchPeople } from "../services/peopleService";
 import { checkInPeople, describeCheckIn } from "../services/checkInService";
-import EditPersonDialog, { clickableNameSx } from "../components/EditPersonDialog";
+import { clickableNameSx } from "../components/EditPersonDialog";
+import { EditPersonByIdDialog } from "../components/PersonFormDialog"; // same form as the People page
 
 import { eventMemory } from "../services/filterMemory";
 
@@ -1502,7 +1503,7 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, onEdit, onOpenAt
         )}
       </DialogContent>
 
-      <EditPersonDialog
+      <EditPersonByIdDialog
         personId={editPersonId}
         onClose={() => setEditPersonId(null)}
         onSaved={(updated) => {

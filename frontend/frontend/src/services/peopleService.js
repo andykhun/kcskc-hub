@@ -36,6 +36,12 @@ export async function deletePerson(id) {
   return response.data;
 }
 
+// One person by ID (uses GET /people/:id)
+export async function getPerson(id) {
+  const response = await api.get(`/people/${id}`);
+  return response.data;
+}
+
 export async function getPersonByQR(token) {
   const response = await api.get(`/people/qr/${token}`);
   return response.data;
