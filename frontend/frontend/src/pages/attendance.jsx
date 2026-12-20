@@ -4,7 +4,8 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { useSettings } from "../contexts/SettingsContext";
 
 import { Scanner } from "@yudiel/react-qr-scanner";
-import { createEvent, getEvents, getFrequentEventNames, getFrequentEventLocations } from "../services/eventService";
+import { getEvents } from "../services/eventService";
+import { EventFormDialog } from "./events"; // the same Create Event form as the Events and People pages
 import { getPeople, getPersonByQR, createPerson, searchPeople } from "../services/peopleService";
 
 import { createAttendance, getAttendanceByEvent, updateAttendance, deleteAttendance} from "../services/attendanceService";
@@ -70,15 +71,6 @@ function toAudienceArray(value) {
   if (Array.isArray(value)) return value.length > 0 ? value : ["All"];
   if (typeof value === "string" && value.trim()) return [value];
   return ["All"];
-}
-
-// "All" can't be combined with specific groups:
-// picking "All" clears the others; picking a group removes "All".
-function applyAudienceSelection(prev, next) {
-  const added = next.filter((a) => !prev.includes(a));
-  if (added.includes("All")) return ["All"];
-  const specific = next.filter((a) => a !== "All");
-  return specific.length > 0 ? specific : ["All"];
 }
 
 function personTypeColor(personType) {
@@ -199,8 +191,6 @@ function Attendance() {
   const [audienceFilter, setAudienceFilter] = useState("Any");
 
   const [showQuickCreate, setShowQuickCreate] = useState(false);
-  const [frequentEventNames, setFrequentEventNames] = useState([]);
-  const [frequentEventLocations, setFrequentEventLocations] = useState([]);
 
   const [attendanceDeleteTarget, setAttendanceDeleteTarget] = useState(null);
   const [persistedEventData, setPersistedEventData] = useState(null);
@@ -208,8 +198,6 @@ function Attendance() {
 
   const [todayOnly, setTodayOnly] = useState(false);
 
-  const startTimeRef = useRef(null);
-  const endTimeRef = useRef(null);
 
   useEffect(() => {
   if (!selectedEvent) {
@@ -227,12 +215,6 @@ function Attendance() {
     .catch(() => setPersistedEventData(null));
 }, [selectedEvent, events]);
 
-  useEffect(() => {
-    if (showQuickCreate) {
-      getFrequentEventNames().then(setFrequentEventNames).catch(() => setFrequentEventNames([]));
-      getFrequentEventLocations().then(setFrequentEventLocations).catch(() => setFrequentEventLocations([]));
-    }
-  }, [showQuickCreate]);
   
   const getLocalDateString = () => {
     const today = new Date();
@@ -242,11 +224,33 @@ function Attendance() {
     return `${year}-${month}-${day}`;
   };
 
-  const [quickEventData, setQuickEventData] = useState({
-    event_name: "", location_place: "TBD", event_date: getLocalDateString(), 
-    start_time: "", end_time: "", event_type: "Practice", event_status: "Scheduled", target_audience: ["All"],
-    service_type: []
-  });
+  // Prefill for a new event made from this page: today, now (rounded down to the
+  // quarter hour) until an hour later, and the audience group currently filtered on.
+  function quickCreateDefaults() {
+    const now = new Date();
+    const start = Math.floor((now.getHours() * 60 + now.getMinutes()) / 15) * 15;
+    const end = Math.min(start + 60, 23 * 60 + 59);
+    const fmt = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+    return {
+      event_date: getLocalDateString(),
+      start_time: fmt(start),
+      end_time: fmt(end),
+      event_status: "Scheduled",
+      target_audience: audienceFilter !== "Any" ? [audienceFilter] : ["All"],
+    };
+  }
+
+  // After the shared form saves: show every event again and select the new one
+  async function handleQuickCreated({ eventId } = {}) {
+    setShowQuickCreate(false);
+    setEventFilter("All");
+    setAudienceFilter("Any");
+    setTodayOnly(false);
+    if (eventId != null) setSelectedEvent(eventId);
+    // Changing the filters reloads the list on its own; if they were already
+    // "All" / "Any" nothing changes, so reload here.
+    if (eventFilter === "All" && audienceFilter === "Any") await loadEvents();
+  }
 
   const [showAddPerson, setShowAddPerson] = useState(false);
   const [newPersonData, setNewPersonData] = useState({
@@ -361,58 +365,6 @@ function Attendance() {
     }
   }
 
-  async function handleQuickCreate(e) {
-    e.preventDefault();
-    if (!quickEventData.event_name) {
-      alert("Please enter an event name.");
-      return;
-    }
-    try {
-      const eventPayload = { ...quickEventData };
-
-      const checkIsCompleted = (eventDateStr, endTimeStr) => {
-        const now = new Date();
-        let timeToUse = endTimeStr ? endTimeStr : "23:59:59";
-        if (timeToUse.split(":").length === 2) {
-          timeToUse += ":00"; 
-        }
-        const eventEndDateTime = new Date(`${eventDateStr}T${timeToUse}`);
-        return now > eventEndDateTime;
-      };
-
-      eventPayload.event_status = checkIsCompleted(eventPayload.event_date, eventPayload.end_time) 
-          ? "Completed" 
-          : "Scheduled";
-
-      if (eventPayload.end_time === "") {
-        eventPayload.end_time = null;
-      }
-
-      const newlyCreatedEvent = await createEvent(eventPayload);
-      await loadEvents(); 
-      
-      setEventFilter("All"); 
-      setAudienceFilter("Any");
-      
-      const newEventId = newlyCreatedEvent?.event_id || newlyCreatedEvent?.data?.event_id || newlyCreatedEvent?.rows?.[0]?.event_id;
-      if (newEventId) {
-          setSelectedEvent(newEventId); 
-      }
-      
-      setQuickEventData({
-        ...quickEventData, event_name: "", location_place: "TBD", end_time: "", target_audience: ["All"], service_type: []
-      });
-      setShowQuickCreate(false);
-      
-    } catch (err) {
-      console.error("Save Error:", err);
-      if (err.response && err.response.status === 409) {
-        setSnackbar({ open: true, message: "This event already exists on this date!", severity: "warning" });
-      } else {
-        setSnackbar({ open: true, message: "Failed to create event. Check console.", severity: "error" });
-      }
-    }
-  }
 
   const filteredEvents = Array.isArray(events)
 ? events
@@ -1273,166 +1225,14 @@ function Attendance() {
         </Dialog>
      </Box>
 
-      <Dialog open={showQuickCreate} onClose={() => setShowQuickCreate(false)} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
-        <DialogContent sx={{ p: 4 }}>
-          <Typography sx={{ fontFamily: fontBody, fontSize: 12, fontWeight: 600, textTransform: "uppercase", color: palette.inkSoft, mb: 3 }}>Quick Create Event</Typography>
-          <Box component="form" onSubmit={handleQuickCreate}>
-            <Stack spacing={3}>
-            <Autocomplete
-                freeSolo
-                fullWidth
-                options={frequentEventNames}
-                value={quickEventData.event_name}
-                onInputChange={(e, newValue) => setQuickEventData({ ...quickEventData, event_name: newValue })}
-                renderInput={(params) => (
-                  <TextField {...params} label="Event Name" placeholder="e.g., Last Minute Scrimmage" required />
-                )}
-              />
-              <Autocomplete
-                freeSolo
-                fullWidth
-                options={frequentEventLocations}
-                value={quickEventData.location_place}
-                onInputChange={(e, newValue) => setQuickEventData({ ...quickEventData, location_place: newValue })}
-                renderInput={(params) => (
-                  <TextField {...params} label="Location" placeholder="e.g., Field 1, Gym, TBD" required />
-                )}
-              />
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                <Box sx={{ flex: 1 }}>
-                  <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Date *</Typography>
-                  <TextField fullWidth type="date" value={quickEventData.event_date} onChange={(e) => setQuickEventData({ ...quickEventData, event_date: e.target.value })} sx={textFieldSx} required />
-                </Box>
-                <Box sx={{ flex: 1 }}>
-                  <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Start Time *</Typography>
-                  <TextField 
-                  fullWidth type="time" 
-                  value={quickEventData.start_time} 
-                  onChange={(e) => setQuickEventData({ ...quickEventData, start_time: e.target.value })} 
-                  sx={textFieldSx} 
-                  required 
-                  InputProps={{
-                    endAdornment: (
-                      <InputAdornment position="end">
-                        <IconButton 
-                          edge="end" 
-                          onClick={() => {
-                            // This safely forces the mobile time wheel to pop up
-                            if (startTimeRef.current && startTimeRef.current.showPicker) {
-                              startTimeRef.current.showPicker();
-                            }
-                          }}
-                        >
-                          <AccessTimeIcon sx={{ color: palette.inkSoft }} />
-                        </IconButton>
-                      </InputAdornment>
-                    )
-                  }}
-                  />
-                </Box>
-              </Stack>
-              <Box>
-                <Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>End Time</Typography>
-                <TextField 
-                fullWidth type="time" 
-                value={quickEventData.end_time} 
-                onChange={(e) => setQuickEventData({ ...quickEventData, end_time: e.target.value })} 
-                sx={textFieldSx} 
-                InputProps={{
-                  endAdornment: (
-                    <InputAdornment position="end">
-                      <IconButton 
-                        edge="end" 
-                        onClick={() => {
-                          // This safely forces the mobile time wheel to pop up
-                          if (startTimeRef.current && startTimeRef.current.showPicker) {
-                            startTimeRef.current.showPicker();
-                          }
-                        }}
-                      >
-                        <AccessTimeIcon sx={{ color: palette.inkSoft }} />
-                      </IconButton>
-                    </InputAdornment>
-                  )
-                }}
-                />
-              </Box>
-              <FormControl fullWidth sx={textFieldSx}>
-                <InputLabel>Event Group</InputLabel>
-                <Select
-                  multiple
-                  name="target_audience"
-                  value={toAudienceArray(quickEventData.target_audience)}
-                  onChange={(e) => {
-                    const next = typeof e.target.value === "string" ? e.target.value.split(",") : e.target.value;
-                    setQuickEventData((prev) => ({ ...prev, target_audience: applyAudienceSelection(toAudienceArray(prev.target_audience), next) }));
-                  }}
-                  input={<OutlinedInput label="Event Group" />}
-                  renderValue={(selected) => (
-                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                      {selected.map((v) => (
-                        <Chip key={v} label={v} size="small" sx={{ bgcolor: audienceColor(v) + "1A", color: audienceColor(v), fontWeight: 600 }} />
-                      ))}
-                    </Box>
-                  )}
-                  sx={{ borderRadius: 1.5 }}
-                >
-                  {AUDIENCES.map((aud) => (
-                    <MenuItem key={aud} value={aud}>
-                      <Checkbox checked={toAudienceArray(quickEventData.target_audience).indexOf(aud) > -1} sx={{ color: palette.brass, '&.Mui-checked': { color: palette.brass } }} />
-                      <ListItemText primary={aud} primaryTypographyProps={{ fontFamily: fontBody }} />
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-
-              <FormControl fullWidth sx={textFieldSx}>
-                <InputLabel>Service Types (Optional)</InputLabel>
-                <Select
-                  multiple
-                  name="service_type"
-                  value={quickEventData.service_type || []}
-                  onChange={(e) => {
-                    const { value } = e.target;
-                    setQuickEventData({
-                      ...quickEventData,
-                      service_type: typeof value === 'string' ? value.split(',') : value
-                    });
-                  }}
-                  input={<OutlinedInput label="Service Types (Optional)" />}
-                  renderValue={(selected) => (
-                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                      {selected.map((value) => (
-                        <Chip 
-                          key={value} 
-                          label={value} 
-                          size="small" 
-                          sx={{ bgcolor: palette.brassSoft, color: palette.brass, fontWeight: 600 }} 
-                        />
-                      ))}
-                    </Box>
-                  )}
-                  sx={{ borderRadius: 1.5 }}
-                >
-                  {SENIOR_SERVICES_LIST.map((service) => (
-                    <MenuItem key={service} value={service}>
-                      <Checkbox 
-                        checked={(quickEventData.service_type || []).indexOf(service) > -1} 
-                        sx={{ color: palette.brass, '&.Mui-checked': { color: palette.brass } }} 
-                      />
-                      <ListItemText primary={service} primaryTypographyProps={{ fontFamily: fontBody }} />
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-              <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 2 }}>
-                <Button onClick={() => setShowQuickCreate(false)} sx={{ color: palette.inkSoft, textTransform: "none", fontWeight: 600 }}>Cancel</Button>
-                <Button type="submit" variant="contained" sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>Create & Select</Button>
-              </Stack>
-            </Stack>
-          </Box>
-        </DialogContent>
-      </Dialog>
+      {/* Same Create Event form as the Events and People pages (report tags, notes, repeats, check-ins) */}
+      <EventFormDialog
+        open={showQuickCreate}
+        onClose={() => setShowQuickCreate(false)}
+        onSuccess={handleQuickCreated}
+        initialValues={showQuickCreate ? quickCreateDefaults() : undefined}
+        setSnackbar={setSnackbar}
+      />
 
       <EditPersonDialog
         personId={editPersonId}

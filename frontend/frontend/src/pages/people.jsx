@@ -1119,6 +1119,11 @@ function PersonDetailsDialog({ detailsPerson, onClose, onCheckIn, refreshKey, se
                                       ))}
                                     </Stack>
                                   )}
+                                  {ev.details && ev.details.trim() && (
+                                    <Typography sx={{ fontFamily: fontBody, fontSize: 12, color: palette.inkSoft, fontStyle: "italic", mt: 0.75, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                                      {ev.details}
+                                    </Typography>
+                                  )}
                                   {Array.isArray(ev.additional_services) && ev.additional_services.length > 0 && (
                                     <Stack direction="row" alignItems="center" sx={{ flexWrap: "wrap", gap: 0.5, mt: 0.5 }}>
                                       <Typography sx={{ fontFamily: fontBody, fontSize: 11, color: palette.inkSoft, mr: 0.25 }}>Their services:</Typography>

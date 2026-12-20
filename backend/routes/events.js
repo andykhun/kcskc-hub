@@ -307,7 +307,8 @@ router.post("/bulk", async (req, res) => {
             const eventName = (safeItem["subject"] || safeItem.event_name || "").toString().trim();
             const rawActivityDate = (safeItem["activity date"] || safeItem.event_date || "").toString().trim();
             const locationPlace = (safeItem["location"] || safeItem.location_place || "TBD").toString().trim();
-            const details = null;
+            // Notes: accepts a "Description" column (what Export CSV writes), or "Details" / "Notes"
+            const details = (safeItem["description"] || safeItem["details"] || safeItem["notes"] || "").toString().trim() || null;
             
             let serviceTypes = [];
             if (safeItem["service types"]) {
@@ -425,22 +426,29 @@ router.post("/bulk", async (req, res) => {
 // Update a specific set of events (chosen by the user) that share a name
 router.put("/bulk-update", async (req, res) => {
   try {
-    const { eventIds, event_name, location_place, start_time, end_time, event_status, target_audience, service_type, details, report_tags } = req.body;
+    const { eventIds, event_name, location_place, start_time, end_time, event_status, target_audience, service_type, details, report_tags, details_event_ids } = req.body;
 
     if (!Array.isArray(eventIds) || eventIds.length === 0) {
       return res.status(400).json({ message: "No event IDs provided." });
     }
+
+    // Notes are usually specific to one date, so the client can say which of the
+    // selected events get the new notes (details_event_ids). The rest keep theirs.
+    // If it isn't sent, every selected event gets the notes (the old behaviour).
+    const detailsIds = Array.isArray(details_event_ids) ? details_event_ids : null;
+    const cleanDetails = typeof details === "string" && details.trim() ? details : null;
 
     // Note: intentionally does NOT touch event_date, since each selected event
     // keeps its own date — only the shared fields get updated in bulk.
     const result = await pool.query(
       `UPDATE events SET
         event_name = $1, location_place = $2, start_time = $3, end_time = $4,
-        event_status = $5, target_audience = $6, service_type = $7, details = $8,
+        event_status = $5, target_audience = $6, service_type = $7,
+        details = CASE WHEN $11::int[] IS NULL OR event_id = ANY($11::int[]) THEN $8 ELSE details END,
         report_tags = COALESCE($10::text[], report_tags)
       WHERE event_id = ANY($9::int[]) AND deleted_at IS NULL
       RETURNING *;`,
-      [event_name, location_place, start_time, end_time, event_status, normalizeAudience(target_audience), service_type, details, eventIds, reportTagsOrNull(report_tags)]
+      [event_name, location_place, start_time, end_time, event_status, normalizeAudience(target_audience), service_type, cleanDetails, eventIds, reportTagsOrNull(report_tags), detailsIds]
     );
 
     res.json({ message: `${result.rows.length} events updated.`, updatedCount: result.rows.length, events: result.rows });
@@ -722,7 +730,7 @@ router.put("/:id", async (req, res) => {
     const { event_name, location_place, event_date, start_time, end_time, event_status, target_audience, service_type, details, report_tags } = req.body;
     const updatedEvent = await pool.query(
       `UPDATE events SET event_name = $1, location_place = $2, event_date = $3, start_time = $4, end_time = $5, event_status = $6, target_audience = $7, service_type = $8, details = $9, report_tags = COALESCE($11::text[], report_tags) WHERE event_id = $10 AND deleted_at IS NULL RETURNING *;`,
-      [event_name, location_place, event_date, start_time, end_time, event_status, normalizeAudience(target_audience), service_type, details, req.params.id, reportTagsOrNull(report_tags)]
+      [event_name, location_place, event_date, start_time, end_time, event_status, normalizeAudience(target_audience), service_type, (typeof details === "string" && details.trim()) ? details : null, req.params.id, reportTagsOrNull(report_tags)]
     );
     res.json(updatedEvent.rows[0]);
   } catch (error) {

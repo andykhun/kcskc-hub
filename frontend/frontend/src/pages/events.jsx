@@ -97,7 +97,8 @@ const textFieldSx = {
   { borderRadius: 1.5 }
 };
 
-const emptyFormData = { event_name: "", location_place: "", event_date: "", start_time: "", end_time: "", event_status: "", target_audience: ["All"], service_type: [], report_tags: ["MIDD"] };
+const emptyFormData = { event_name: "", location_place: "", event_date: "", start_time: "", end_time: "", event_status: "", target_audience: ["All"], service_type: [], report_tags: ["MIDD"], details: "" };
+const NOTES_PLACEHOLDER = "Anything staff should know: what to bring, who's leading, room changes, follow-ups…";
 const AUDIENCES = ["All", "Youth", "Staff", "Elders", "Volunteers"];
 
 // Event list sort options. "smart" is the default Upcoming / Past view.
@@ -421,7 +422,7 @@ function Events() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);   
   const [bulkEditDialogOpen, setBulkEditDialogOpen] = useState(false);
-  const [bulkEditData, setBulkEditData] = useState({ event_status: "", target_audience: [], service_type: [], start_time: "", end_time: "", report_tags: [] });
+  const [bulkEditData, setBulkEditData] = useState({ event_status: "", target_audience: [], service_type: [], start_time: "", end_time: "", report_tags: [], details: "", details_mode: "append" });
   const [isBulkEditing, setIsBulkEditing] = useState(false);
 
   const bulkStartTimeRef = useRef(null);
@@ -546,8 +547,9 @@ useEffect(() => {
       if (bulkEditData.end_time) payload.end_time = bulkEditData.end_time;
       if (bulkEditData.service_type.length > 0) payload.service_type = bulkEditData.service_type;
       if (bulkEditData.report_tags.length > 0) payload.report_tags = bulkEditData.report_tags;
+      const newNotes = bulkEditData.details.trim();
 
-      if (Object.keys(payload).length === 0) {
+      if (Object.keys(payload).length === 0 && !newNotes) {
         setBulkEditDialogOpen(false);
         setIsBulkEditing(false);
         return; // Nothing to change
@@ -566,6 +568,12 @@ useEffect(() => {
           end_time: event.end_time ? event.end_time.slice(0, 5) : "",
           ...payload // This overwrites the old fields with your new changes
         };
+        // Notes: either added below each event's existing notes, or replacing them
+        if (newNotes) {
+          mergedData.details = bulkEditData.details_mode === "replace"
+            ? newNotes
+            : [event.details, newNotes].filter((t) => t && t.trim()).join("\n\n");
+        }
         return updateEvent(event.event_id, mergedData);
       });
 
@@ -577,7 +585,7 @@ useEffect(() => {
       setSelectedIds(new Set());
       setSelectMode(false);
       setBulkEditDialogOpen(false);
-      setBulkEditData({ event_status: "", target_audience: [], service_type: [], start_time: "", end_time: "", report_tags: [] });
+      setBulkEditData({ event_status: "", target_audience: [], service_type: [], start_time: "", end_time: "", report_tags: [], details: "", details_mode: "append" });
       
       setSnackbar({ open: true, message: `Successfully updated ${selectedIds.size} events.`, severity: "success" });
     } catch (error) {
@@ -1198,6 +1206,31 @@ useEffect(() => {
               </Box>
 
               <Box>
+                <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 0.75, flexWrap: "wrap", gap: 1 }}>
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, ml: 0.5 }}>Notes / Details</Typography>
+                  <ToggleButtonGroup
+                    size="small" exclusive
+                    value={bulkEditData.details_mode}
+                    onChange={(e, mode) => { if (mode) setBulkEditData((prev) => ({ ...prev, details_mode: mode })); }}
+                    sx={{ "& .MuiToggleButton-root": { textTransform: "none", fontFamily: fontBody, fontWeight: 600, fontSize: 12, px: 1.25, py: 0.25, borderColor: palette.rule, "&.Mui-selected": { bgcolor: palette.brassSoft, color: palette.brass } } }}
+                  >
+                    <ToggleButton value="append">Add to existing</ToggleButton>
+                    <ToggleButton value="replace">Replace existing</ToggleButton>
+                  </ToggleButtonGroup>
+                </Stack>
+                <TextField
+                  fullWidth multiline minRows={2} maxRows={8}
+                  value={bulkEditData.details}
+                  onChange={(e) => setBulkEditData((prev) => ({ ...prev, details: e.target.value }))}
+                  placeholder="Leave blank for no change"
+                  helperText={bulkEditData.details.trim()
+                    ? (bulkEditData.details_mode === "replace" ? "Each selected event's notes will be replaced with this." : "This will be added below each selected event's notes.")
+                    : " "}
+                  sx={textFieldSx}
+                />
+              </Box>
+
+              <Box>
                 <Typography sx={{ fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 }}>Service Types (Overwrites existing)</Typography>
                 <FormControl fullWidth sx={textFieldSx}>
                   <Select
@@ -1233,7 +1266,7 @@ useEffect(() => {
         <Dialog open={importDialogOpen} onClose={() => setImportDialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
           <DialogContent sx={{ p: 4 }}>
             <Typography sx={{ ...sectionLabelSx, mb: 1 }}>Migrate Events</Typography>
-            <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, mb: 3 }}>Upload a CSV with <strong>Subject</strong>, <strong>Activity Date</strong>, <strong>Activity Status</strong>, and <strong>Service Types</strong>.</Typography>
+            <Typography sx={{ fontFamily: fontBody, fontSize: 14, color: palette.inkSoft, mb: 3 }}>Upload a CSV with <strong>Subject</strong>, <strong>Activity Date</strong>, <strong>Activity Status</strong>, and <strong>Service Types</strong>. An optional <strong>Description</strong> (or <strong>Notes</strong>) column becomes each event's notes.</Typography>
             {importFeedback && <Alert severity={importFeedback.type} sx={{ mb: 3, fontFamily: fontBody }}>{importFeedback.message}</Alert>}
             <Stack direction="row" spacing={2} alignItems="center">
               <Button variant="contained" component="label" disabled={isImporting} sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
@@ -1599,7 +1632,9 @@ function FastTextField({ value, onChange, name, ...props }) {
   );
 }
 
-// Exported so other pages (e.g. People) can open the exact same Create Event form.
+// Exported so every page (Events, People, Attendance) uses the exact same Create/Edit Event form.
+//  onSuccess({ eventId }): eventId is the new event (or the first date of a new series),
+//                          or the edited event; null if it couldn't be read.
 //  initialValues:    fields to prefill when creating (e.g. { event_date, target_audience })
 //  initialAttendees: people to prefill in "Check People In"
 export function EventFormDialog({ open, onClose, onSuccess, editingEvent = null, setSnackbar, initialValues, initialAttendees }) {
@@ -1623,6 +1658,8 @@ export function EventFormDialog({ open, onClose, onSuccess, editingEvent = null,
   const [relatedEvents, setRelatedEvents] = useState([]);
   const [selectedRelatedIds, setSelectedRelatedIds] = useState(new Set());
   const [isLoadingRelated, setIsLoadingRelated] = useState(false);
+  // When editing several same-named events together, notes stay on this date unless ticked
+  const [copyNotesToOthers, setCopyNotesToOthers] = useState(false);
 
   // People to check in as soon as the event is created (single events only)
   const [attendees, setAttendees] = useState([]);
@@ -1636,14 +1673,14 @@ export function EventFormDialog({ open, onClose, onSuccess, editingEvent = null,
     useEffect(() => {
     if (open) {
       if (editingEvent) {
-        setFormData({ ...editingEvent, event_date: editingEvent.event_date ? editingEvent.event_date.split("T")[0] : "", start_time: editingEvent.start_time ? editingEvent.start_time.slice(0, 5) : "", end_time: editingEvent.end_time ? editingEvent.end_time.slice(0, 5) : "", target_audience: toAudienceArray(editingEvent.target_audience), report_tags: toReportTags(editingEvent.report_tags).length > 0 ? toReportTags(editingEvent.report_tags) : defaultReportTags(editingEvent.target_audience), service_type: Array.isArray(editingEvent.service_type) ? editingEvent.service_type : typeof editingEvent.service_type === "string" ? [editingEvent.service_type] : [] });
+        setFormData({ ...editingEvent, event_date: editingEvent.event_date ? editingEvent.event_date.split("T")[0] : "", start_time: editingEvent.start_time ? editingEvent.start_time.slice(0, 5) : "", end_time: editingEvent.end_time ? editingEvent.end_time.slice(0, 5) : "", target_audience: toAudienceArray(editingEvent.target_audience), report_tags: toReportTags(editingEvent.report_tags).length > 0 ? toReportTags(editingEvent.report_tags) : defaultReportTags(editingEvent.target_audience), service_type: Array.isArray(editingEvent.service_type) ? editingEvent.service_type : typeof editingEvent.service_type === "string" ? [editingEvent.service_type] : [], details: editingEvent.details || "" });
         setRepeatFreq("none");
         setReportTagTouched(true); // keep the saved tag even if the audience changes
       } else {
         setReportTagTouched(false);
         const init = initialValues || {};
         const audience = toAudienceArray(init.target_audience ?? emptyFormData.target_audience);
-        setFormData({ ...emptyFormData, ...init, target_audience: audience, report_tags: init.report_tags || defaultReportTags(audience) });
+        setFormData({ ...emptyFormData, ...init, target_audience: audience, report_tags: init.report_tags || defaultReportTags(audience), details: init.details || "" });
         setRepeatFreq("none"); setRecurringDays([]); setMonthlyRule("day_of_month");
         setEndsMode("on"); setRecurrenceEndDate(""); setOccurrenceCount(10);
       }
@@ -1709,6 +1746,7 @@ export function EventFormDialog({ open, onClose, onSuccess, editingEvent = null,
         } else {
           setRelatedEvents(others);
           setSelectedRelatedIds(new Set()); // starts empty; "this event" is always included
+          setCopyNotesToOthers(false);
           setShowScopeChoice(true);
         }
       } catch (err) {
@@ -1749,37 +1787,39 @@ export function EventFormDialog({ open, onClose, onSuccess, editingEvent = null,
             if (summary.severity === "warning" || summary.severity === "error") severity = summary.severity;
           }
         }
-        onSuccess(); setSnackbar({ open: true, message, severity });
+        onSuccess({ eventId: result.firstEventId ?? null }); setSnackbar({ open: true, message, severity });
         return;
       }
       const created = await createEvent({ ...formData, event_status: formData.event_status === "Cancelled" ? "Cancelled" : checkIsCompleted(formData.event_date, formData.end_time) ? "Completed" : formData.event_status });
 
+      const newEventId = created?.event_id ?? created?.event?.event_id ?? null;
+
       // Check in anyone picked in the form. The event is already saved at this
       // point, so a failed check-in is reported but doesn't undo the event.
       if (attendees.length > 0) {
-        const newEventId = created?.event_id ?? created?.event?.event_id;
         if (newEventId == null) {
-          onSuccess();
+          onSuccess({ eventId: null });
           setSnackbar({ open: true, message: "Event saved, but people couldn't be checked in. Open the event to add them.", severity: "warning" });
           return;
         }
         const { message, severity } = describeCheckIn(await checkInPeople(attendees, newEventId));
-        onSuccess();
+        onSuccess({ eventId: newEventId });
         setSnackbar({ open: true, message: `Event saved. ${message}`, severity: severity === "info" ? "success" : severity });
         return;
       }
 
-      onSuccess(); setSnackbar({ open: true, message: "Event saved successfully!", severity: "success" });
+      onSuccess({ eventId: newEventId }); setSnackbar({ open: true, message: "Event saved successfully!", severity: "success" });
     } catch (err) { setSnackbar({ open: true, message: err.response?.data?.message || "Failed to save event.", severity: "error" }); } 
     finally { setIsSaving(false); }
   }
 
-    async function handleSaveSelected(eventIds) {
+  // detailsEventIds: which of eventIds get the notes from this form (default: all of them)
+    async function handleSaveSelected(eventIds, detailsEventIds = eventIds) {
     setShowScopeChoice(false);
     setIsBulkSaving(true);
     try {
-      const result = await bulkUpdateEvents(eventIds, formData);
-      onSuccess();
+      const result = await bulkUpdateEvents(eventIds, { ...formData, details_event_ids: detailsEventIds });
+      onSuccess({ eventId: editingEvent?.event_id ?? null });
       setSnackbar({ open: true, message: eventIds.length === 1 ? "Event updated." : `Updated ${result.updatedCount} events.`, severity: "success" });
     } catch (err) {
       setSnackbar({ open: true, message: err.response?.data?.message || "Failed to update events.", severity: "error" });
@@ -1799,7 +1839,7 @@ export function EventFormDialog({ open, onClose, onSuccess, editingEvent = null,
 
   function handleConfirmScopeChoice() {
     const idsToUpdate = [editingEvent.event_id, ...Array.from(selectedRelatedIds)];
-    handleSaveSelected(idsToUpdate);
+    handleSaveSelected(idsToUpdate, copyNotesToOthers ? idsToUpdate : [editingEvent.event_id]);
   }
 
   // Live preview of the dates a repeating event will create
@@ -2018,6 +2058,19 @@ export function EventFormDialog({ open, onClose, onSuccess, editingEvent = null,
               </FormControl>
             </Grid>
 
+            <Grid size={12}>
+              <Typography sx={formLabelSx}>Notes / Details (optional)</Typography>
+              <TextField
+                fullWidth multiline minRows={3} maxRows={10}
+                name="details"
+                value={formData.details || ""}
+                onChange={handleChange}
+                placeholder={NOTES_PLACEHOLDER}
+                helperText={!editingEvent && repeatFreq !== "none" ? "These notes are copied to every date in the series." : " "}
+                sx={textFieldSx}
+              />
+            </Grid>
+
             {!editingEvent && (
               <Grid size={{ xs: 12, sm: 6 }}>
                 <Typography sx={formLabelSx}>Repeat</Typography>
@@ -2170,6 +2223,21 @@ export function EventFormDialog({ open, onClose, onSuccess, editingEvent = null,
               </Stack>
             ))}
           </Stack>
+
+          {selectedRelatedIds.size > 0 && (
+            <FormControlLabel
+              sx={{ mb: 2, ml: 0 }}
+              control={<Checkbox checked={copyNotesToOthers} onChange={(e) => setCopyNotesToOthers(e.target.checked)} sx={{ color: palette.inkSoft, "&.Mui-checked": { color: palette.brass } }} />}
+              label={
+                <Box>
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 14, fontWeight: 600, color: palette.ink }}>Also copy the notes to the other events</Typography>
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 12, color: palette.inkSoft }}>
+                    {copyNotesToOthers ? "Their current notes will be replaced." : "Off: the other events keep their own notes."}
+                  </Typography>
+                </Box>
+              }
+            />
+          )}
 
           <Stack direction="row" spacing={1.5} justifyContent="space-between" alignItems="center">
             <Button
