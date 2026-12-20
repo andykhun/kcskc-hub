@@ -4,8 +4,8 @@ import {
   getPeople, createPerson, updatePerson, deletePerson, 
   bulkImportPeople, bulkDeletePeople, getDeletedPeople, restorePerson, hardDeletePerson, bulkRestorePeople, bulkHardDeletePeople 
 } from "../services/peopleService";
-import { searchEventsForCheckIn } from "../services/eventService";
-import { EventFormDialog } from "./events"; // the same Create Event form as the Events page
+import { searchEventsForCheckIn, getEventsAttendedBy } from "../services/eventService";
+import { EventFormDialog, SERVICE_TYPES, serviceTypeColor } from "./events"; // the same Create/Edit Event form as the Events page
 import { checkInPeople, describeCheckIn } from "../services/checkInService";
 import { PersonFormDialog, PERSON_TYPES, getPersonTypes, personTypeColor } from "../components/PersonFormDialog";
 import { peopleMemory } from "../services/filterMemory";
@@ -33,12 +33,14 @@ import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import HowToRegIcon from "@mui/icons-material/HowToReg";
 import EventIcon from "@mui/icons-material/Event";
 import PlaceIcon from "@mui/icons-material/Place";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 
 import {
   Box, Card, CardContent, Typography, Button, IconButton, TextField,
   Select, MenuItem, FormControl, Stack, Divider, Dialog,
   DialogContent, Grid, Snackbar, Alert, Chip, CircularProgress,
-  ToggleButton, ToggleButtonGroup, Pagination, Autocomplete
+  ToggleButton, ToggleButtonGroup, Pagination, Autocomplete,
+  Accordion, AccordionSummary, AccordionDetails
 } from "@mui/material";
 
 const palette = {
@@ -468,7 +470,7 @@ export default function People() {
           editingPerson={editingPerson} setSnackbar={setSnackbar}
         />
 
-        <PersonDetailsDialog detailsPerson={detailsPerson} onClose={() => setDetailsPerson(null)} onCheckIn={(person) => setCheckInTargets([person])} refreshKey={countsRefreshKey} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} fontMono={fontMono} sectionLabelSx={sectionLabelSx} />
+        <PersonDetailsDialog detailsPerson={detailsPerson} onClose={() => setDetailsPerson(null)} onCheckIn={(person) => setCheckInTargets([person])} refreshKey={countsRefreshKey} setSnackbar={setSnackbar} palette={palette} fontBody={fontBody} fontDisplay={fontDisplay} fontMono={fontMono} sectionLabelSx={sectionLabelSx} />
 
         <CheckInToEventDialog
           people={checkInTargets}
@@ -918,25 +920,86 @@ export default function People() {
   );
 }
 
-function PersonDetailsDialog({ detailsPerson, onClose, onExport, onCheckIn, refreshKey, palette, fontBody, fontDisplay, fontMono, sectionLabelSx }) {
-  const [eventCounts, setEventCounts] = useState([]);
-  const [loadingCounts, setLoadingCounts] = useState(false);
+// The event fields the Edit Event form needs (drops this person's check-in fields)
+function toEditableEvent(ev) {
+  const { attendance_id, check_in_time, additional_services, ...event } = ev;
+  return event;
+}
+
+function PersonDetailsDialog({ detailsPerson, onClose, onCheckIn, refreshKey, setSnackbar, palette, fontBody, fontDisplay, fontMono, sectionLabelSx }) {
+  // Every event this person checked in to (newest first)
+  const [attended, setAttended] = useState([]);
+  const [loadingAttended, setLoadingAttended] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0); // bumped after an event is edited
+
+  // Filters for the attended events
+  const [serviceFilter, setServiceFilter] = useState("All");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+
+  // Event being edited from this dialog (opens the same form as the Events page)
+  const [editingEvent, setEditingEvent] = useState(null);
+
+  // Start each person with no filters
+  useEffect(() => {
+    setServiceFilter("All"); setFromDate(""); setToDate("");
+  }, [detailsPerson?.person_id]);
 
   useEffect(() => {
-    if (!detailsPerson) { setEventCounts([]); return; }
+    if (!detailsPerson) { setAttended([]); return; }
     let cancelled = false;
-    setLoadingCounts(true);
-    api.get(`/people/${detailsPerson.person_id}/event-counts`)
-      .then(({ data }) => { if (!cancelled) setEventCounts(Array.isArray(data) ? data : []); })
-      .catch((err) => { console.error(err); if (!cancelled) setEventCounts([]); })
-      .finally(() => { if (!cancelled) setLoadingCounts(false); });
+    setLoadingAttended(true);
+    getEventsAttendedBy(detailsPerson.person_id)
+      .then((rows) => { if (!cancelled) setAttended(rows); })
+      .catch((err) => { console.error(err); if (!cancelled) setAttended([]); })
+      .finally(() => { if (!cancelled) setLoadingAttended(false); });
     return () => { cancelled = true; };
-  }, [detailsPerson, refreshKey]);
+  }, [detailsPerson, refreshKey, reloadKey]);
 
-  const totalEvents = eventCounts.reduce((sum, e) => sum + e.count, 0);
+  // An event counts toward a service if the event offers it, or this person got it at check-in
+  const servicesFor = (ev) => [
+    ...(Array.isArray(ev.service_type) ? ev.service_type : []),
+    ...(Array.isArray(ev.additional_services) ? ev.additional_services : []),
+  ];
+
+  // How many of this person's events involve each service (shown in the dropdown)
+  const serviceCounts = useMemo(() => {
+    const counts = {};
+    for (const ev of attended) for (const s of new Set(servicesFor(ev))) counts[s] = (counts[s] || 0) + 1;
+    return counts;
+  }, [attended]);
+
+  const dateRangeInvalid = Boolean(fromDate && toDate && fromDate > toDate);
+  const hasFilters = serviceFilter !== "All" || Boolean(fromDate) || Boolean(toDate);
+
+  const filtered = useMemo(() => attended.filter((ev) => {
+    const day = (ev.event_date || "").split("T")[0]; // YYYY-MM-DD compares correctly as text
+    if (!dateRangeInvalid) {
+      if (fromDate && day < fromDate) return false;
+      if (toDate && day > toDate) return false;
+    }
+    if (serviceFilter !== "All" && !servicesFor(ev).includes(serviceFilter)) return false;
+    return true;
+  }), [attended, fromDate, toDate, dateRangeInvalid, serviceFilter]);
+
+  // Group by event name; the most recently attended name comes first
+  const groups = useMemo(() => {
+    const map = new Map();
+    for (const ev of filtered) {
+      if (!map.has(ev.event_name)) map.set(ev.event_name, []);
+      map.get(ev.event_name).push(ev);
+    }
+    return Array.from(map, ([name, items]) => ({ name, items }));
+  }, [filtered]);
+
+  function clearFilters() { setServiceFilter("All"); setFromDate(""); setToDate(""); }
+
+  const accordionSx = { border: `1px solid ${palette.rule}`, borderRadius: "12px !important", boxShadow: "none", bgcolor: palette.surface, "&:before": { display: "none" } };
+  const filterLabelSx = { fontFamily: fontBody, fontSize: 12, fontWeight: 600, color: palette.inkSoft, mb: 0.5, ml: 0.25 };
+  const smallChipSx = { fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 };
 
   return (
-    <Dialog open={Boolean(detailsPerson)} onClose={onClose} fullWidth maxWidth="xs" PaperProps={{ sx: { borderRadius: 3 } }}>
+    <Dialog open={Boolean(detailsPerson)} onClose={onClose} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
       <DialogContent sx={{ p: 4, position: "relative" }}>
         <IconButton onClick={onClose} sx={{ position: "absolute", top: 12, right: 12, color: palette.inkSoft }}><CloseIcon fontSize="small" /></IconButton>
         {detailsPerson && (
@@ -955,22 +1018,130 @@ function PersonDetailsDialog({ detailsPerson, onClose, onExport, onCheckIn, refr
               </Button>
             )}
             <DetailRow label="Enrollment Date" value={detailsPerson.enrollment_date ? detailsPerson.enrollment_date.split("T")[0] : "Not set"} emphasize={false} />
-            <DetailRow label="Total Events Attended" value={loadingCounts ? "Loading..." : String(totalEvents)} emphasize />
-              {eventCounts.length > 0 && (
-                <Box sx={{ mb: 2, ml: 1.5, pl: 1.5, borderLeft: `2px solid ${palette.rule}` }}>
-                  {eventCounts.map((e) => (
-                    <Stack key={e.event_name} direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ py: 0.5 }}>
-                      <Box>
-                        <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.ink }}>{e.event_name}</Typography>
-                        <Typography sx={{ fontFamily: fontMono, fontSize: 11, color: palette.inkSoft }}>
-                          Last: {e.last_attended ? String(e.last_attended).split("T")[0] : "—"}
-                        </Typography>
-                      </Box>
-                      <Typography sx={{ fontFamily: fontMono, fontSize: 13, fontWeight: 700, color: palette.ink }}>{e.count}</Typography>
-                    </Stack>
-                  ))}
-                </Box>
-              )}
+
+            {/* Events attended: a dropdown with filters, grouped by event name */}
+            <Accordion disableGutters sx={{ ...accordionSx, mb: 2 }}>
+              <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                <Stack direction="row" alignItems="center" spacing={1.25} sx={{ width: "100%", pr: 1 }}>
+                  <EventIcon sx={{ fontSize: 18, color: palette.inkSoft }} />
+                  <Typography sx={{ ...sectionLabelSx, flex: 1 }}>Events Attended</Typography>
+                  <Typography sx={{ fontFamily: fontMono, fontSize: 14, fontWeight: 700, color: palette.ink }}>
+                    {loadingAttended ? "…" : hasFilters ? `${filtered.length} of ${attended.length}` : attended.length}
+                  </Typography>
+                </Stack>
+              </AccordionSummary>
+
+              <AccordionDetails sx={{ pt: 0 }}>
+                {/* Filters */}
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mb: 1 }}>
+                  <Box sx={{ flex: 1.4, minWidth: 0 }}>
+                    <Typography sx={filterLabelSx}>Service type</Typography>
+                    <FormControl fullWidth size="small" sx={textFieldSx}>
+                      <Select value={serviceFilter} onChange={(e) => setServiceFilter(e.target.value)} sx={{ bgcolor: palette.surface }}>
+                        <MenuItem value="All">All services</MenuItem>
+                        {SERVICE_TYPES.map((t) => (
+                          <MenuItem key={t} value={t}>{t}{serviceCounts[t] ? ` (${serviceCounts[t]})` : ""}</MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  </Box>
+                  <Box sx={{ flex: 1 }}>
+                    <Typography sx={filterLabelSx}>From</Typography>
+                    <TextField fullWidth size="small" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} sx={textFieldSx} />
+                  </Box>
+                  <Box sx={{ flex: 1 }}>
+                    <Typography sx={filterLabelSx}>To</Typography>
+                    <TextField
+                      fullWidth size="small" type="date" value={toDate}
+                      onChange={(e) => setToDate(e.target.value)}
+                      error={dateRangeInvalid}
+                      inputProps={{ min: fromDate || undefined }}
+                      sx={textFieldSx}
+                    />
+                  </Box>
+                </Stack>
+                <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1.5, minHeight: 30 }}>
+                  <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: dateRangeInvalid ? "#B3423A" : palette.inkSoft }}>
+                    {dateRangeInvalid
+                      ? "End date is before start date"
+                      : `${filtered.length} ${filtered.length === 1 ? "check-in" : "check-ins"} · ${groups.length} ${groups.length === 1 ? "event" : "events"}`}
+                  </Typography>
+                  {hasFilters && (
+                    <Button size="small" onClick={clearFilters} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Clear filters</Button>
+                  )}
+                </Stack>
+
+                {/* List */}
+                {loadingAttended ? (
+                  <Stack alignItems="center" sx={{ py: 2 }}><CircularProgress size={22} sx={{ color: palette.brass }} /></Stack>
+                ) : attended.length === 0 ? (
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft, py: 1 }}>No events attended yet.</Typography>
+                ) : groups.length === 0 ? (
+                  <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: palette.inkSoft, py: 1 }}>No events match these filters.</Typography>
+                ) : (
+                  <Stack spacing={1} sx={{ maxHeight: 380, overflowY: "auto", pr: 0.5 }}>
+                    {groups.map((g) => (
+                      <Accordion key={g.name} disableGutters sx={accordionSx}>
+                        <AccordionSummary expandIcon={<ExpandMoreIcon fontSize="small" />} sx={{ minHeight: 48, "& .MuiAccordionSummary-content": { my: 1, minWidth: 0 } }}>
+                          <Stack direction="row" alignItems="center" spacing={1.5} sx={{ width: "100%", minWidth: 0, pr: 1 }}>
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                              <Typography noWrap sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 14, color: palette.ink }}>{g.name}</Typography>
+                              <Typography sx={{ fontFamily: fontMono, fontSize: 11, color: palette.inkSoft }}>Last: {formatLocalDisplayDate(g.items[0].event_date)}</Typography>
+                            </Box>
+                            <Chip label={g.items.length} size="small" sx={{ ...smallChipSx, fontFamily: fontMono, bgcolor: palette.brassSoft, color: palette.ink }} />
+                          </Stack>
+                        </AccordionSummary>
+                        <AccordionDetails sx={{ pt: 0, px: 2, pb: 1 }}>
+                          <Stack divider={<Divider sx={{ borderColor: palette.rule }} />}>
+                            {g.items.map((ev) => (
+                              <Stack key={ev.attendance_id} direction="row" alignItems="flex-start" justifyContent="space-between" spacing={1} sx={{ py: 1 }}>
+                                <Box sx={{ minWidth: 0 }}>
+                                  <Stack direction="row" alignItems="center" spacing={1} sx={{ flexWrap: "wrap", rowGap: 0.5 }}>
+                                    <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.ink }}>
+                                      {formatLocalDisplayDate(ev.event_date)}
+                                      {ev.start_time ? ` · ${formatTime(ev.start_time)}` : ""}
+                                      {ev.end_time ? ` – ${formatTime(ev.end_time)}` : ""}
+                                    </Typography>
+                                    {ev.event_status && (
+                                      <Chip label={ev.event_status} size="small" sx={{ ...smallChipSx, bgcolor: (ev.event_status === "Cancelled" ? "#B3423A" : palette.inkSoft) + "1A", color: ev.event_status === "Cancelled" ? "#B3423A" : palette.inkSoft }} />
+                                    )}
+                                  </Stack>
+                                  {ev.location_place && (
+                                    <Stack direction="row" alignItems="center" spacing={0.5} sx={{ mt: 0.25 }}>
+                                      <PlaceIcon sx={{ fontSize: 13, color: palette.inkSoft }} />
+                                      <Typography sx={{ fontFamily: fontBody, fontSize: 12, color: palette.inkSoft }}>{ev.location_place}</Typography>
+                                    </Stack>
+                                  )}
+                                  {Array.isArray(ev.service_type) && ev.service_type.length > 0 && (
+                                    <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.5, mt: 0.75 }}>
+                                      {ev.service_type.map((s) => (
+                                        <Chip key={s} label={s} size="small" sx={{ ...smallChipSx, bgcolor: serviceTypeColor(s) + "1A", color: serviceTypeColor(s) }} />
+                                      ))}
+                                    </Stack>
+                                  )}
+                                  {Array.isArray(ev.additional_services) && ev.additional_services.length > 0 && (
+                                    <Stack direction="row" alignItems="center" sx={{ flexWrap: "wrap", gap: 0.5, mt: 0.5 }}>
+                                      <Typography sx={{ fontFamily: fontBody, fontSize: 11, color: palette.inkSoft, mr: 0.25 }}>Their services:</Typography>
+                                      {ev.additional_services.map((s) => (
+                                        <Chip key={s} label={s} size="small" sx={{ ...smallChipSx, bgcolor: palette.brassSoft, color: palette.brass }} />
+                                      ))}
+                                    </Stack>
+                                  )}
+                                </Box>
+                                <IconButton size="small" title="Edit event" onClick={() => setEditingEvent(toEditableEvent(ev))} sx={{ color: palette.inkSoft, flexShrink: 0, "&:hover": { color: palette.brass, bgcolor: palette.brassSoft } }}>
+                                  <EditIcon fontSize="small" />
+                                </IconButton>
+                              </Stack>
+                            ))}
+                          </Stack>
+                        </AccordionDetails>
+                      </Accordion>
+                    ))}
+                  </Stack>
+                )}
+              </AccordionDetails>
+            </Accordion>
+
             <DetailRow label="Person Type" value={getPersonTypes(detailsPerson).join(", ")} emphasize={false} />
             <DetailRow label="Member ID" value={detailsPerson.member_id} emphasize={false} />
             <DetailRow label="Date of Birth" value={detailsPerson.date_of_birth ? detailsPerson.date_of_birth.split("T")[0] : ""} emphasize />
@@ -988,6 +1159,15 @@ function PersonDetailsDialog({ detailsPerson, onClose, onExport, onCheckIn, refr
           </>
         )}
       </DialogContent>
+
+      {/* Same Edit Event form as the Events page (asks about other events with the same name too) */}
+      <EventFormDialog
+        open={Boolean(editingEvent)}
+        onClose={() => setEditingEvent(null)}
+        onSuccess={() => { setEditingEvent(null); setReloadKey((k) => k + 1); }}
+        editingEvent={editingEvent}
+        setSnackbar={setSnackbar}
+      />
     </Dialog>
   );
 }

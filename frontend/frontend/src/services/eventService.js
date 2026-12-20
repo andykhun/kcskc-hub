@@ -31,6 +31,13 @@ export async function searchEventsForCheckIn(search = "", { startDate = "", endD
   return Array.isArray(response.data?.data) ? response.data.data : [];
 }
 
+// Every event one person checked in to, newest first. Each item is the full event
+// plus that person's attendance_id, check_in_time and additional_services.
+export async function getEventsAttendedBy(personId) {
+  const response = await api.get(`/events/attended-by/${personId}`);
+  return Array.isArray(response.data) ? response.data : [];
+}
+
 export async function createEvent(event) {
   const response = await api.post("/events", event);
   return response.data;

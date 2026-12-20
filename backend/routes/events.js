@@ -211,6 +211,32 @@ router.delete("/trash/:id", async (req, res) => {
     }
 });
 
+// Every event one person checked in to (newest first), plus their own check-in
+// details. Used by the person details dialog on the People page.
+// The status is worked out inside the subquery so its column names can't clash
+// with columns of the attendance table.
+router.get("/attended-by/:personId", async (req, res) => {
+  const personId = parseInt(req.params.personId, 10);
+  if (!Number.isInteger(personId)) return res.status(400).json({ message: "Invalid person ID." });
+  try {
+    const result = await pool.query(
+      `SELECT e.*, a.attendance_id, a.check_in_time, a.additional_services
+       FROM attendance a
+       JOIN (
+         SELECT *, ${EFFECTIVE_STATUS_SQL} AS computed_status
+         FROM events
+         WHERE deleted_at IS NULL
+       ) e ON e.event_id = a.event_id
+       WHERE a.person_id = $1
+       ORDER BY e.event_date DESC, e.start_time DESC NULLS LAST, e.event_id DESC;`,
+      [personId]
+    );
+    res.json(withEffectiveStatus(result.rows));
+  } catch (error) {
+    console.error("Error fetching events attended by person:", error);
+    res.status(500).send("Database error");
+  }
+});
 
 router.get("/upcoming", async (req, res) => {
   try {

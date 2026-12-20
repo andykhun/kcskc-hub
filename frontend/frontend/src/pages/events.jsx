@@ -166,7 +166,8 @@ function ReportTagChips({ tags, fontBody }) {
   ));
 }
 
-const SERVICE_TYPES = [ "Phone Call / Text Message", "Interpretation", "Transportation", "Survey", "Other Food Access", "In Home Support", "Health and Wellness", "Education and Personal Growth", "Cultural and Celebratory", "Service Connections", "Received Information", "Recreation and Socialization" ];
+// Exported so the People page can filter a person's events by the same list
+export const SERVICE_TYPES = [ "Phone Call / Text Message", "Interpretation", "Transportation", "Survey", "Other Food Access", "In Home Support", "Health and Wellness", "Education and Personal Growth", "Cultural and Celebratory", "Service Connections", "Received Information", "Recreation and Socialization" ];
 
 // ---------- Repeating events ----------
 // Mirrors generateSeriesDates() in the backend events route, used here only to
@@ -251,7 +252,7 @@ function describeMonthlyOptions(dateStr) {
   };
 }
 
-function serviceTypeColor(type) { const colors = { "Phone Call / Text Message": "#4A90E2", "Interpretation": "#9B59B6", "Transportation": "#E67E22", "Survey": palette.inkSoft, "Other Food Access": "#E74C3C", "In Home Support": palette.sage, "Health and Wellness": "#27AE60", "Education and Personal Growth": palette.brass, "Cultural and Celebratory": "#F1C40F", "Service Connections": "#34495E", "Received Information": "#95A5A6", "Recreation and Socialization": "#16A085"}; return colors[type] || palette.inkSoft; }
+export function serviceTypeColor(type) { const colors = { "Phone Call / Text Message": "#4A90E2", "Interpretation": "#9B59B6", "Transportation": "#E67E22", "Survey": palette.inkSoft, "Other Food Access": "#E74C3C", "In Home Support": palette.sage, "Health and Wellness": "#27AE60", "Education and Personal Growth": palette.brass, "Cultural and Celebratory": "#F1C40F", "Service Connections": "#34495E", "Received Information": "#95A5A6", "Recreation and Socialization": "#16A085"}; return colors[type] || palette.inkSoft; }
 function statusColor(status) { return status === "Cancelled" ? "#B3423A" : status === "Completed" ? palette.inkSoft : palette.sage; }
 function personTypeColor(type) { const colors = { "Staff": palette.ink, "Volunteer": palette.sage, "Youth": palette.brass, "Elder": "#7A5C8F" }; return colors[type] || palette.inkSoft; }
 function audienceColor(audience) { const colors = { "Youth": palette.brass, "Staff": palette.ink, "Elders": "#7A5C8F", "Volunteers": palette.sage, "All": "#4A90E2" }; return colors[audience] || palette.inkSoft; }
