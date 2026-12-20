@@ -6,14 +6,16 @@ import { useSettings } from "../contexts/SettingsContext";
 import { Scanner } from "@yudiel/react-qr-scanner";
 import { getEvents } from "../services/eventService";
 import { EventFormDialog } from "./events"; // the same Create Event form as the Events and People pages
-import { getPeople, getPersonByQR, createPerson, searchPeople } from "../services/peopleService";
+import { getPeople, getPersonByQR, searchPeople } from "../services/peopleService";
 
 import { createAttendance, getAttendanceByEvent, updateAttendance, deleteAttendance} from "../services/attendanceService";
 
 import { addScanToQueue, getQueueCount} from '../services/offlineStorage';
 import { syncOfflineScans } from '../services/syncManager';
 import api from '../services/api';
-import EditPersonDialog, { clickableNameSx } from "../components/EditPersonDialog";
+import { clickableNameSx } from "../components/EditPersonDialog";
+import { PersonFormDialog, EditPersonByIdDialog } from "../components/PersonFormDialog"; // same person forms as the People page
+import { checkInPeople, describeCheckIn } from "../services/checkInService";
 
 import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
 import GroupsIcon from "@mui/icons-material/Groups";
@@ -187,7 +189,6 @@ function Attendance() {
   const eventSearchRef = useRef(null);
   const [eventFilter, setEventFilter] = useState(location.state?.preselectedEventId ? "All" : "Scheduled");
   const [personSearch, setPersonSearch] = useState("");
-  const [addPersonError, setAddPersonError] = useState("");
   const [audienceFilter, setAudienceFilter] = useState("Any");
 
   const [showQuickCreate, setShowQuickCreate] = useState(false);
@@ -253,13 +254,7 @@ function Attendance() {
   }
 
   const [showAddPerson, setShowAddPerson] = useState(false);
-  const [newPersonData, setNewPersonData] = useState({
-    first_name: "", last_name: "", email: "", phone_number: "", emergency_contact_name: "",
-    emergency_contact_phone: "", health_concerns: "", person_type: "Youth", date_of_birth: "",
-    member_id: "", permission_slip: false, gender: "", address: "", city: "", zip_code: "" 
-  });
 
-  const [selectedFile, setSelectedFile] = useState(null);
   const [editingRecord, setEditingRecord] = useState(null);
   const [selectedServices, setSelectedServices] = useState([]);
 
@@ -301,52 +296,31 @@ function Attendance() {
     return palette.inkSoft;                               
   }
 
-  function handleNewPersonChange(e) {
-    const { name, value, type, checked } = e.target;
-    setNewPersonData((prev) => ({
-      ...prev,
-      [name]: type === "checkbox" ? checked : value,
-    }));
+
+  // Event audience -> person type, to prefill the Add Person form from the selected event
+  const PERSON_TYPE_FOR_AUDIENCE = { Youth: "Youth", Elders: "Elder", Staff: "Staff", Volunteers: "Volunteer" };
+  function newPersonDefaults() {
+    const types = toAudienceArray(selectedEventDetails?.target_audience)
+      .map((a) => PERSON_TYPE_FOR_AUDIENCE[a])
+      .filter(Boolean);
+    return types.length > 0 ? { person_types: types } : {};
   }
 
-  async function handleQuickAddPerson() {
-    setAddPersonError(""); 
-
-    try {
-      const { address, city, zip_code } = newPersonData;
-      const generatedToken = "QR-" + crypto.randomUUID();
-      const finalAddress = [address, city, zip_code].filter(Boolean).join(", ");
-
-      const sanitizedData = {};
-      for (const key in newPersonData) {
-        if (key === 'member_id' || key === 'city' || key === 'zip_code') continue; 
-        sanitizedData[key] = newPersonData[key] === "" ? null : newPersonData[key];
-      }
-      sanitizedData.address = finalAddress === "" ? null : finalAddress;
-
-      const personToCreate = { ...sanitizedData, qr_token: generatedToken };
-      const addedPerson = await createPerson(personToCreate);
-
-      await createAttendance(addedPerson.qr_token, selectedEvent);
-      
-      setNewPersonData({
-        first_name: "", last_name: "", email: "", phone_number: "", emergency_contact_name: "",
-        emergency_contact_phone: "", health_concerns: "", person_type: "Youth", date_of_birth: "",
-        member_id: "", permission_slip: false, gender: "", address: "", city: "", zip_code: "",
-      });
-      setShowAddPerson(false);
-      setSelectedFile(null);
-      await loadPeople();
-      await loadAttendance(); 
-    } catch (error) {
-      console.error("Error creating and checking in person:", error);
-      if (error.response?.status === 409) {
-        setAddPersonError(error.response.data?.message || "This person already exists.");
-      } else {
-        setAddPersonError("Failed to save. Please try again.");
-      }
+  // After the shared Add Person form saves: check them in to the selected event
+  async function handleNewPersonSaved(saved) {
+    setShowAddPerson(false);
+    loadPeople(); // so the scanner recognises their new QR code
+    if (!saved?.person_id) return;
+    await Promise.resolve(); // let the form's own "Person added!" message go first, so ours replaces it
+    if (!selectedEvent) {
+      setSnackbar({ open: true, message: `${saved.first_name} ${saved.last_name} added. Pick an event to check them in.`, severity: "info" });
+      return;
+    }
+    const summary = await checkInPeople([saved], selectedEvent);
+    const { message, severity } = describeCheckIn(summary, selectedEventDetails?.event_name);
+    setSnackbar({ open: true, message: summary.failed.length ? `Person added, but ${message.charAt(0).toLowerCase()}${message.slice(1)}` : message, severity });
+    await loadAttendance();
   }
-}
 
   async function handleDeleteAttendance() {
     if (!attendanceDeleteTarget) return;
@@ -1234,7 +1208,7 @@ function Attendance() {
         setSnackbar={setSnackbar}
       />
 
-      <EditPersonDialog
+      <EditPersonByIdDialog
         personId={editPersonId}
         onClose={() => setEditPersonId(null)}
         onSaved={(updated) => {
@@ -1277,55 +1251,16 @@ function Attendance() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={showAddPerson} onClose={() => setShowAddPerson(false)} fullWidth maxWidth="md" PaperProps={{ sx: { borderRadius: 3 } }}>
-        <DialogContent sx={{ p: { xs: 3, md: 4 } }}>
-          <Typography sx={{ ...sectionLabelSx, mb: 3, fontSize: 14 }}>Add & Check-In New Person</Typography>
-          {addPersonError && ( <Box sx={{ mb: 3, p: 2, borderRadius: 2, bgcolor: "#FDECEC", border: "1px solid #E57373" }}><Typography sx={{ fontFamily: fontBody, fontWeight: 600, color: "#C62828", fontSize: 14 }}>⚠️ {addPersonError}</Typography></Box> )}
-          <Box component="form">
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label="First Name" name="first_name" value={newPersonData.first_name} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label="Last Name" name="last_name" value={newPersonData.last_name} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth type="email" label="Email" name="email" value={newPersonData.email} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth type="tel" label="Phone Number" name="phone_number" value={newPersonData.phone_number} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><Typography sx={{ ...sectionLabelSx, fontSize: 11, mb: 0.5 }}>Date of Birth</Typography><TextField fullWidth type="date" name="date_of_birth" value={newPersonData.date_of_birth} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <FormControl fullWidth sx={textFieldSx}>
-                  <InputLabel>Person Type</InputLabel>
-                  <Select name="person_type" value={newPersonData.person_type} onChange={handleNewPersonChange} label="Person Type">
-                    <MenuItem value="Volunteer">Volunteer</MenuItem><MenuItem value="Staff">Staff</MenuItem><MenuItem value="Youth">Youth</MenuItem><MenuItem value="Elder">Elder</MenuItem>
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }} sx={{ display: "flex", alignItems: "center" }}>
-                {newPersonData.person_type === "Youth" && (
-                  <FormControlLabel control={<Switch name="permission_slip" checked={newPersonData.permission_slip} onChange={handleNewPersonChange} sx={{ "& .MuiSwitch-switchBase.Mui-checked": { color: palette.brass }, "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": { backgroundColor: palette.brass } }} />} label={<Typography sx={{ fontFamily: fontBody, fontWeight: 500, color: palette.ink }}>Permission Slip on File</Typography>} sx={{ ml: 1 }} />
-                )}
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <FormControl fullWidth sx={textFieldSx}>
-                  <InputLabel>Gender</InputLabel>
-                  <Select name="gender" value={newPersonData.gender} onChange={handleNewPersonChange} label="Gender">
-                    <MenuItem value="Male">Male</MenuItem><MenuItem value="Female">Female</MenuItem><MenuItem value="Non-binary">Non-binary</MenuItem><MenuItem value="Prefer not to say">Prefer not to say</MenuItem><MenuItem value="Other">Other</MenuItem>
-                  </Select>
-                </FormControl>
-              </Grid>
-              
-              <Grid size={{ xs: 12 }}><TextField fullWidth label="Street Address" name="address" value={newPersonData.address} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
-              <Grid size={{ xs: 12, sm: 8 }}><TextField fullWidth label="City" name="city" value={newPersonData.city} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
-              <Grid size={{ xs: 12, sm: 4 }}><TextField fullWidth label="Zip Code" name="zip_code" value={newPersonData.zip_code} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
-              
-              <Grid size={{ xs: 12 }}><Divider sx={{ borderColor: palette.rule, my: 1 }} /><Typography sx={{ ...sectionLabelSx, mb: 1 }}>Emergency Contact (optional)</Typography></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label="Emergency Contact Name" name="emergency_contact_name" value={newPersonData.emergency_contact_name} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth type="tel" label="Emergency Contact Phone" name="emergency_contact_phone" value={newPersonData.emergency_contact_phone} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
-              <Grid size={{ xs: 12 }}><TextField fullWidth multiline minRows={2} label="Notes" name="health_concerns" value={newPersonData.health_concerns} onChange={handleNewPersonChange} sx={textFieldSx} /></Grid>
-            </Grid>
-            <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 4 }}>
-              <Button onClick={() => { setShowAddPerson(false); setAddPersonError(""); setSelectedFile(null); setNewPersonData({ first_name: "", last_name: "", email: "", phone_number: "", emergency_contact_name: "", emergency_contact_phone: "", health_concerns: "", person_type: "Youth", date_of_birth: "", member_id: "", permission_slip: false, gender: "", address: "", city: "", zip_code: "" }); }} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
-              <Button onClick={handleQuickAddPerson} variant="contained" sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>Save & Check-In</Button>
-            </Stack>
-          </Box>
-        </DialogContent>
-      </Dialog>
+      {/* Same Add Person form as the People page; saving also checks them in to the selected event */}
+      <PersonFormDialog
+        open={showAddPerson}
+        onClose={() => setShowAddPerson(false)}
+        onSuccess={handleNewPersonSaved}
+        initialValues={showAddPerson ? newPersonDefaults() : undefined}
+        title={selectedEventDetails ? "Add & Check In New Person" : undefined}
+        submitLabel={selectedEventDetails ? "Save & Check In" : undefined}
+        setSnackbar={setSnackbar}
+      />
       <Snackbar 
                 open={snackbar.open} 
                 autoHideDuration={5000} 

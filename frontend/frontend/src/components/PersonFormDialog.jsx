@@ -27,6 +27,12 @@ const emptyFormData = {
   preferred_language: "English"
 };
 
+// Today as YYYY-MM-DD in the user's own timezone (toISOString would give UTC's date)
+function todayLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 // All person types, in display/group order. Keep in sync with PERSON_TYPES on the server.
 export const PERSON_TYPES = ["Staff", "Volunteer", "Caregiver Support", "Caregiver Pilot", "Youth", "Elder", "Attendee"];
 
@@ -80,10 +86,13 @@ function FastTextField({ value, onChange, name, ...props }) {
   );
 }
 
-// The Add / Edit Person form. Used by the People page and by Events > event details.
-export function PersonFormDialog({ open, onClose, onSuccess, editingPerson = null, setSnackbar }) {
+// The Add / Edit Person form. Used by the People, Events and Attendance pages.
+//  initialValues: fields to prefill when ADDING someone (e.g. { person_types: ["Youth"] })
+//  title / submitLabel: optional wording for the add form (e.g. "Save & Check In")
+export function PersonFormDialog({ open, onClose, onSuccess, editingPerson = null, setSnackbar, initialValues, title, submitLabel }) {
   const [formData, setFormData] = useState(emptyFormData);
   const [errors, setErrors] = useState({});
+  const [isSaving, setIsSaving] = useState(false);
   const dobRef = useRef(null);
 
   useEffect(() => {
@@ -98,10 +107,13 @@ export function PersonFormDialog({ open, onClose, onSuccess, editingPerson = nul
           preferred_language: editingPerson.preferred_language || "English",
         });
       } else {
-        setFormData(emptyFormData);
+        // New person: date joined starts as today (can still be changed)
+        setFormData({ ...emptyFormData, enrollment_date: todayLocal(), ...(initialValues || {}) });
       }
       setErrors({});
     }
+    // initialValues is only read when the form opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editingPerson]);
 
   function handleChange(e) {
@@ -120,6 +132,8 @@ export function PersonFormDialog({ open, onClose, onSuccess, editingPerson = nul
     // Keep a consistent order; the first one is stored as the primary person_type
     finalData.person_types = PERSON_TYPES.filter((t) => formData.person_types.includes(t));
 
+    if (isSaving) return; // stop a double-click creating the person twice
+    setIsSaving(true);
     try {
       const saved = editingPerson
         ? await updatePerson(editingPerson.person_id, finalData)
@@ -132,6 +146,8 @@ export function PersonFormDialog({ open, onClose, onSuccess, editingPerson = nul
       } else {
           setSnackbar({ open: true, message: "Failed to save person.", severity: "error" });
       }
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -139,7 +155,7 @@ export function PersonFormDialog({ open, onClose, onSuccess, editingPerson = nul
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" PaperProps={{ sx: { borderRadius: 3 } }}>
       <DialogContent sx={{ p: { xs: 3, md: 5 } }}>
         <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 24, color: palette.ink, mb: 4 }}>
-          {editingPerson ? "Update Person Details" : "Register New Person"}
+          {editingPerson ? "Update Person Details" : (title || "Register New Person")}
         </Typography>
         <Box component="form" onSubmit={handleSubmit}>
           
@@ -283,8 +299,8 @@ export function PersonFormDialog({ open, onClose, onSuccess, editingPerson = nul
 
           <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 5 }}>
             <Button onClick={onClose} sx={{ color: palette.inkSoft, textTransform: "none", fontWeight: 600 }}>Cancel</Button>
-            <Button type="submit" variant="contained" sx={{ bgcolor: palette.ink, textTransform: "none", fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
-              {editingPerson ? "Update Person" : "Save Person"}
+            <Button type="submit" variant="contained" disabled={isSaving} sx={{ bgcolor: palette.ink, textTransform: "none", fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}>
+              {isSaving ? "Saving..." : editingPerson ? "Update Person" : (submitLabel || "Save Person")}
             </Button>
           </Stack>
           
