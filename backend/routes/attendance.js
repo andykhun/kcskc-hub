@@ -141,6 +141,106 @@ router.get("/:id", async (req, res) => {
     }
 });
 
+// ==========================================
+// BULK CHECK-IN: several people to one or more events, in one transaction.
+// Body: { event_ids: [..], person_ids: [..], additional_services?: [..], skip_cancelled?: bool }
+//  - Anyone already checked in to an event is left alone (their services aren't changed).
+//  - Events in the trash are always skipped; cancelled events are skipped unless
+//    skip_cancelled is false.
+// Returns per-event lists of who was checked in and who was already in.
+// ==========================================
+const BULK_MAX_EVENTS = 50;
+const BULK_MAX_PEOPLE = 200;
+
+router.post("/bulk", async (req, res) => {
+    const toIdList = (v) => (Array.isArray(v) ? [...new Set(v.map(Number).filter(Number.isInteger))] : []);
+    const eventIds = toIdList(req.body.event_ids);
+    const personIds = toIdList(req.body.person_ids);
+    const services = Array.isArray(req.body.additional_services)
+        ? [...new Set(req.body.additional_services.filter((s) => typeof s === "string" && s.trim()))]
+        : [];
+    const skipCancelled = req.body.skip_cancelled !== false;
+
+    if (eventIds.length === 0 || personIds.length === 0) {
+        return res.status(400).json({ message: "Pick at least one event and one person." });
+    }
+    if (eventIds.length > BULK_MAX_EVENTS || personIds.length > BULK_MAX_PEOPLE) {
+        return res.status(400).json({ message: `You can check in up to ${BULK_MAX_PEOPLE} people to ${BULK_MAX_EVENTS} events at a time.` });
+    }
+
+    const client = await pool.connect();
+    try {
+        await client.query("BEGIN");
+
+        // Which events can take check-ins
+        const eventRows = (await client.query(
+            `SELECT event_id, event_name, event_date, event_status, deleted_at
+             FROM events WHERE event_id = ANY($1::int[])`,
+            [eventIds]
+        )).rows;
+        const found = new Map(eventRows.map((e) => [e.event_id, e]));
+        const skippedEvents = [];
+        const openEvents = [];
+        for (const id of eventIds) {
+            const ev = found.get(id);
+            if (!ev) skippedEvents.push({ event_id: id, reason: "not_found" });
+            else if (ev.deleted_at) skippedEvents.push({ event_id: id, event_name: ev.event_name, event_date: ev.event_date, reason: "in_trash" });
+            else if (skipCancelled && ev.event_status === "Cancelled") skippedEvents.push({ event_id: id, event_name: ev.event_name, event_date: ev.event_date, reason: "cancelled" });
+            else openEvents.push(ev);
+        }
+
+        // Which people exist
+        const validPeople = (await client.query(
+            "SELECT person_id FROM people WHERE person_id = ANY($1::int[])",
+            [personIds]
+        )).rows.map((r) => r.person_id);
+        const validSet = new Set(validPeople);
+        const missingPeople = personIds.filter((id) => !validSet.has(id));
+
+        // One insert for every person x event pair; existing check-ins are skipped
+        let inserted = [];
+        if (openEvents.length > 0 && validPeople.length > 0) {
+            inserted = (await client.query(
+                `INSERT INTO attendance (person_id, event_id, additional_services)
+                 SELECT p.person_id, e.event_id, $3::text[]
+                 FROM unnest($1::int[]) AS p(person_id)
+                 CROSS JOIN unnest($2::int[]) AS e(event_id)
+                 ON CONFLICT (person_id, event_id) DO NOTHING
+                 RETURNING person_id, event_id;`,
+                [validPeople, openEvents.map((e) => e.event_id), services]
+            )).rows;
+        }
+
+        await client.query("COMMIT");
+
+        const events = openEvents.map((ev) => {
+            const checkedIn = inserted.filter((r) => r.event_id === ev.event_id).map((r) => r.person_id);
+            const inSet = new Set(checkedIn);
+            return {
+                event_id: ev.event_id,
+                event_name: ev.event_name,
+                event_date: ev.event_date,
+                checked_in: checkedIn,
+                already_in: validPeople.filter((id) => !inSet.has(id)),
+            };
+        });
+
+        res.status(201).json({
+            checkedInCount: inserted.length,
+            alreadyInCount: events.reduce((n, e) => n + e.already_in.length, 0),
+            events,
+            skipped_events: skippedEvents,
+            missing_people: missingPeople,
+        });
+    } catch (error) {
+        await client.query("ROLLBACK");
+        console.error("Bulk check-in error:", error);
+        res.status(500).json({ message: "Check-in failed. Nothing was saved." });
+    } finally {
+        client.release();
+    }
+});
+
 router.post(["/", "/scan"], async (req, res) => {
     try {
         const { qr_token, event_id, additional_services } = req.body;

@@ -7,7 +7,7 @@ import {
 } from "../services/eventService";
 import { getAttendanceByEvent, deleteAttendance, createAttendance, updateAttendance } from "../services/attendanceService";
 import { searchPeople } from "../services/peopleService";
-import { checkInPeople, describeCheckIn } from "../services/checkInService";
+import { checkInPeople, describeCheckIn, checkInPeopleToEvents, describeBulkCheckIn } from "../services/checkInService";
 import { clickableNameSx } from "../components/EditPersonDialog";
 import { EditPersonByIdDialog } from "../components/PersonFormDialog"; // same form as the People page
 
@@ -30,6 +30,7 @@ import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import RestoreIcon from "@mui/icons-material/Restore";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import TuneIcon from "@mui/icons-material/Tune";
+import HowToRegIcon from "@mui/icons-material/HowToReg";
 
 import Papa from "papaparse";
 import api from "../services/api";
@@ -481,6 +482,13 @@ useEffect(() => {
 
   const displayedDataset = viewMode === "active" ? events : deletedEvents;
 
+  // Remember every event loaded so far, so a selection survives changing pages
+  // (Edit Selected and Check In People act on all selected events, not just this page)
+  const eventCacheRef = useRef(new Map());
+  useEffect(() => { for (const e of events) eventCacheRef.current.set(e.event_id, e); }, [events]);
+  const selectedEvents = Array.from(selectedIds).map((id) => eventCacheRef.current.get(id)).filter(Boolean);
+  const [bulkCheckInOpen, setBulkCheckInOpen] = useState(false);
+
   const filteredEvents = useMemo(() => {
 
   if (!Array.isArray(displayedDataset)) return [];
@@ -556,7 +564,7 @@ useEffect(() => {
       }
 
       // 2. Get the full data for the selected events
-      const eventsToUpdate = events.filter(e => selectedIds.has(e.event_id));
+      const eventsToUpdate = selectedEvents;
 
       // 3. Send a complete update for each event individually so the backend doesn't crash
       const updatePromises = eventsToUpdate.map(event => {
@@ -701,6 +709,13 @@ useEffect(() => {
           </CardContent>
         </Card>
 
+        <BulkCheckInDialog
+          open={bulkCheckInOpen}
+          events={selectedEvents}
+          onClose={() => setBulkCheckInOpen(false)}
+          onDone={() => { setBulkCheckInOpen(false); setSelectedIds(new Set()); setSelectMode(false); }}
+          setSnackbar={setSnackbar}
+        />
         <EventFormDialog open={showForm} onClose={() => { setShowForm(false); setEditingEvent(null); }} onSuccess={() => { setShowForm(false); setEditingEvent(null); loadEvents(); }} editingEvent={editingEvent} setSnackbar={setSnackbar} />
         <EventDetailsDialog
           detailsEvent={detailsEvent}
@@ -928,6 +943,9 @@ useEffect(() => {
                   
                   {viewMode === "active" ? (
                     <>
+                      <Button size="small" variant="contained" startIcon={<HowToRegIcon fontSize="small" />} onClick={() => setBulkCheckInOpen(true)} sx={{ bgcolor: palette.sage, color: "#fff", textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: "#4A634A", boxShadow: "none" } }}>
+                        Check In People
+                      </Button>
                       <Button size="small" variant="contained" startIcon={<EditIcon fontSize="small" />} onClick={() => setBulkEditDialogOpen(true)} sx={{ bgcolor: palette.surface, color: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.rule, boxShadow: "none" } }}>
                         Edit Selected
                       </Button>
@@ -1305,6 +1323,9 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, onEdit, onOpenAt
   // Edit a person's info by clicking their name
   const [editPersonId, setEditPersonId] = useState(null);
 
+  // Check several people in at once
+  const [bulkCheckInOpen, setBulkCheckInOpen] = useState(false);
+
   useEffect(() => {
     if (detailsEvent) {
       setDetailsDraft(detailsEvent.details || "");
@@ -1449,7 +1470,10 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, onEdit, onOpenAt
             <Divider sx={{ borderColor: palette.rule, mb: 2 }} />
             <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1.5 }}>
               <Stack direction="row" alignItems="center" spacing={1}><GroupsIcon sx={{ fontSize: 18, color: palette.inkSoft }} /><Typography sx={sectionLabelSx}>Attendance ({detailsAttendance.length})</Typography></Stack>
-              {detailsAttendance.length > 0 && <Button size="small" startIcon={<DownloadIcon />} onClick={handleDownloadCSV} sx={{ color: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Download</Button>}
+              <Stack direction="row" spacing={0.5}>
+                <Button size="small" startIcon={<HowToRegIcon />} onClick={() => setBulkCheckInOpen(true)} sx={{ color: palette.sage, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Check in several</Button>
+                {detailsAttendance.length > 0 && <Button size="small" startIcon={<DownloadIcon />} onClick={handleDownloadCSV} sx={{ color: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Download</Button>}
+              </Stack>
             </Stack>
 
             {/* Add someone to this event */}
@@ -1537,6 +1561,15 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, onEdit, onOpenAt
         )}
       </DialogContent>
 
+      <BulkCheckInDialog
+        open={bulkCheckInOpen}
+        events={detailsEvent ? [detailsEvent] : []}
+        alreadyInIds={new Set(detailsAttendance.map((r) => r.person_id).filter((id) => id != null))}
+        onClose={() => setBulkCheckInOpen(false)}
+        onDone={() => { setBulkCheckInOpen(false); refreshAttendance(); }}
+        setSnackbar={setSnackbar}
+      />
+
       <EditPersonByIdDialog
         personId={editPersonId}
         onClose={() => setEditPersonId(null)}
@@ -1595,6 +1628,217 @@ function EventDetailsDialog({ detailsEvent, onClose, onSuccess, onEdit, onOpenAt
           </Stack>
         </DialogContent>
       </Dialog>
+    </Dialog>
+  );
+}
+
+// Check several people in at once: to one event (from its details dialog) or to
+// every event picked in Select mode. Anyone already checked in is skipped.
+//  events:       the events to check people in to (one or more)
+//  alreadyInIds: optional Set of person_ids already checked in (single event only)
+const BULK_MAX_EVENTS = 50;
+const BULK_MAX_PEOPLE = 200;
+
+function BulkCheckInDialog({ open, events, onClose, onDone, setSnackbar, alreadyInIds }) {
+  const [people, setPeople] = useState([]);
+  const [query, setQuery] = useState("");
+  const [options, setOptions] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [services, setServices] = useState([]);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (open) { setPeople([]); setQuery(""); setOptions([]); setServices([]); setError(""); }
+  }, [open]);
+
+  // Debounced people search (same as the "Check People In" field on the event form)
+  useEffect(() => {
+    const q = query.trim();
+    if (!open || !q) { setOptions([]); setIsSearching(false); return; }
+    let cancelled = false;
+    setIsSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchPeople(q);
+        if (!cancelled) setOptions(Array.isArray(results) ? results.slice(0, 10) : []);
+      } catch (err) {
+        console.error("Person search failed:", err);
+        if (!cancelled) setOptions([]);
+      } finally {
+        if (!cancelled) setIsSearching(false);
+      }
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [query, open]);
+
+  const single = events.length === 1;
+  // A single event takes check-ins even if cancelled (as it always has); in bulk, cancelled ones are skipped
+  const cancelledEvents = single ? [] : events.filter((e) => e.event_status === "Cancelled");
+  const openEvents = single ? events : events.filter((e) => e.event_status !== "Cancelled");
+  const today = getLocalDateString();
+  const futureCount = openEvents.filter((e) => (e.event_date || "").split("T")[0] > today).length;
+  const alreadyCount = alreadyInIds ? people.filter((p) => alreadyInIds.has(p.person_id)).length : 0;
+  const tooMany = events.length > BULK_MAX_EVENTS || people.length > BULK_MAX_PEOPLE;
+  const newCount = single ? people.length - alreadyCount : people.length * openEvents.length;
+
+  async function handleSubmit() {
+    if (people.length === 0) { setError("Pick at least one person."); return; }
+    if (openEvents.length === 0) { setError("All the selected events are cancelled, so there's nothing to check in to."); return; }
+    if (tooMany) { setError(`You can check in up to ${BULK_MAX_PEOPLE} people to ${BULK_MAX_EVENTS} events at a time.`); return; }
+    setIsSaving(true);
+    setError("");
+    try {
+      if (single) {
+        const summary = await checkInPeople(people, events[0].event_id, services);
+        const { message, severity } = describeCheckIn(summary, events[0].event_name);
+        setSnackbar({ open: true, message, severity: severity === "info" ? "success" : severity });
+        if (summary.checkedIn.length + summary.alreadyIn.length > 0) onDone();
+        else setError("No one could be checked in. Please try again.");
+      } else {
+        const result = await checkInPeopleToEvents(people, events, services);
+        setSnackbar({ open: true, ...describeBulkCheckIn(result) });
+        onDone();
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || "Check-in failed. Nothing was saved.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  const labelSx = { fontFamily: fontBody, fontSize: 13, fontWeight: 600, color: palette.inkSoft, mb: 0.75, ml: 0.5 };
+  const buttonLabel = isSaving
+    ? "Checking in…"
+    : single
+      ? `Check In ${people.length || ""}`.trim()
+      : `Check In ${people.length || ""} to ${openEvents.length} Events`.replace("  ", " ");
+
+  return (
+    <Dialog open={open} onClose={() => !isSaving && onClose()} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
+      <DialogContent sx={{ p: 4, position: "relative" }}>
+        <IconButton onClick={onClose} disabled={isSaving} sx={{ position: "absolute", top: 12, right: 12, color: palette.inkSoft }}><CloseIcon fontSize="small" /></IconButton>
+        <Typography sx={{ ...sectionLabelSx, mb: 0.5 }}>Check In People</Typography>
+        <Typography sx={{ fontFamily: fontDisplay, fontWeight: 700, fontSize: 22, color: palette.ink, mb: 2.5 }}>
+          {single ? events[0]?.event_name : `${events.length} events`}
+        </Typography>
+
+        {/* The events */}
+        {!single && (
+          <>
+            <Typography sx={labelSx}>Events</Typography>
+            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mb: 2.5, maxHeight: 130, overflowY: "auto" }}>
+              {events.map((ev) => {
+                const isCancelled = ev.event_status === "Cancelled";
+                return (
+                  <Chip
+                    key={ev.event_id}
+                    size="small"
+                    label={`${ev.event_name} · ${formatLocalDisplayDate(ev.event_date)}${isCancelled ? " · cancelled, skipped" : ""}`}
+                    sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 12, bgcolor: isCancelled ? "#F5E3E1" : palette.brassSoft, color: isCancelled ? "#B3423A" : palette.ink, textDecoration: isCancelled ? "line-through" : "none" }}
+                  />
+                );
+              })}
+            </Box>
+          </>
+        )}
+        {single && (
+          <Typography sx={{ fontFamily: fontMono, fontSize: 13, color: palette.inkSoft, mt: -1.5, mb: 2.5 }}>
+            {formatLocalDisplayDate(events[0]?.event_date)}{events[0]?.start_time ? ` · ${formatTime(events[0].start_time)}` : ""}
+          </Typography>
+        )}
+
+        {/* The people */}
+        <Typography sx={labelSx}>People</Typography>
+        <Autocomplete
+          multiple
+          fullWidth
+          filterSelectedOptions
+          options={options}
+          value={people}
+          onChange={(e, next) => { setPeople(next); setError(""); }}
+          inputValue={query}
+          onInputChange={(e, value, reason) => { if (reason === "input" || reason === "clear") setQuery(value); }}
+          filterOptions={(x) => x} // the server already filtered
+          loading={isSearching}
+          getOptionLabel={(p) => `${p.first_name} ${p.last_name}`}
+          isOptionEqualToValue={(a, b) => a.person_id === b.person_id}
+          noOptionsText={query.trim() ? "No matches found." : "Type a name or member ID…"}
+          renderOption={(props, p) => (
+            <Box component="li" {...props} key={p.person_id} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+              <Typography sx={{ fontFamily: fontBody, fontWeight: 600, fontSize: 14, color: palette.ink }}>{p.first_name} {p.last_name}</Typography>
+              {p.member_id && <Typography sx={{ fontFamily: fontMono, fontSize: 12, color: palette.inkSoft }}>ID {p.member_id}</Typography>}
+              {p.person_type && <Chip label={p.person_type} size="small" sx={{ bgcolor: personTypeColor(p.person_type) + "1A", color: personTypeColor(p.person_type), fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />}
+              {alreadyInIds?.has(p.person_id) && <Chip label="Already checked in" size="small" sx={{ bgcolor: palette.sage + "1A", color: palette.sage, fontFamily: fontBody, fontWeight: 600, fontSize: 11, height: 20 }} />}
+            </Box>
+          )}
+          renderTags={(value, getTagProps) => value.map((p, i) => {
+            const isIn = alreadyInIds?.has(p.person_id);
+            return (
+              <Chip {...getTagProps({ index: i })} key={p.person_id} label={`${p.first_name} ${p.last_name}${isIn ? " (already in)" : ""}`} size="small" sx={{ bgcolor: isIn ? palette.sage + "1A" : palette.brassSoft, color: isIn ? palette.sage : palette.ink, fontFamily: fontBody, fontWeight: 600 }} />
+            );
+          })}
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              autoFocus
+              placeholder={people.length === 0 ? "Search by name or member ID…" : "Add another…"}
+              sx={textFieldSx}
+              {...withEndAdornment(params, isSearching ? <CircularProgress size={18} sx={{ color: palette.brass }} /> : null)}
+            />
+          )}
+        />
+
+        {/* Services (optional) */}
+        <Typography sx={{ ...labelSx, mt: 2.5 }}>Services they received (optional)</Typography>
+        <FormControl fullWidth sx={textFieldSx}>
+          <Select
+            multiple
+            displayEmpty
+            value={services}
+            onChange={(e) => setServices(typeof e.target.value === "string" ? e.target.value.split(",") : e.target.value)}
+            renderValue={(selected) => selected.length === 0
+              ? <em style={{ color: palette.inkSoft }}>None</em>
+              : <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>{selected.map((v) => <Chip key={v} label={v} size="small" sx={{ bgcolor: palette.brassSoft, color: palette.brass, fontWeight: 600 }} />)}</Box>}
+          >
+            {SERVICE_TYPES.map((s) => (
+              <MenuItem key={s} value={s}>
+                <Checkbox checked={services.includes(s)} sx={{ color: palette.brass, "&.Mui-checked": { color: palette.brass } }} />
+                <ListItemText primary={s} primaryTypographyProps={{ fontFamily: fontBody }} />
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+        <Typography sx={{ fontFamily: fontBody, fontSize: 12, color: palette.inkSoft, mt: 0.5, ml: 0.5 }}>
+          Added to each new check-in. People already checked in keep the services they have.
+        </Typography>
+
+        {/* What will happen */}
+        {people.length > 0 && (
+          <Alert severity={tooMany ? "warning" : "info"} sx={{ mt: 2.5, fontFamily: fontBody }}>
+            {tooMany
+              ? `That's more than ${BULK_MAX_PEOPLE} people or ${BULK_MAX_EVENTS} events. Split it into smaller batches.`
+              : single
+                ? `${newCount} ${newCount === 1 ? "person" : "people"} will be checked in.${alreadyCount ? ` ${alreadyCount} already checked in will be skipped.` : ""}`
+                : `${people.length} ${people.length === 1 ? "person" : "people"} × ${openEvents.length} ${openEvents.length === 1 ? "event" : "events"} = up to ${newCount} check-ins. Anyone already checked in to an event is skipped.`}
+            {futureCount > 0 && !tooMany && ` ${single ? "This event hasn't" : `${futureCount} of these events haven't`} happened yet.`}
+          </Alert>
+        )}
+        {error && <Typography sx={{ fontFamily: fontBody, fontSize: 13, color: "#B3423A", mt: 1.5 }}>{error}</Typography>}
+
+        <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 4 }}>
+          <Button disabled={isSaving} onClick={onClose} sx={{ color: palette.inkSoft, textTransform: "none", fontFamily: fontBody, fontWeight: 600 }}>Cancel</Button>
+          <Button
+            variant="contained"
+            disabled={isSaving}
+            onClick={handleSubmit}
+            startIcon={<HowToRegIcon fontSize="small" />}
+            sx={{ borderRadius: 1.5, bgcolor: palette.ink, textTransform: "none", fontFamily: fontBody, fontWeight: 600, boxShadow: "none", "&:hover": { bgcolor: palette.brass, boxShadow: "none" } }}
+          >
+            {buttonLabel}
+          </Button>
+        </Stack>
+      </DialogContent>
     </Dialog>
   );
 }

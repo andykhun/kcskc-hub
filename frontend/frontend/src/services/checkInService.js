@@ -1,29 +1,32 @@
-import { createAttendance } from "./attendanceService";
+import { bulkCheckIn } from "./attendanceService";
 
 const fullName = (p) => `${p?.first_name || ""} ${p?.last_name || ""}`.trim() || "This person";
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-// Check one or more people in to an event.
+// Check one or more people in to ONE event (People page, Create Event form).
 // Returns { checkedIn, alreadyIn, failed }, each an array of the people objects.
-// A 409 from the server means "already checked in" and isn't treated as a failure.
-export async function checkInPeople(people, eventId) {
-  const results = await Promise.allSettled(
-    people.map((p) =>
-      p.qr_token
-        ? createAttendance(p.qr_token, eventId)
-        : Promise.reject(new Error("Person has no QR token"))
-    )
-  );
-
+// Uses the bulk endpoint, so it's one request however many people there are.
+// Cancelled events still accept check-ins here, as they always have.
+export async function checkInPeople(people, eventId, additionalServices = []) {
   const summary = { checkedIn: [], alreadyIn: [], failed: [] };
-  results.forEach((r, i) => {
-    const person = people[i];
-    if (r.status === "fulfilled") summary.checkedIn.push(person);
-    else if (r.reason?.response?.status === 409) summary.alreadyIn.push(person);
-    else {
-      console.error(`Check-in failed for ${fullName(person)}:`, r.reason);
-      summary.failed.push(person);
-    }
-  });
+  const withId = people.filter((p) => p?.person_id != null);
+  people.filter((p) => p?.person_id == null).forEach((p) => summary.failed.push(p));
+  if (withId.length === 0) return summary;
+
+  try {
+    const result = await bulkCheckIn([Number(eventId)], withId.map((p) => p.person_id), { additionalServices, skipCancelled: false });
+    const ev = (result.events || []).find((e) => e.event_id === Number(eventId));
+    const inSet = new Set(ev?.checked_in || []);
+    const alreadySet = new Set(ev?.already_in || []);
+    withId.forEach((p) => {
+      if (inSet.has(p.person_id)) summary.checkedIn.push(p);
+      else if (alreadySet.has(p.person_id)) summary.alreadyIn.push(p);
+      else summary.failed.push(p);
+    });
+  } catch (error) {
+    console.error("Check-in failed:", error);
+    withId.forEach((p) => summary.failed.push(p));
+  }
   return summary;
 }
 
@@ -45,4 +48,30 @@ export function describeCheckIn({ checkedIn, alreadyIn, failed }, eventName) {
   if (failed.length) parts.push(`${failed.length} failed`);
   const severity = failed.length === 0 ? "success" : checkedIn.length > 0 ? "warning" : "error";
   return { message: `${parts.join(", ")}${where}.`, severity };
+}
+
+// Check several people in to SEVERAL events (Events page, Select mode).
+// Cancelled events are skipped. Throws if the request itself fails (nothing is saved then).
+export async function checkInPeopleToEvents(people, events, additionalServices = []) {
+  return bulkCheckIn(
+    events.map((e) => e.event_id),
+    people.map((p) => p.person_id),
+    { additionalServices, skipCancelled: true }
+  );
+}
+
+// Turn a checkInPeopleToEvents() result into a snackbar { message, severity }
+export function describeBulkCheckIn(result) {
+  const { checkedInCount = 0, alreadyInCount = 0, events = [], skipped_events = [], missing_people = [] } = result || {};
+  const parts = [];
+  if (checkedInCount) parts.push(`${plural(checkedInCount, "check-in", "check-ins")} added across ${plural(events.length, "event", "events")}`);
+  else parts.push("No new check-ins");
+  if (alreadyInCount) parts.push(`${alreadyInCount} already checked in`);
+  const cancelled = skipped_events.filter((e) => e.reason === "cancelled").length;
+  const other = skipped_events.length - cancelled;
+  if (cancelled) parts.push(`skipped ${plural(cancelled, "cancelled event", "cancelled events")}`);
+  if (other) parts.push(`skipped ${plural(other, "event", "events")} in the trash`);
+  if (missing_people.length) parts.push(`${plural(missing_people.length, "person", "people")} not found`);
+  const severity = missing_people.length || (checkedInCount === 0 && alreadyInCount === 0) ? "warning" : "success";
+  return { message: `${parts.join(", ")}.`, severity };
 }
